@@ -9,11 +9,13 @@ import com.foodcore.dao.PedidoDAO;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.ProductoDAO;
 import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.exception.NegocioException;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
 import com.foodcore.security.ActorContext;
-import com.foodcore.util.ConexionBD;
+import com.foodcore.tx.TransactionManager;
+import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.JsonMapperProvider;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
@@ -33,7 +35,6 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,6 +65,7 @@ public class DeliveryWebhookService {
 
     private final PedidoDAO pedidoDAO;
     private final ProductoDAO productoDAO;
+    private final TransactionManager transactionManager;
     private HttpServer server;
     private ExecutorService executor;
     private int puertoActivo = 0;
@@ -77,16 +79,21 @@ public class DeliveryWebhookService {
     }
 
     public DeliveryWebhookService() {
-        this(new PedidoDAOImpl(), new ProductoDAOImpl());
+        this(new PedidoDAOImpl(), new ProductoDAOImpl(), new JdbcTransactionManager());
     }
 
     public DeliveryWebhookService(PedidoDAO pedidoDAO) {
-        this(pedidoDAO, new ProductoDAOImpl());
+        this(pedidoDAO, new ProductoDAOImpl(), new JdbcTransactionManager());
     }
 
     public DeliveryWebhookService(PedidoDAO pedidoDAO, ProductoDAO productoDAO) {
+        this(pedidoDAO, productoDAO, new JdbcTransactionManager());
+    }
+
+    public DeliveryWebhookService(PedidoDAO pedidoDAO, ProductoDAO productoDAO, TransactionManager transactionManager) {
         this.pedidoDAO = pedidoDAO != null ? pedidoDAO : new PedidoDAOImpl();
         this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.transactionManager = transactionManager != null ? transactionManager : new JdbcTransactionManager();
     }
 
     /**
@@ -234,119 +241,118 @@ public class DeliveryWebhookService {
         pedido.setEstado("EN_PREPARACION");
         pedido.setIdempotencyKey(ordenId);
 
-        Connection conn = null;
-        boolean autoCommitOriginal = true;
         try {
-            conn = ConexionBD.getConnection();
-            if (conn == null) {
-                throw new IllegalStateException("Base de datos no disponible para persistir pedido de delivery.");
-            }
-            pedido.setIdUsuario(ActorContext.resolveSystemActorId(conn));
-            autoCommitOriginal = conn.getAutoCommit();
-            conn.setAutoCommit(false);
-
-            Optional<Pedido> existente = pedidoDAO.buscarPorIdempotencyKey(conn, ordenId);
-            if (existente.isPresent()) {
-                Pedido prev = existente.get();
-                prev.setDetalles(pedidoDAO.listarDetallesPorPedido(conn, prev.getIdPedido()));
-                conn.commit();
-                return prev;
-            }
-
-            Map<Integer, Producto> catalogoPorId = new HashMap<>();
-            for (Producto p : productoDAO.listarTodos(conn)) {
-                catalogoPorId.put(p.getIdProducto(), p);
-            }
-
-            List<DetallePedido> detalles = new ArrayList<>();
-            BigDecimal totalAutoritativo = BigDecimal.ZERO;
-
-            for (JsonNode el : itemsArray) {
-                if (!el.isObject()) {
-                    throw new IllegalArgumentException("Cada ítem del webhook debe ser un objeto JSON.");
-                }
-                JsonNode item = el;
-                int idProd = item.hasNonNull("id_producto")
-                        ? item.get("id_producto").asInt() : 0;
-                int cantidad = item.hasNonNull("cantidad")
-                        ? item.get("cantidad").asInt() : 0;
-                if (idProd <= 0 || cantidad <= 0) {
-                    throw new IllegalArgumentException("Cada ítem requiere id_producto > 0 y cantidad > 0.");
-                }
-                Producto prodAutoritativo = catalogoPorId.get(idProd);
-                if (prodAutoritativo == null) {
-                    throw new IllegalArgumentException("Producto no encontrado en catálogo: #" + idProd);
-                }
-                if (!prodAutoritativo.isDisponible()) {
-                    throw new IllegalArgumentException("Producto no disponible: " + prodAutoritativo.getNombre());
-                }
-                BigDecimal precioAutoritativo = prodAutoritativo.getPrecioVenta();
-                if (precioAutoritativo == null || precioAutoritativo.compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new IllegalArgumentException("Precio de catálogo inválido para producto #" + idProd);
+            return transactionManager.executeChecked(conn -> {
+                Optional<Pedido> existente = pedidoDAO.buscarPorIdempotencyKey(conn, ordenId);
+                if (existente.isPresent()) {
+                    Pedido prev = existente.get();
+                    prev.setDetalles(pedidoDAO.listarDetallesPorPedido(conn, prev.getIdPedido()));
+                    return prev;
                 }
 
-                BigDecimal precioUnit = precioAutoritativo.setScale(2, RoundingMode.HALF_UP);
-                BigDecimal subtotal = precioUnit.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
-                String notas = item.hasNonNull("notas")
-                        ? item.get("notas").asText() : "";
+                pedido.setIdUsuario(ActorContext.resolveSystemActorId(conn));
 
-                DetallePedido d = new DetallePedido(0, 0, idProd, prodAutoritativo.getNombre(),
-                        cantidad, precioUnit, subtotal, notas);
-                d.setEstadoCocina("EN_PREPARACION");
-                detalles.add(d);
-                totalAutoritativo = totalAutoritativo.add(subtotal);
+                Map<Integer, Producto> catalogoPorId = new HashMap<>();
+                for (Producto p : productoDAO.listarTodos(conn)) {
+                    catalogoPorId.put(p.getIdProducto(), p);
+                }
+
+                List<DetallePedido> detalles = new ArrayList<>();
+                BigDecimal totalAutoritativo = BigDecimal.ZERO;
+
+                for (JsonNode el : itemsArray) {
+                    if (!el.isObject()) {
+                        throw new IllegalArgumentException("Cada ítem del webhook debe ser un objeto JSON.");
+                    }
+                    JsonNode item = el;
+                    int idProd = item.hasNonNull("id_producto")
+                            ? item.get("id_producto").asInt() : 0;
+                    int cantidad = item.hasNonNull("cantidad")
+                            ? item.get("cantidad").asInt() : 0;
+                    if (idProd <= 0 || cantidad <= 0) {
+                        throw new IllegalArgumentException("Cada ítem requiere id_producto > 0 y cantidad > 0.");
+                    }
+                    Producto prodAutoritativo = catalogoPorId.get(idProd);
+                    if (prodAutoritativo == null) {
+                        throw new IllegalArgumentException("Producto no encontrado en catálogo: #" + idProd);
+                    }
+                    if (!prodAutoritativo.isDisponible()) {
+                        throw new IllegalArgumentException("Producto no disponible: " + prodAutoritativo.getNombre());
+                    }
+                    BigDecimal precioAutoritativo = prodAutoritativo.getPrecioVenta();
+                    if (precioAutoritativo == null || precioAutoritativo.compareTo(BigDecimal.ZERO) <= 0) {
+                        throw new IllegalArgumentException("Precio de catálogo inválido para producto #" + idProd);
+                    }
+
+                    BigDecimal precioUnit = precioAutoritativo.setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal subtotal = precioUnit.multiply(BigDecimal.valueOf(cantidad)).setScale(2, RoundingMode.HALF_UP);
+                    String notas = item.hasNonNull("notas")
+                            ? item.get("notas").asText() : "";
+
+                    DetallePedido d = new DetallePedido(0, 0, idProd, prodAutoritativo.getNombre(),
+                            cantidad, precioUnit, subtotal, notas);
+                    d.setEstadoCocina("EN_PREPARACION");
+                    detalles.add(d);
+                    totalAutoritativo = totalAutoritativo.add(subtotal);
+                }
+
+                pedido.setTotal(totalAutoritativo.setScale(2, RoundingMode.HALF_UP));
+                pedido.setDetalles(detalles);
+
+                int id = pedidoDAO.crearPedido(conn, pedido);
+                pedido.setIdPedido(id);
+                for (DetallePedido d : detalles) {
+                    d.setIdPedido(id);
+                    int idDet = pedidoDAO.insertarDetallePedido(conn, d);
+                    d.setIdDetallePedido(idDet);
+                }
+                return pedido;
+            });
+        } catch (NegocioException | SQLException exDb) {
+            if (esClaveDuplicada(exDb)) {
+                return cargarPedidoExistenteIdempotente(ordenId, exDb);
             }
-
-            pedido.setTotal(totalAutoritativo.setScale(2, RoundingMode.HALF_UP));
-            pedido.setDetalles(detalles);
-
-            int id = pedidoDAO.crearPedido(conn, pedido);
-            pedido.setIdPedido(id);
-            for (DetallePedido d : detalles) {
-                d.setIdPedido(id);
-                int idDet = pedidoDAO.insertarDetallePedido(conn, d);
-                d.setIdDetallePedido(idDet);
-            }
-
-            conn.commit();
-            return pedido;
-        } catch (IllegalArgumentException exVal) {
-            hacerRollbackSeguro(conn);
-            throw exVal;
-        } catch (SQLException | RuntimeException exDb) {
-            hacerRollbackSeguro(conn);
             LOGGER.log(Level.WARNING, "Error persistiendo pedido delivery en transacción BD", exDb);
             throw new IllegalStateException("No se pudo persistir el pedido de delivery en base de datos.", exDb);
-        } finally {
-            cerrarConexionRestaurandoAutoCommit(conn, autoCommitOriginal);
+        } catch (RuntimeException exRt) {
+            if (esClaveDuplicada(exRt)) {
+                return cargarPedidoExistenteIdempotente(ordenId, exRt);
+            }
+            if (exRt instanceof IllegalArgumentException || exRt instanceof IllegalStateException) {
+                throw exRt;
+            }
+            LOGGER.log(Level.WARNING, "Error inesperado persistiendo pedido delivery en transacción BD", exRt);
+            throw new IllegalStateException("No se pudo persistir el pedido de delivery en base de datos.", exRt);
         }
     }
 
-    private static void hacerRollbackSeguro(Connection conn) {
-        if (conn == null) {
-            return;
-        }
+    private Pedido cargarPedidoExistenteIdempotente(String ordenId, Throwable causaOriginal) {
         try {
-            conn.rollback();
-        } catch (SQLException exRb) {
-            LOGGER.log(Level.FINE, "Error en rollback de DeliveryWebhookService", exRb);
+            return transactionManager.executeChecked(conn -> {
+                Optional<Pedido> existente = pedidoDAO.buscarPorIdempotencyKey(conn, ordenId);
+                if (existente.isPresent()) {
+                    Pedido prev = existente.get();
+                    prev.setDetalles(pedidoDAO.listarDetallesPorPedido(conn, prev.getIdPedido()));
+                    return prev;
+                }
+                throw new SQLException("Clave duplicada reportada sin registro legible para orden " + ordenId, causaOriginal);
+            });
+        } catch (NegocioException | SQLException ex) {
+            LOGGER.log(Level.WARNING, "Error recuperando pedido delivery idempotente tras clave duplicada", ex);
+            throw new IllegalStateException("No se pudo persistir el pedido de delivery en base de datos.", ex);
         }
     }
 
-    private static void cerrarConexionRestaurandoAutoCommit(Connection conn, boolean autoCommitOriginal) {
-        if (conn == null) {
-            return;
+    private static boolean esClaveDuplicada(Throwable ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            if (cursor instanceof SQLException sqlEx
+                    && (sqlEx.getErrorCode() == 1062 || "23000".equals(sqlEx.getSQLState()))) {
+                return true;
+            }
+            cursor = cursor.getCause();
         }
-        try {
-            conn.setAutoCommit(autoCommitOriginal);
-        } catch (SQLException ex) {
-            LOGGER.log(Level.FINE, "No se pudo restaurar autoCommit al cerrar conexión webhook", ex);
-        }
-        try {
-            conn.close();
-        } catch (SQLException ex) {
-            LOGGER.log(Level.FINE, "No se pudo cerrar conexión webhook", ex);
-        }
+        return false;
     }
 
     static byte[] leerCuerpoAcotado(InputStream is, int maxBytes) throws IOException {
