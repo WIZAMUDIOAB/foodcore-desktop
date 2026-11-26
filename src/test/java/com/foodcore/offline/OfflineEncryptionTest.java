@@ -222,6 +222,7 @@ class OfflineEncryptionTest {
     private Pedido construirPedidoPii() {
         Pedido p = new Pedido();
         p.setIdMesa(1);
+        p.setIdUsuario(2);
         p.setNumeroMesa("DELIV-99");
         p.setTipoPedido("DELIVERY");
         p.setClienteNombre("Lucía Vargas Mendoza");

@@ -72,8 +72,9 @@ public final class LocalDatabaseManager {
         } catch (SQLException | IOException | RuntimeException ex) {
             try {
                 conn.close();
-            } catch (SQLException ignored) {
-                // Conservar la excepción original al fallar inicialización segura
+            } catch (SQLException closeEx) {
+                ex.addSuppressed(closeEx);
+                LOGGER.log(Level.WARNING, "No se pudo cerrar conexión SQLite tras error de inicialización", closeEx);
             }
             if (ex instanceof SQLException sqlEx) {
                 throw sqlEx;
@@ -115,13 +116,13 @@ public final class LocalDatabaseManager {
     public static synchronized void inicializarEsquemaLocal() throws SQLException {
         try (Connection conn = getLocalConnection()) {
 
-            // 1. Tabla local item_vendible / productos
+            // 1. Tabla local item_vendible / productos (precios canónicos en TEXT para evitar pérdida IEEE-754)
             ejecutarDdlSeguro(conn, """
                 CREATE TABLE IF NOT EXISTS item_vendible (
                     id_producto INTEGER PRIMARY KEY,
                     codigo TEXT,
                     nombre TEXT NOT NULL,
-                    precio_venta REAL NOT NULL,
+                    precio_venta TEXT NOT NULL,
                     id_categoria INTEGER NOT NULL DEFAULT 1,
                     nombre_categoria TEXT,
                     disponible INTEGER NOT NULL DEFAULT 1,
@@ -144,15 +145,15 @@ public final class LocalDatabaseManager {
                 CREATE TABLE IF NOT EXISTS pedido (
                     id_pedido_local INTEGER PRIMARY KEY AUTOINCREMENT,
                     id_pedido_servidor INTEGER,
-                    id_usuario INTEGER NOT NULL DEFAULT 1,
+                    id_usuario INTEGER NOT NULL,
                     numero_mesa TEXT,
                     tipo_pedido TEXT NOT NULL DEFAULT 'MESA',
                     cliente_nombre TEXT,
                     cliente_telefono TEXT,
                     cliente_direccion TEXT,
                     cliente_referencia TEXT,
-                    costo_envio REAL NOT NULL DEFAULT 0.00,
-                    total REAL NOT NULL DEFAULT 0.00,
+                    costo_envio TEXT NOT NULL DEFAULT '0.00',
+                    total TEXT NOT NULL DEFAULT '0.00',
                     estado TEXT NOT NULL DEFAULT 'REGISTRADO',
                     idempotency_key TEXT NOT NULL UNIQUE,
                     fecha_creacion TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -167,8 +168,8 @@ public final class LocalDatabaseManager {
                     id_producto INTEGER NOT NULL,
                     nombre_producto TEXT,
                     cantidad INTEGER NOT NULL DEFAULT 1,
-                    precio_unitario REAL NOT NULL,
-                    subtotal REAL NOT NULL,
+                    precio_unitario TEXT NOT NULL,
+                    subtotal TEXT NOT NULL,
                     notas_preparacion TEXT,
                     FOREIGN KEY (id_pedido_local) REFERENCES pedido(id_pedido_local) ON DELETE CASCADE
                 );

@@ -96,6 +96,7 @@ class SpecFoodcoreV13Test {
 
             Pedido pedidoLocal = new Pedido();
             pedidoLocal.setIdMesa(1);
+            pedidoLocal.setIdUsuario(2);
             pedidoLocal.setNumeroMesa("DELIV-01");
             pedidoLocal.setTipoPedido("DELIVERY");
             pedidoLocal.setClienteNombre("Carlos Mendoza");
