@@ -35,19 +35,26 @@ public class AnalisisMermasService {
     private final MermaDAO mermaDAO;
     private final InsumoDAO insumoDAO;
     private final CierreContableService cierreContableService;
+    private final TransactionManager transactionManager;
 
     public AnalisisMermasService() {
-        this(new MermaDAOImpl(), new InsumoDAOImpl(), new CierreContableService());
+        this(new MermaDAOImpl(), new InsumoDAOImpl(), new CierreContableService(), new JdbcTransactionManager());
     }
 
     public AnalisisMermasService(MermaDAO mermaDAO, InsumoDAO insumoDAO) {
-        this(mermaDAO, insumoDAO, new CierreContableService());
+        this(mermaDAO, insumoDAO, new CierreContableService(), new JdbcTransactionManager());
     }
 
     public AnalisisMermasService(MermaDAO mermaDAO, InsumoDAO insumoDAO, CierreContableService cierreContableService) {
+        this(mermaDAO, insumoDAO, cierreContableService, new JdbcTransactionManager());
+    }
+
+    public AnalisisMermasService(MermaDAO mermaDAO, InsumoDAO insumoDAO,
+                                 CierreContableService cierreContableService, TransactionManager transactionManager) {
         this.mermaDAO = mermaDAO;
         this.insumoDAO = insumoDAO;
         this.cierreContableService = cierreContableService != null ? cierreContableService : new CierreContableService();
+        this.transactionManager = transactionManager != null ? transactionManager : new JdbcTransactionManager();
     }
 
     public int registrarMerma(long idInsumo, int idUsuario, BigDecimal cantidad, String motivo, String observacion) throws Exception {
@@ -57,46 +64,38 @@ public class AnalisisMermasService {
         if (cantidad == null || cantidad.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("La cantidad mermada debe ser mayor a cero");
         }
+        int actorId = ActorContext.requireUserId(idUsuario, "analisisMermas.registrarMerma");
 
-        try (Connection conn = ConexionBD.getConnection()) {
-            conn.setAutoCommit(false);
-            try {
-                cierreContableService.validarPeriodoAbierto(conn, LocalDate.now(ZONA_LIMA));
+        return transactionManager.executeChecked(conn -> {
+            cierreContableService.validarPeriodoAbierto(conn, LocalDate.now(ZONA_LIMA));
 
-                Insumo ins = insumoDAO.obtenerPorId(conn, idInsumo);
-                if (ins == null) {
-                    throw new IllegalArgumentException("No se encontró el insumo #" + idInsumo);
-                }
-                BigDecimal costoUnit = ins.getCostoUnitario() != null ? ins.getCostoUnitario() : BigDecimal.ZERO;
-                BigDecimal costoTotal = cantidad.multiply(costoUnit);
-
-                int actorId = ActorContext.requireUserId(idUsuario, "analisisMermas.registrarMerma");
-                Merma m = new Merma();
-                m.setIdInsumo(idInsumo);
-                m.setIdUsuario(actorId);
-                m.setCantidad(cantidad);
-                m.setMotivo(motivo != null ? motivo : "Quemado");
-                m.setCostoUnitario(costoUnit);
-                m.setCostoTotal(costoTotal);
-                m.setObservacion(observacion);
-                m.setFechaHora(LocalDateTime.now(ZONA_LIMA));
-
-                int idMerma = mermaDAO.registrarMerma(conn, m);
-
-                // Descuento atómico de stock e inserción en kardex — cualquier fallo revierte toda la transacción
-                insumoDAO.registrarMovimientoKardexAtomico(
-                        conn, idInsumo, "MERMA", cantidad, actorId,
-                        "Merma (" + m.getMotivo() + "): " + (observacion != null ? observacion : ""));
-
-                conn.commit();
-                return idMerma;
-            } catch (Exception e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
+            insumoDAO.lockearPorIds(conn, List.of(idInsumo));
+            Insumo ins = insumoDAO.obtenerPorId(conn, idInsumo);
+            if (ins == null) {
+                throw new IllegalArgumentException("No se encontró el insumo #" + idInsumo);
             }
-        }
+            BigDecimal costoUnit = ins.getCostoUnitario() != null ? ins.getCostoUnitario() : BigDecimal.ZERO;
+            BigDecimal costoTotal = cantidad.multiply(costoUnit);
+
+            Merma m = new Merma();
+            m.setIdInsumo(idInsumo);
+            m.setIdUsuario(actorId);
+            m.setCantidad(cantidad);
+            m.setMotivo(motivo != null ? motivo : "Quemado");
+            m.setCostoUnitario(costoUnit);
+            m.setCostoTotal(costoTotal);
+            m.setObservacion(observacion);
+            m.setFechaHora(LocalDateTime.now(ZONA_LIMA));
+
+            int idMerma = mermaDAO.registrarMerma(conn, m);
+
+            // Descuento atómico de stock e inserción en kardex — cualquier fallo revierte toda la transacción
+            insumoDAO.registrarMovimientoKardexAtomico(
+                    conn, idInsumo, "MERMA", cantidad, actorId,
+                    "Merma (" + m.getMotivo() + "): " + (observacion != null ? observacion : ""));
+
+            return idMerma;
+        });
     }
 
     /**
@@ -110,8 +109,8 @@ public class AnalisisMermasService {
         String obs = (motivo != null && !motivo.isBlank()) ? motivo.trim() : "Merma operativa de cocina";
         long idUsuario = ActorContext.requireSessionUserId("registrarMermaKardexDirecto");
 
-        TransactionManager tx = new JdbcTransactionManager();
-        return tx.executeChecked(conn -> {
+        return transactionManager.executeChecked(conn -> {
+            insumoDAO.lockearPorIds(conn, List.of(idInsumo));
             insumoDAO.registrarMovimientoInventario(conn, idInsumo, "MERMA", cantidad, obs, null);
             return insumoDAO.registrarMovimientoKardexAtomico(conn, idInsumo, "MERMA", cantidad, idUsuario, obs);
         });
