@@ -11,7 +11,6 @@ import io.javalin.http.Context;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -50,7 +49,7 @@ final class ApiPedidoJsonMapper {
         resp.put("estado_pedido", pedido.getEstado() != null ? pedido.getEstado() : "REGISTRADO");
         resp.put("estado_comanda", "PENDIENTE");
         resp.put("notificado_kds", true);
-        resp.put("total", pedido.getTotal() != null ? pedido.getTotal().doubleValue() : 0.0);
+        resp.put("total", JsonMoneyParser.money(pedido.getTotal()));
         resp.put("id_usuario", pedido.getIdUsuario());
         resp.put("id_usuario_creador",
                 pedido.getIdUsuarioCreador() != null ? pedido.getIdUsuarioCreador() : pedido.getIdUsuario());
@@ -63,9 +62,8 @@ final class ApiPedidoJsonMapper {
             detNode.put("id_producto", d.getIdProducto());
             detNode.put("nombre", d.getNombreProducto());
             detNode.put("cantidad", d.getCantidad());
-            detNode.put("precio_unitario",
-                    d.getPrecioUnitario() != null ? d.getPrecioUnitario().doubleValue() : 0.0);
-            detNode.put("subtotal", d.getSubtotal() != null ? d.getSubtotal().doubleValue() : 0.0);
+            detNode.put("precio_unitario", JsonMoneyParser.money(d.getPrecioUnitario()));
+            detNode.put("subtotal", JsonMoneyParser.money(d.getSubtotal()));
             detNode.put("notas", d.getNotasPreparacion() != null ? d.getNotasPreparacion() : "");
             detNode.put("estado_cocina", d.getEstadoCocina() != null ? d.getEstadoCocina() : "PENDIENTE");
         }
@@ -87,9 +85,7 @@ final class ApiPedidoJsonMapper {
 
     static ObjectNode construirJsonProducto(ObjectMapper mapper, Producto p) {
         ObjectNode item = mapper.createObjectNode();
-        double precio = p.getPrecioVenta() != null
-                ? p.getPrecioVenta().setScale(2, RoundingMode.HALF_UP).doubleValue()
-                : 0.0;
+        BigDecimal precio = JsonMoneyParser.money(p.getPrecioVenta());
         String img = normalizarImagenUrl(p);
         String cat = (p.getNombreCategoria() != null && !p.getNombreCategoria().isBlank())
                 ? p.getNombreCategoria()
@@ -110,9 +106,7 @@ final class ApiPedidoJsonMapper {
 
     static ObjectNode construirJsonProductoPublico(ObjectMapper mapper, Producto p) {
         ObjectNode item = mapper.createObjectNode();
-        double precio = p.getPrecioVenta() != null
-                ? p.getPrecioVenta().setScale(2, RoundingMode.HALF_UP).doubleValue()
-                : 0.0;
+        BigDecimal precio = JsonMoneyParser.money(p.getPrecioVenta());
         String img = normalizarImagenUrl(p);
         if (img.startsWith("/api/productos/")) {
             img = "/api/public/productos/" + img.substring("/api/productos/".length());

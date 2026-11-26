@@ -11,7 +11,6 @@ import com.foodcore.service.api.ApiOperacionesPort;
 import io.javalin.http.Context;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -51,10 +50,10 @@ public class CobroApiController {
                 resp.put("id_caja", c.getIdCaja());
                 resp.put("nombre_caja", c.getNombreCaja());
                 resp.put("id_usuario", c.getIdUsuarioApertura());
-                resp.put("monto_apertura", c.getMontoApertura().doubleValue());
-                resp.put("total_ventas", snap.totalVentas().doubleValue());
-                resp.put("total_gastos", snap.totalGastos().doubleValue());
-                resp.put("saldo_esperado", snap.saldoEsperado().doubleValue());
+                resp.put("monto_apertura", JsonMoneyParser.money(c.getMontoApertura()));
+                resp.put("total_ventas", JsonMoneyParser.money(snap.totalVentas()));
+                resp.put("total_gastos", JsonMoneyParser.money(snap.totalGastos()));
+                resp.put("saldo_esperado", JsonMoneyParser.money(snap.saldoEsperado()));
                 resp.put("estado", c.getEstado());
                 ctx.status(200).contentType("application/json; charset=UTF-8").result(resp.toString());
                 return;
@@ -77,18 +76,19 @@ public class CobroApiController {
             return;
         }
         try {
-            JsonNode body = state.mapper.readTree(ctx.body());
+            JsonNode body = JsonMoneyParser.readTreeExact(state.mapper, ctx.body());
             int idUsuario = claims.idUsuario();
             String nombreCaja = body.hasNonNull("nombre_caja") && !body.get("nombre_caja").asText().isBlank()
                     ? body.get("nombre_caja").asText().trim()
                     : "Caja Principal";
-            double montoRaw = body.hasNonNull("monto_inicial") ? body.get("monto_inicial").asDouble(Double.NaN) : 0.0;
-            if (Double.isNaN(montoRaw) || Double.isInfinite(montoRaw) || montoRaw < 0.0) {
+            BigDecimal montoInicial;
+            try {
+                montoInicial = JsonMoneyParser.parseNonNegative(body, "monto_inicial", BigDecimal.ZERO);
+            } catch (IllegalArgumentException exVal) {
                 state.responderError(ctx, 400,
                         "El monto inicial de caja debe ser un número válido mayor o igual a cero.");
                 return;
             }
-            BigDecimal montoInicial = BigDecimal.valueOf(montoRaw).setScale(2, RoundingMode.HALF_UP);
 
             int idCaja;
             try {
@@ -103,7 +103,7 @@ public class CobroApiController {
             resp.put("id_caja", idCaja);
             resp.put("id_usuario", idUsuario);
             resp.put("nombre_caja", nombreCaja);
-            resp.put("monto_inicial", montoInicial.doubleValue());
+            resp.put("monto_inicial", JsonMoneyParser.money(montoInicial));
             resp.put("mensaje", "Turno de caja #" + idCaja + " abierto exitosamente con fondo S/ " + montoInicial);
             ctx.status(200).contentType("application/json; charset=UTF-8").result(resp.toString());
         } catch (JsonProcessingException e) {
@@ -121,19 +121,20 @@ public class CobroApiController {
             return;
         }
         try {
-            JsonNode body = state.mapper.readTree(ctx.body());
+            JsonNode body = JsonMoneyParser.readTreeExact(state.mapper, ctx.body());
             int idUsuario = claims.idUsuario();
             int idCajaSolicitado = body.hasNonNull("id_caja") ? body.get("id_caja").asInt(0) : 0;
             if (!body.hasNonNull("efectivo_fisico_contado")) {
                 state.responderError(ctx, 400, "El campo 'efectivo_fisico_contado' es obligatorio.");
                 return;
             }
-            double contadoRaw = body.get("efectivo_fisico_contado").asDouble(Double.NaN);
-            if (Double.isNaN(contadoRaw) || Double.isInfinite(contadoRaw) || contadoRaw < 0.0) {
+            BigDecimal contado;
+            try {
+                contado = JsonMoneyParser.parseNonNegative(body, "efectivo_fisico_contado", null);
+            } catch (IllegalArgumentException exVal) {
                 state.responderError(ctx, 400, "El efectivo físico contado debe ser un número válido no negativo.");
                 return;
             }
-            BigDecimal contado = BigDecimal.valueOf(contadoRaw).setScale(2, RoundingMode.HALF_UP);
 
             ApiOperacionesPort.ResultadoCierreCaja res;
             try {
@@ -147,9 +148,9 @@ public class CobroApiController {
             resp.put("status", "OK");
             resp.put("id_caja", res.idCaja());
             resp.put("id_usuario", idUsuario);
-            resp.put("monto_esperado", res.esperado().doubleValue());
-            resp.put("monto_contado", res.contado().doubleValue());
-            resp.put("diferencia", res.diferencia().doubleValue());
+            resp.put("monto_esperado", JsonMoneyParser.money(res.esperado()));
+            resp.put("monto_contado", JsonMoneyParser.money(res.contado()));
+            resp.put("diferencia", JsonMoneyParser.money(res.diferencia()));
             resp.put("mensaje", "Turno de caja cerrado exitosamente (Cierre Z).");
             ctx.status(200).contentType("application/json; charset=UTF-8").result(resp.toString());
         } catch (JsonProcessingException e) {
@@ -167,7 +168,7 @@ public class CobroApiController {
             return;
         }
         try {
-            JsonNode body = state.mapper.readTree(ctx.body());
+            JsonNode body = JsonMoneyParser.readTreeExact(state.mapper, ctx.body());
             int idPedido = body.hasNonNull("id_pedido") ? body.get("id_pedido").asInt(0) : 0;
             String numeroMesa = body.hasNonNull("numero_mesa") ? body.get("numero_mesa").asText().trim() : "";
             String tipoComprobante = body.hasNonNull("tipo_comprobante")
@@ -202,12 +203,12 @@ public class CobroApiController {
 
             BigDecimal montoRecibidoOpt = null;
             if (body.hasNonNull("monto_recibido")) {
-                double recibidoRaw = body.get("monto_recibido").asDouble(Double.NaN);
-                if (Double.isNaN(recibidoRaw) || Double.isInfinite(recibidoRaw) || recibidoRaw < 0.0) {
+                try {
+                    montoRecibidoOpt = JsonMoneyParser.parseNonNegative(body, "monto_recibido", null);
+                } catch (IllegalArgumentException exVal) {
                     state.responderError(ctx, 400, "El monto recibido es inválido.");
                     return;
                 }
-                montoRecibidoOpt = BigDecimal.valueOf(recibidoRaw).setScale(2, RoundingMode.HALF_UP);
             }
 
             ApiOperacionesPort.SolicitudCobroCaja solicitud = new ApiOperacionesPort.SolicitudCobroCaja(
@@ -261,11 +262,11 @@ public class CobroApiController {
         resp.put("tipo_comprobante", res.tipoComprobante());
         resp.put("numero_comprobante", res.numeroComprobante());
         resp.put("medio_pago", res.medioPago());
-        resp.put("subtotal", res.venta().getSubtotal().doubleValue());
-        resp.put("igv", res.venta().getIgv().doubleValue());
-        resp.put("total", res.venta().getTotal().doubleValue());
-        resp.put("monto_recibido", res.montoRecibido().doubleValue());
-        resp.put("vuelto", res.vuelto().doubleValue());
+        resp.put("subtotal", JsonMoneyParser.money(res.venta().getSubtotal()));
+        resp.put("igv", JsonMoneyParser.money(res.venta().getIgv()));
+        resp.put("total", JsonMoneyParser.money(res.venta().getTotal()));
+        resp.put("monto_recibido", JsonMoneyParser.money(res.montoRecibido()));
+        resp.put("vuelto", JsonMoneyParser.money(res.vuelto()));
         resp.put("mesa_liberada", res.mesaLiberada() || !res.numeroMesa().isBlank());
         resp.put("fecha_emision", LocalDateTime.now(ZONA_LIMA).toString());
         return resp;
