@@ -13,6 +13,7 @@ import com.foodcore.model.ReporteCumplimientoTurno;
 import com.foodcore.model.TurnoProgramado;
 import com.foodcore.model.Usuario;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -52,6 +53,9 @@ public class AsistenciaService {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final int TOLERANCIA_ATRASO_MIN = 5;
     private static final long MAX_HORAS_TURNO_NOCTURNO = 24L;
+    private static final BigDecimal HORAS_JORNADA_ESTANDAR = new BigDecimal("8.00");
+    private static final BigDecimal MINUTOS_POR_HORA = new BigDecimal("60");
+    private static final BigDecimal CERO_ESCALA_2 = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final DateTimeFormatter FMT_HORA = DateTimeFormatter.ofPattern("HH:mm");
 
     private final AsistenciaDAO asistenciaDAO;
@@ -137,9 +141,9 @@ public class AsistenciaService {
             if (abiertaOpt.isPresent()) {
                 // Registrar Salida (incluye turnos nocturnos cruzando medianoche)
                 Asistencia abierta = abiertaOpt.get();
-                long minutosTotales = Math.max(0L, Duration.between(abierta.getHoraEntrada(), ahora).toMinutes());
-                double horas = Math.round((minutosTotales / 60.0) * 100.0) / 100.0;
-                double horasExtra = horas > 8.0 ? Math.round((horas - 8.0) * 100.0) / 100.0 : 0.0;
+                BigDecimal[] jornada = calcularHorasJornada(abierta.getHoraEntrada(), ahora);
+                BigDecimal horas = jornada[0];
+                BigDecimal horasExtra = jornada[1];
 
                 boolean ok = asistenciaDAO.registrarSalida(conn, abierta.getIdAsistencia(), ahora, horas, horasExtra);
                 abierta.setHoraSalidaTimestamp(ahora);
@@ -337,11 +341,11 @@ public class AsistenciaService {
                 BigDecimal netoPagar = normalizarMoneda(p.getTotalNetoPagar());
 
                 Cell cHoras = r.createCell(5);
-                cHoras.setCellValue(horasTot.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cHoras, horasTot);
                 cHoras.setCellStyle(styleData);
 
                 Cell cExt = r.createCell(6);
-                cExt.setCellValue(horasExt.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cExt, horasExt);
                 cExt.setCellStyle(styleData);
 
                 Cell cTard = r.createCell(7);
@@ -349,19 +353,19 @@ public class AsistenciaService {
                 cTard.setCellStyle(styleData);
 
                 Cell cSb = r.createCell(8);
-                cSb.setCellValue(sueldoBase.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cSb, sueldoBase);
                 cSb.setCellStyle(styleCurrency);
 
                 Cell cDesc = r.createCell(9);
-                cDesc.setCellValue(descTardanza.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cDesc, descTardanza);
                 cDesc.setCellStyle(styleCurrency);
 
                 Cell cBono = r.createCell(10);
-                cBono.setCellValue(bonoExtra.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cBono, bonoExtra);
                 cBono.setCellStyle(styleCurrency);
 
                 Cell cNeto = r.createCell(11);
-                cNeto.setCellValue(netoPagar.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(cNeto, netoPagar);
                 cNeto.setCellStyle(styleCurrency);
 
                 sumSueldoBase = sumSueldoBase.add(sueldoBase).setScale(2, RoundingMode.HALF_UP);
@@ -377,19 +381,19 @@ public class AsistenciaService {
             cTotLbl.setCellStyle(styleTotal);
 
             Cell cTotSb = rTot.createCell(8);
-            cTotSb.setCellValue(sumSueldoBase.doubleValue());
+            ExcelMoneyCellWriter.writeMoney(cTotSb, sumSueldoBase);
             cTotSb.setCellStyle(styleTotal);
 
             Cell cTotDesc = rTot.createCell(9);
-            cTotDesc.setCellValue(sumDescTardanza.doubleValue());
+            ExcelMoneyCellWriter.writeMoney(cTotDesc, sumDescTardanza);
             cTotDesc.setCellStyle(styleTotal);
 
             Cell cTotBono = rTot.createCell(10);
-            cTotBono.setCellValue(sumBonoExtra.doubleValue());
+            ExcelMoneyCellWriter.writeMoney(cTotBono, sumBonoExtra);
             cTotBono.setCellStyle(styleTotal);
 
             Cell cTotNeto = rTot.createCell(11);
-            cTotNeto.setCellValue(sumNeto.doubleValue());
+            ExcelMoneyCellWriter.writeMoney(cTotNeto, sumNeto);
             cTotNeto.setCellStyle(styleTotal);
 
             for (int i = 0; i < headers.length; i++) {
@@ -630,6 +634,19 @@ public class AsistenciaService {
             case SATURDAY -> "SABADO";
             case SUNDAY -> "DOMINGO";
         };
+    }
+
+    static BigDecimal[] calcularHorasJornada(LocalDateTime entrada, LocalDateTime salida) {
+        if (entrada == null || salida == null) {
+            return new BigDecimal[]{CERO_ESCALA_2, CERO_ESCALA_2};
+        }
+        long minutosTotales = Math.max(0L, Duration.between(entrada, salida).toMinutes());
+        BigDecimal horas = BigDecimal.valueOf(minutosTotales)
+                .divide(MINUTOS_POR_HORA, 2, RoundingMode.HALF_UP);
+        BigDecimal horasExtra = horas.compareTo(HORAS_JORNADA_ESTANDAR) > 0
+                ? horas.subtract(HORAS_JORNADA_ESTANDAR).setScale(2, RoundingMode.HALF_UP)
+                : CERO_ESCALA_2;
+        return new BigDecimal[]{horas, horasExtra};
     }
 
     private static BigDecimal normalizarMoneda(BigDecimal valor) {

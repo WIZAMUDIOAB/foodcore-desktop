@@ -75,14 +75,20 @@ public class AsistenciaDAOImpl implements AsistenciaDAO {
 
     @Override
     public boolean registrarSalida(Connection conn, int idAsistencia, LocalDateTime horaSalida,
-                                   double horasTrabajadas, double horasExtra) throws SQLException {
+                                   BigDecimal horasTrabajadas, BigDecimal horasExtra) throws SQLException {
         String sql = "UPDATE asistencia SET hora_salida = ?, horas_trabajadas = ?, horas_extra = ?, estado = 'FINALIZADO' "
                 + "WHERE id_asistencia = ?";
+        BigDecimal horasNorm = horasTrabajadas != null
+                ? horasTrabajadas.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal extraNorm = horasExtra != null
+                ? horasExtra.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setTimestamp(1, Timestamp.valueOf(horaSalida));
-            ps.setDouble(2, horasTrabajadas);
-            ps.setDouble(3, horasExtra);
+            ps.setBigDecimal(2, horasNorm);
+            ps.setBigDecimal(3, extraNorm);
             ps.setInt(4, idAsistencia);
             return ps.executeUpdate() > 0;
         }
@@ -237,8 +243,8 @@ public class AsistenciaDAOImpl implements AsistenciaDAO {
             a.setHoraSalidaTimestamp(tsSalida.toLocalDateTime());
         }
 
-        a.setHorasTrabajadas(rs.getDouble("horas_trabajadas"));
-        a.setHorasExtra(rs.getDouble("horas_extra"));
+        a.setHorasTrabajadas(leerDecimal(rs, "horas_trabajadas"));
+        a.setHorasExtra(leerDecimal(rs, "horas_extra"));
         a.setTardanzaMinutos(rs.getInt("tardanza_minutos"));
         a.setEstado(rs.getString("estado"));
         a.setTipoMarcaje(rs.getString("tipo_marcaje"));

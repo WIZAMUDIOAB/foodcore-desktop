@@ -3,6 +3,7 @@ package com.foodcore.dao;
 import com.foodcore.model.Asistencia;
 import com.foodcore.model.FilaPlanilla;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -17,7 +18,7 @@ public interface AsistenciaDAO {
     int registrarEntrada(Connection conn, Asistencia asistencia) throws SQLException;
 
     boolean registrarSalida(Connection conn, int idAsistencia, LocalDateTime horaSalida,
-                            double horasTrabajadas, double horasExtra) throws SQLException;
+                            BigDecimal horasTrabajadas, BigDecimal horasExtra) throws SQLException;
 
     List<Asistencia> listarPorFecha(Connection conn, LocalDate fecha) throws SQLException;
 

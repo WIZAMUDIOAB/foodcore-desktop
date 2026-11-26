@@ -1,10 +1,14 @@
 package com.foodcore.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 public class Asistencia {
+    private static final BigDecimal CERO_HORAS = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
     private int idAsistencia;
     private int idEmpleado;
     private int idUsuario;
@@ -13,8 +17,8 @@ public class Asistencia {
     private LocalTime horaSalida;
     private LocalDateTime horaEntrada;
     private LocalDateTime horaSalidaTimestamp;
-    private double horasTrabajadas;
-    private double horasExtra;
+    private BigDecimal horasTrabajadas = CERO_HORAS;
+    private BigDecimal horasExtra = CERO_HORAS;
     private int tardanzaMinutos;
     private String estado = "PRESENTE"; // PRESENTE, TARDE, FINALIZADO, ASISTIO
     private String tipoMarcaje = "DNI"; // DNI, PIN
@@ -123,20 +127,24 @@ public class Asistencia {
         }
     }
 
-    public double getHorasTrabajadas() {
-        return horasTrabajadas;
+    public BigDecimal getHorasTrabajadas() {
+        return horasTrabajadas != null ? horasTrabajadas : CERO_HORAS;
     }
 
-    public void setHorasTrabajadas(double horasTrabajadas) {
-        this.horasTrabajadas = horasTrabajadas;
+    public void setHorasTrabajadas(BigDecimal horasTrabajadas) {
+        this.horasTrabajadas = horasTrabajadas != null
+                ? horasTrabajadas.setScale(2, RoundingMode.HALF_UP)
+                : CERO_HORAS;
     }
 
-    public double getHorasExtra() {
-        return horasExtra;
+    public BigDecimal getHorasExtra() {
+        return horasExtra != null ? horasExtra : CERO_HORAS;
     }
 
-    public void setHorasExtra(double horasExtra) {
-        this.horasExtra = horasExtra;
+    public void setHorasExtra(BigDecimal horasExtra) {
+        this.horasExtra = horasExtra != null
+                ? horasExtra.setScale(2, RoundingMode.HALF_UP)
+                : CERO_HORAS;
     }
 
     public int getTardanzaMinutos() {

@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -152,8 +154,8 @@ class SpecFoodcoreV20Subfase4BTest {
 
         // Registrar salida simulando 9.5 horas de jornada
         LocalDateTime salida = LocalDateTime.now();
-        double horas = 9.50;
-        double horasExtra = 1.50; // 9.5 - 8.0 = 1.50
+        BigDecimal horas = new BigDecimal("9.50");
+        BigDecimal horasExtra = new BigDecimal("1.50"); // 9.5 - 8.0 = 1.50
 
         try (Connection conn = ConexionBD.getConnection()) {
             boolean ok = asistenciaDAO.registrarSalida(conn, idAsistencia, salida, horas, horasExtra);
@@ -162,8 +164,8 @@ class SpecFoodcoreV20Subfase4BTest {
             List<Asistencia> lista = asistenciaDAO.listarPorFecha(conn, LocalDate.now());
             Optional<Asistencia> asistActualizada = lista.stream().filter(a -> a.getIdAsistencia() == idAsistencia).findFirst();
             assertTrue(asistActualizada.isPresent());
-            assertEquals(9.50, asistActualizada.get().getHorasTrabajadas(), 0.01);
-            assertEquals(1.50, asistActualizada.get().getHorasExtra(), 0.01);
+            assertEquals(new BigDecimal("9.50"), asistActualizada.get().getHorasTrabajadas());
+            assertEquals(new BigDecimal("1.50"), asistActualizada.get().getHorasExtra());
             assertEquals("FINALIZADO", asistActualizada.get().getEstado());
         }
     }

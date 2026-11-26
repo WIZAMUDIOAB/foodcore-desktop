@@ -701,7 +701,7 @@ class HardeningFinanceIntegrityTest {
             AsistenciaService.ResultadoMarcaje resOut = asistService.registrarMarcajeKioscoEnInstante(dniTest, salidaMadrugada);
             assertTrue(resOut.isExitoso());
             assertEquals("SALIDA", resOut.getTipo(), "Salida tras medianoche debe cerrar el turno abierto de la noche anterior");
-            assertEquals(8.0, resOut.getAsistencia().getHorasTrabajadas(), 0.01);
+            assertEquals(new BigDecimal("8.00"), resOut.getAsistencia().getHorasTrabajadas());
         } finally {
             try (Connection conn = ConexionBD.getConnection();
                  PreparedStatement ps = conn.prepareStatement("DELETE FROM asistencia WHERE id_asistencia = ?")) {

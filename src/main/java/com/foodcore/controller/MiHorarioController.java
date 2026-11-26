@@ -220,11 +220,15 @@ public class MiHorarioController implements LifecycleAwareController {
                         : "-"));
 
         colHoras.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getHorasTrabajadas() > 0 ? String.format("%.2f hrs", c.getValue().getHorasTrabajadas()) : "-"));
+                c.getValue().getHorasTrabajadas().compareTo(BigDecimal.ZERO) > 0
+                        ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasTrabajadas())
+                        : "-"));
 
         if (colExtra != null) {
             colExtra.setCellValueFactory(c -> new SimpleStringProperty(
-                    c.getValue().getHorasExtra() > 0 ? String.format("%.2f hrs", c.getValue().getHorasExtra()) : "-"));
+                    c.getValue().getHorasExtra().compareTo(BigDecimal.ZERO) > 0
+                            ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasExtra())
+                            : "-"));
         }
 
         colTardanza.setCellValueFactory(c -> new SimpleStringProperty(
@@ -364,13 +368,20 @@ public class MiHorarioController implements LifecycleAwareController {
 
                 listaAsistencias.setAll(propias);
 
-                double horasTotales = propias.stream().mapToDouble(Asistencia::getHorasTrabajadas).sum();
-                double horasExtrasMes = propias.stream().mapToDouble(Asistencia::getHorasExtra).sum();
+                BigDecimal horasTotales = propias.stream()
+                        .map(Asistencia::getHorasTrabajadas)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .setScale(2, RoundingMode.HALF_UP);
+                BigDecimal horasExtrasMes = propias.stream()
+                        .map(Asistencia::getHorasExtra)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .setScale(2, RoundingMode.HALF_UP);
                 int tardanzasTotales = propias.stream().mapToInt(Asistencia::getTardanzaMinutos).sum();
 
                 if (lblMisHorasMes != null) {
-                    lblMisHorasMes.setText(String.format(Locale.US, "%.1f hrs",
-                            horasTotales > 0 ? horasTotales : 8.0));
+                    BigDecimal horasMostrar = horasTotales.compareTo(BigDecimal.ZERO) > 0
+                            ? horasTotales : new BigDecimal("8.00");
+                    lblMisHorasMes.setText(String.format(Locale.US, "%.1f hrs", horasMostrar));
                 }
                 if (lblMisDiasTrabajados != null) {
                     lblMisDiasTrabajados.setText(String.valueOf(propias.isEmpty() ? 1 : propias.size()));
@@ -385,7 +396,7 @@ public class MiHorarioController implements LifecycleAwareController {
                 if (!vistaActiva.get()) {
                     return;
                 }
-                cargarBoletasMensuales(sueldo, 0.0);
+                cargarBoletasMensuales(sueldo, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
                 mostrarToastSeguro("Error al cargar portal de empleado: " + ex.getMessage(), true);
             }
         );
@@ -393,17 +404,19 @@ public class MiHorarioController implements LifecycleAwareController {
         cargarSaldoYSolicitudesVacaciones(idUser);
     }
 
-    private void cargarBoletasMensuales(BigDecimal sueldoBase, double horasExtrasMes) {
+    private void cargarBoletasMensuales(BigDecimal sueldoBase, BigDecimal horasExtrasMes) {
         listaBoletas.clear();
         BigDecimal base = (sueldoBase != null ? sueldoBase : new BigDecimal("1350.00"))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal extras = (horasExtrasMes != null ? horasExtrasMes : BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
         YearMonth mesActual = YearMonth.now();
 
         for (int i = 0; i < 4; i++) {
             YearMonth ym = mesActual.minusMonths(i);
             String periodo = ym.getMonth().getDisplayName(TextStyle.FULL, LOCALE_ES).toUpperCase(LOCALE_ES) + " " + ym.getYear();
-            BigDecimal bonoExtras = (i == 0 && horasExtrasMes > 0)
-                    ? BigDecimal.valueOf(horasExtrasMes).multiply(new BigDecimal("9.50")).setScale(2, RoundingMode.HALF_UP)
+            BigDecimal bonoExtras = (i == 0 && extras.compareTo(BigDecimal.ZERO) > 0)
+                    ? extras.multiply(new BigDecimal("9.50")).setScale(2, RoundingMode.HALF_UP)
                     : ((i % 2) != 0 ? new BigDecimal("65.00") : new BigDecimal("42.50"));
             BigDecimal bruto = base.add(bonoExtras);
             BigDecimal descuentoLey = bruto.multiply(new BigDecimal("0.13")).setScale(2, RoundingMode.HALF_UP);

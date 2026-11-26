@@ -35,10 +35,13 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -121,10 +124,14 @@ public class AsistenciaController {
                         : "-"));
 
         colHoras.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getHorasTrabajadas() > 0 ? String.format("%.2f hrs", c.getValue().getHorasTrabajadas()) : "-"));
+                c.getValue().getHorasTrabajadas().compareTo(BigDecimal.ZERO) > 0
+                        ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasTrabajadas())
+                        : "-"));
 
         colExtra.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getHorasExtra() > 0 ? String.format("%.2f hrs", c.getValue().getHorasExtra()) : "-"));
+                c.getValue().getHorasExtra().compareTo(BigDecimal.ZERO) > 0
+                        ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasExtra())
+                        : "-"));
 
         colTardanza.setCellValueFactory(c -> new SimpleStringProperty(
                 c.getValue().getTardanzaMinutos() > 0 ? c.getValue().getTardanzaMinutos() + " min" : "0 min"));
@@ -205,13 +212,16 @@ public class AsistenciaController {
             long puntuales = todos.stream().filter(a -> a.getTardanzaMinutos() == 0).count();
             long tardanzas = todos.stream().filter(a -> a.getTardanzaMinutos() > 0).count();
             int tardanzasMinTotal = todos.stream().mapToInt(Asistencia::getTardanzaMinutos).sum();
-            double horasTotal = todos.stream().mapToDouble(Asistencia::getHorasTrabajadas).sum();
+            BigDecimal horasTotal = todos.stream()
+                    .map(Asistencia::getHorasTrabajadas)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
 
             lblKpiActivos.setText(String.valueOf(activos));
             lblKpiPuntuales.setText(String.valueOf(puntuales));
             lblKpiTardanzas.setText(String.valueOf(tardanzas));
             lblKpiTardanzasMin.setText(tardanzasMinTotal + " minutos acumulados");
-            lblKpiHorasTotales.setText(String.format("%.1f hrs", horasTotal));
+            lblKpiHorasTotales.setText(String.format(Locale.US, "%.1f hrs", horasTotal));
 
             // Filtro por Estado
             String filtroEst = cmbFiltroEstado.getValue();
