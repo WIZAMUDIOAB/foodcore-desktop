@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface ReservaDAO {
@@ -18,6 +19,8 @@ public interface ReservaDAO {
     List<ReservaMesa> listarPorFecha(Connection conn, LocalDate fecha) throws SQLException;
 
     Optional<ReservaMesa> buscarReservaProximaParaMesa(Connection conn, String numeroMesa, LocalDate fecha, LocalTime horaActual, int minutosMargen) throws SQLException;
+
+    Map<String, ReservaMesa> listarReservasProximasPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual, int minutosMargen) throws SQLException;
 
     boolean actualizarEstado(Connection conn, int idReserva, String nuevoEstado) throws SQLException;
 

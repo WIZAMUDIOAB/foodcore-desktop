@@ -13,7 +13,9 @@ import java.sql.Time;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class ReservaDAOImpl implements ReservaDAO {
@@ -126,6 +128,40 @@ public class ReservaDAOImpl implements ReservaDAO {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    public Map<String, ReservaMesa> listarReservasProximasPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual, int minutosMargen) throws SQLException {
+        LocalTime inicio = horaActual.minusMinutes(15);
+        LocalTime fin = horaActual.plusMinutes(minutosMargen);
+        String sql = inicio.isAfter(fin)
+                ? "SELECT r.*, m.numero AS numero_mesa FROM reserva_mesa r "
+                        + "JOIN mesa m ON r.id_mesa = m.id_mesa "
+                        + "WHERE r.fecha = ? AND r.estado IN ('CONFIRMADA', 'PENDIENTE') "
+                        + "AND (r.hora >= ? OR r.hora <= ?) "
+                        + "ORDER BY r.hora ASC"
+                : "SELECT r.*, m.numero AS numero_mesa FROM reserva_mesa r "
+                        + "JOIN mesa m ON r.id_mesa = m.id_mesa "
+                        + "WHERE r.fecha = ? AND r.estado IN ('CONFIRMADA', 'PENDIENTE') "
+                        + "AND (r.hora BETWEEN ? AND ?) "
+                        + "ORDER BY r.hora ASC";
+
+        Map<String, ReservaMesa> resultado = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setDate(1, Date.valueOf(fecha));
+            ps.setTime(2, Time.valueOf(inicio));
+            ps.setTime(3, Time.valueOf(fin));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ReservaMesa reserva = mapearReserva(rs);
+                    String num = reserva.getNumeroMesa();
+                    if (num != null && !num.isBlank()) {
+                        resultado.putIfAbsent(num.trim(), reserva);
+                    }
+                }
+            }
+        }
+        return resultado;
     }
 
     @Override

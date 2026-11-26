@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class ReservasService {
@@ -62,6 +63,12 @@ public class ReservasService {
     public Optional<ReservaMesa> buscarReservaProximaParaMesa(String numeroMesa, int minutosMargen) throws SQLException {
         try (Connection conn = ConexionBD.getConnection()) {
             return reservaDAO.buscarReservaProximaParaMesa(conn, numeroMesa, LocalDate.now(), LocalTime.now(), minutosMargen);
+        }
+    }
+
+    public Map<String, ReservaMesa> listarReservasProximasPorMesa(int minutosMargen) throws SQLException {
+        try (Connection conn = ConexionBD.getConnection()) {
+            return reservaDAO.listarReservasProximasPorMesa(conn, LocalDate.now(), LocalTime.now(), minutosMargen);
         }
     }
 

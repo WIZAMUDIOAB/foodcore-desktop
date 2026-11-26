@@ -60,6 +60,10 @@ public class SalonMesasController {
     private final ReservasService reservasService;
     private final ImpresoraTermicaService impresoraService;
     private final Map<String, Pedido> pedidosActivosPorMesa = new HashMap<>();
+    private final Map<String, ReservaMesa> reservasProximasPorMesa = new HashMap<>();
+
+    private record DatosSalon(Map<String, Pedido> pedidosActivos, Map<String, ReservaMesa> reservasProximas) {
+    }
 
     public SalonMesasController() {
         this(AppContainer.getDefault().resolve(SalonService.class),
@@ -85,12 +89,17 @@ public class SalonMesasController {
             return;
         }
         pedidosActivosPorMesa.clear();
+        reservasProximasPorMesa.clear();
         try {
             List<Pedido> activos = salonService.listarPedidosActivosConConexion();
             for (Pedido p : activos) {
                 if (p.getNumeroMesa() != null) {
                     pedidosActivosPorMesa.put(p.getNumeroMesa(), p);
                 }
+            }
+            Map<String, ReservaMesa> proximas = reservasService.listarReservasProximasPorMesa(60);
+            if (proximas != null) {
+                reservasProximasPorMesa.putAll(proximas);
             }
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "No se pudo consultar estado de mesas en BD (usando fallback offline): " + e.getMessage());
@@ -113,11 +122,22 @@ public class SalonMesasController {
                         nuevosPedidos.put(p.getNumeroMesa(), p);
                     }
                 }
-                return nuevosPedidos;
+                Map<String, ReservaMesa> nuevasReservas = new HashMap<>();
+                try {
+                    Map<String, ReservaMesa> proximas = reservasService.listarReservasProximasPorMesa(60);
+                    if (proximas != null) {
+                        nuevasReservas.putAll(proximas);
+                    }
+                } catch (Exception exRes) {
+                    LOGGER.log(Level.WARNING, "No se pudieron consultar reservas próximas en lote", exRes);
+                }
+                return new DatosSalon(nuevosPedidos, nuevasReservas);
             },
-            nuevosPedidos -> {
+            datos -> {
                 pedidosActivosPorMesa.clear();
-                pedidosActivosPorMesa.putAll(nuevosPedidos);
+                pedidosActivosPorMesa.putAll(datos.pedidosActivos());
+                reservasProximasPorMesa.clear();
+                reservasProximasPorMesa.putAll(datos.reservasProximas());
                 renderizarTarjetasMesas();
             },
             ex -> LOGGER.log(Level.WARNING, "Error al actualizar estado de mesas en BD", ex)
@@ -179,17 +199,9 @@ public class SalonMesasController {
                 box.getChildren().addAll(lblBadge, lblMesaNum, lblTiempoOcupacion, lblImporte);
                 btnMesa.setOnAction(e -> gestionarMesaOcupada(numMesa, pedidoActivo));
             } else {
-                boolean tieneReserva = false;
-                String horaRes = "";
-                try {
-                    Optional<ReservaMesa> resOpt = reservasService.buscarReservaProximaParaMesa(numMesa, 60);
-                    if (resOpt.isPresent()) {
-                        tieneReserva = true;
-                        horaRes = resOpt.get().getHoraTexto();
-                    }
-                } catch (Exception ex) {
-                    LOGGER.log(Level.WARNING, "No se pudo consultar reserva próxima para mesa " + numMesa, ex);
-                }
+                ReservaMesa resProx = reservasProximasPorMesa.get(numMesa);
+                boolean tieneReserva = resProx != null;
+                String horaRes = tieneReserva && resProx.getHoraTexto() != null ? resProx.getHoraTexto() : "";
 
                 if (tieneReserva) {
                     btnMesa.getStyleClass().add("mesa-card-reservada");
@@ -225,6 +237,10 @@ public class SalonMesasController {
 
     public Map<String, Pedido> getPedidosActivosPorMesa() {
         return pedidosActivosPorMesa;
+    }
+
+    FlowPane getFlowMesas() {
+        return flowMesas;
     }
 
     private void abrirTomaPedido(String mesa) {
