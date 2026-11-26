@@ -1,5 +1,6 @@
 package com.foodcore.controller;
 
+import com.foodcore.api.ApiState;
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
@@ -38,6 +39,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.SQLException;
@@ -200,7 +202,19 @@ public class MozoOrderController {
         UiAsyncExecutor.ejecutarAsync(
             this::consultarPlatosDisponiblesConRespaldo,
             this::renderizarPlatosEnTilePane,
-            ex -> renderizarPlatosEnTilePane(crearCatalogoDemoRespaldo())
+            ex -> {
+                if (ApiState.isDemoFallbackEnabled()) {
+                    LOGGER.log(Level.WARNING, "Error cargando platos; usando catálogo demo por flag explícito", ex);
+                    renderizarPlatosEnTilePane(crearCatalogoDemoRespaldo());
+                } else {
+                    LOGGER.log(Level.SEVERE, "Error cargando carta real para MozoOrder", ex);
+                    renderizarPlatosEnTilePane(List.of());
+                    mostrarAlerta("Error de Catálogo",
+                            "No se pudo cargar la carta desde la base de datos: "
+                                    + (ex != null ? ex.getMessage() : "desconocido"),
+                            Alert.AlertType.ERROR);
+                }
+            }
         );
     }
 
@@ -213,7 +227,10 @@ public class MozoOrderController {
 
     private List<Producto> consultarPlatosDisponiblesConRespaldo() {
         List<Producto> productos = mozoOrdenService.listarProductosDisponiblesConOpciones();
-        return productos.isEmpty() ? crearCatalogoDemoRespaldo() : productos;
+        if (productos.isEmpty() && ApiState.isDemoFallbackEnabled()) {
+            return crearCatalogoDemoRespaldo();
+        }
+        return productos;
     }
 
     private List<Producto> crearCatalogoDemoRespaldo() {
@@ -542,9 +559,13 @@ public class MozoOrderController {
                         Pedido registrado = pedidoService.registrarPedidoYEnviarComanda(pedido, snapshot);
                         new ImpresoraTermicaService().imprimirComandaPorCategorias(registrado, snapshot);
                         return "ONLINE";
-                    } catch (Exception exNet) {
-                        worker.guardarPedidoEnOutboxLocal(pedido, snapshot);
-                        return "OFFLINE_FALLBACK";
+                    } catch (Exception ex) {
+                        if (esErrorDeConectividad(ex)) {
+                            LOGGER.log(Level.WARNING, "Fallo de conectividad al enviar comanda; encolando en outbox local", ex);
+                            worker.guardarPedidoEnOutboxLocal(pedido, snapshot);
+                            return "OFFLINE_FALLBACK";
+                        }
+                        throw ex;
                     }
                 }
                 worker.guardarPedidoEnOutboxLocal(pedido, snapshot);
@@ -572,6 +593,33 @@ public class MozoOrderController {
                 mostrarAlerta("Error al Enviar", e != null ? e.getMessage() : "desconocido", Alert.AlertType.ERROR);
             }
         );
+    }
+
+    static boolean esErrorDeConectividad(Throwable ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            if (cursor instanceof IOException) {
+                return true;
+            }
+            if (cursor instanceof SQLException sqlEx) {
+                String state = sqlEx.getSQLState();
+                if (state != null && state.startsWith("08")) {
+                    return true;
+                }
+            }
+            String msg = cursor.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("communications link failure")
+                        || lower.contains("connection refused")
+                        || lower.contains("connection timed out")
+                        || lower.contains("connect timed out")) {
+                    return true;
+                }
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     private void mostrarAlerta(String titulo, String mensaje, Alert.AlertType tipo) {

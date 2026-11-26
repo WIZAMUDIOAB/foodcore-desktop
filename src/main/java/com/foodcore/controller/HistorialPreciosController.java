@@ -205,22 +205,7 @@ public class HistorialPreciosController {
         lblModalAjusteError.setText("");
         UiAsyncExecutor.ejecutarVoidAsync(
             () -> {
-                int idEntidad = 1;
-                try {
-                    if ("PRODUCTO".equalsIgnoreCase(tipoFinal)) {
-                        List<Producto> prods = historialPreciosService.listarCatalogosPrecios().productos();
-                        if (!prods.isEmpty()) {
-                            idEntidad = prods.get(0).getIdProducto();
-                        }
-                    } else {
-                        List<Insumo> ins = historialPreciosService.listarCatalogosPrecios().insumos();
-                        if (!ins.isEmpty()) {
-                            idEntidad = (int) ins.get(0).getIdInsumo();
-                        }
-                    }
-                } catch (java.sql.SQLException | RuntimeException ignored) {
-                    // Fallback a idEntidad = 1 cuando el catalogo no devuelve filas.
-                }
+                int idEntidad = resolverIdEntidadParaAjuste(tipoFinal, nombreFinal, historialPreciosService);
                 finanzasService.registrarCambioPrecioConMotivo(
                         tipoFinal, idEntidad, nombreFinal, pAntFinal, pNuevoFinal, idUsuario, usuario, motivoFinal);
             },
@@ -228,7 +213,38 @@ public class HistorialPreciosController {
                 modalAjuste.setVisible(false);
                 cargarHistorialAsync();
             },
-            error -> lblModalAjusteError.setText("Error al guardar: " + (error != null ? error.getMessage() : "desconocido"))
+            error -> {
+                LOGGER.log(Level.SEVERE, "Error al guardar ajuste de precio", error);
+                lblModalAjusteError.setText("Error al guardar: " + (error != null ? error.getMessage() : "desconocido"));
+            }
         );
+    }
+
+    static int resolverIdEntidadParaAjuste(String tipoFinal, String nombreFinal,
+                                           HistorialPreciosService servicio) throws java.sql.SQLException {
+        HistorialPreciosService.CatalogoPreciosData catalogo = servicio.listarCatalogosPrecios();
+        if ("PRODUCTO".equalsIgnoreCase(tipoFinal)) {
+            List<Producto> prods = catalogo.productos();
+            for (Producto prod : prods) {
+                if (prod.getNombre() != null && prod.getNombre().equalsIgnoreCase(nombreFinal)) {
+                    return prod.getIdProducto();
+                }
+            }
+            if (!prods.isEmpty()) {
+                return prods.get(0).getIdProducto();
+            }
+        } else {
+            List<Insumo> ins = catalogo.insumos();
+            for (Insumo in : ins) {
+                if (in.getNombre() != null && in.getNombre().equalsIgnoreCase(nombreFinal)) {
+                    return (int) in.getIdInsumo();
+                }
+            }
+            if (!ins.isEmpty()) {
+                return (int) ins.get(0).getIdInsumo();
+            }
+        }
+        throw new IllegalStateException(
+                "No existe entidad válida en catálogo para registrar ajuste de precio (" + tipoFinal + ": " + nombreFinal + ").");
     }
 }

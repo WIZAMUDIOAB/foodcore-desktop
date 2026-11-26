@@ -273,16 +273,13 @@ public class VentaDAOImpl implements VentaDAO {
                     int idCombo = rs.getInt("id_combo");
                     dv.setIdCombo(rs.wasNull() ? null : idCombo);
                     dv.setComboComponentesTexto(rs.getString("combo_componentes_texto"));
-                    try {
-                        dv.setEstado(rs.getString("estado"));
-                        Timestamp fd = rs.getTimestamp("fecha_devolucion");
-                        if (fd != null) {
-                            dv.setFechaDevolucion(fd.toLocalDateTime());
-                        }
-                        dv.setMotivoDevolucion(rs.getString("motivo_devolucion"));
-                    } catch (SQLException ignored) {
-                        dv.setEstado("COMPLETADO");
+                    String estadoDet = ResultSetColumnHelper.getStringIfPresent(rs, "estado");
+                    dv.setEstado(estadoDet != null ? estadoDet : "COMPLETADO");
+                    LocalDateTime fechaDev = ResultSetColumnHelper.getLocalDateTimeIfPresent(rs, "fecha_devolucion");
+                    if (fechaDev != null) {
+                        dv.setFechaDevolucion(fechaDev);
                     }
+                    dv.setMotivoDevolucion(ResultSetColumnHelper.getStringIfPresent(rs, "motivo_devolucion"));
                     lista.add(dv);
                 }
             }
@@ -331,22 +328,15 @@ public class VentaDAOImpl implements VentaDAO {
         }
         v.setSubtotal(rs.getBigDecimal("subtotal"));
         v.setIgv(rs.getBigDecimal("igv"));
-        try {
-            v.setDescuento(rs.getBigDecimal("descuento"));
-            v.setDescuentoPuntos(rs.getBigDecimal("descuento_puntos"));
-        } catch (SQLException ignored) {
-            v.setDescuento(BigDecimal.ZERO);
-        }
+        BigDecimal descuento = ResultSetColumnHelper.getBigDecimalIfPresent(rs, "descuento");
+        v.setDescuento(descuento != null ? descuento : BigDecimal.ZERO);
+        v.setDescuentoPuntos(ResultSetColumnHelper.getBigDecimalIfPresent(rs, "descuento_puntos"));
         v.setTotal(rs.getBigDecimal("total"));
         v.setMetodoPago(rs.getString("metodo_pago"));
         v.setMontoRecibido(rs.getBigDecimal("monto_recibido"));
         v.setVuelto(rs.getBigDecimal("vuelto"));
         v.setEstado(rs.getString("estado"));
-        try {
-            v.setIdempotencyKey(rs.getString("idempotency_key"));
-        } catch (SQLException ignored) {
-            v.setIdempotencyKey(null);
-        }
+        v.setIdempotencyKey(ResultSetColumnHelper.getStringIfPresent(rs, "idempotency_key"));
         return v;
     }
 

@@ -446,38 +446,37 @@ public class PedidoDAOImpl implements PedidoDAO {
         dp.setSubtotal(rs.getBigDecimal("subtotal"));
         dp.setNotasPreparacion(rs.getString("notas_preparacion"));
         dp.setNombreProducto(rs.getString("nombre_prod"));
-        try {
-            dp.setNumeroMesa(rs.getString("numero_mesa"));
-            String estCocina = rs.getString("estado_cocina");
-            if (estCocina != null) {
-                dp.setEstadoCocina(estCocina);
-            }
-            Timestamp env = rs.getTimestamp("enviado_en");
-            if (env != null) {
-                dp.setEnviadoEn(env.toLocalDateTime());
-            }
-            Timestamp ini = rs.getTimestamp("iniciado_en");
-            if (ini != null) {
-                dp.setIniciadoEn(ini.toLocalDateTime());
-            }
-            Timestamp lst = rs.getTimestamp("listo_en");
-            if (lst != null) {
-                dp.setListoEn(lst.toLocalDateTime());
-            }
-            int idVar = rs.getInt("id_variante");
-            if (!rs.wasNull() && idVar > 0) {
-                dp.setIdVariante(idVar);
-            }
-            dp.setNombreVariante(rs.getString("nombre_variante"));
-            dp.setModificadoresTexto(rs.getString("modificadores_texto"));
-            int idCombo = rs.getInt("id_combo");
-            if (!rs.wasNull() && idCombo > 0) {
-                dp.setIdCombo(idCombo);
-            }
-            dp.setComboComponentesTexto(rs.getString("combo_componentes_texto"));
-            dp.setPrioridad(rs.getInt("prioridad"));
-        } catch (SQLException ignored) {
-            // Columnas opcionales en esquemas previos
+        dp.setNumeroMesa(ResultSetColumnHelper.getStringIfPresent(rs, "numero_mesa"));
+        String estCocina = ResultSetColumnHelper.getStringIfPresent(rs, "estado_cocina");
+        if (estCocina != null) {
+            dp.setEstadoCocina(estCocina);
+        }
+        LocalDateTime env = ResultSetColumnHelper.getLocalDateTimeIfPresent(rs, "enviado_en");
+        if (env != null) {
+            dp.setEnviadoEn(env);
+        }
+        LocalDateTime ini = ResultSetColumnHelper.getLocalDateTimeIfPresent(rs, "iniciado_en");
+        if (ini != null) {
+            dp.setIniciadoEn(ini);
+        }
+        LocalDateTime lst = ResultSetColumnHelper.getLocalDateTimeIfPresent(rs, "listo_en");
+        if (lst != null) {
+            dp.setListoEn(lst);
+        }
+        Integer idVar = ResultSetColumnHelper.getIntIfPresent(rs, "id_variante");
+        if (idVar != null && idVar > 0) {
+            dp.setIdVariante(idVar);
+        }
+        dp.setNombreVariante(ResultSetColumnHelper.getStringIfPresent(rs, "nombre_variante"));
+        dp.setModificadoresTexto(ResultSetColumnHelper.getStringIfPresent(rs, "modificadores_texto"));
+        Integer idCombo = ResultSetColumnHelper.getIntIfPresent(rs, "id_combo");
+        if (idCombo != null && idCombo > 0) {
+            dp.setIdCombo(idCombo);
+        }
+        dp.setComboComponentesTexto(ResultSetColumnHelper.getStringIfPresent(rs, "combo_componentes_texto"));
+        Integer prioridad = ResultSetColumnHelper.getIntIfPresent(rs, "prioridad");
+        if (prioridad != null) {
+            dp.setPrioridad(prioridad);
         }
         return dp;
     }

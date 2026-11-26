@@ -1,5 +1,6 @@
 package com.foodcore.controller.venta;
 
+import com.foodcore.api.ApiState;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
@@ -212,10 +213,14 @@ public class VentaPosMesasCatalogoHelper {
                 filtrarCatalogo();
             },
             ex -> {
-                LOGGER.log(Level.WARNING, "Error al cargar catalogo desde BD, activando catalogo demo: {0}",
-                        ex != null ? ex.getMessage() : "desconocido");
                 todosLosProductos.clear();
-                todosLosProductos.addAll(catalogoPresenter.crearProductosDemostracion());
+                if (ApiState.isDemoFallbackEnabled()) {
+                    LOGGER.log(Level.WARNING, "Error al cargar catálogo desde BD; activando demo por flag explícito: {0}",
+                            ex != null ? ex.getMessage() : "desconocido");
+                    todosLosProductos.addAll(catalogoPresenter.crearProductosDemostracion());
+                } else {
+                    LOGGER.log(Level.SEVERE, "Error al cargar catálogo real desde BD (sin datos demo ficticios)", ex);
+                }
                 filtrarCatalogo();
             }
         );

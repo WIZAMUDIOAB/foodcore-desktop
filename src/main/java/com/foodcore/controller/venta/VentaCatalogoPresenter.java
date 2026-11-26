@@ -1,5 +1,6 @@
 package com.foodcore.controller.venta;
 
+import com.foodcore.api.ApiState;
 import com.foodcore.controller.MenuController;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
@@ -15,6 +16,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -28,6 +31,7 @@ import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 
 public class VentaCatalogoPresenter {
+    private static final Logger LOGGER = Logger.getLogger(VentaCatalogoPresenter.class.getName());
     private final VentaPosConsultaService posConsultaService;
     private final Supplier<List<Categoria>> categoriasSupplier;
     private final Supplier<List<Producto>> productosSupplier;
@@ -75,10 +79,18 @@ public class VentaCatalogoPresenter {
             if (productos != null && !productos.isEmpty()) {
                 return new ArrayList<>(productos);
             }
+            if (ApiState.isDemoFallbackEnabled()) {
+                return crearProductosDemostracion();
+            }
+            return List.of();
         } catch (RuntimeException ex) {
-            return crearProductosDemostracion();
+            if (ApiState.isDemoFallbackEnabled()) {
+                LOGGER.log(Level.WARNING, "Error cargando catálogo; usando catálogo demo por flag explícito", ex);
+                return crearProductosDemostracion();
+            }
+            LOGGER.log(Level.SEVERE, "Error cargando catálogo real de productos", ex);
+            throw ex;
         }
-        return crearProductosDemostracion();
     }
 
     public List<Producto> crearProductosDemostracion() {

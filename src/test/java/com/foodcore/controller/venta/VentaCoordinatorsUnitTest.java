@@ -84,7 +84,7 @@ class VentaCoordinatorsUnitTest {
     }
 
     @Test
-    void catalogoCargaFiltraYUsaCatalogoDemoSinToolkit() throws Exception {
+    void catalogoCargaFiltraYNoInventaDemoSinFlagExplicito() throws Exception {
         Producto hamburguesa = producto(1, 2, "HAM-01", "Hamburguesa", true);
         Producto oculto = producto(2, 2, "HAM-02", "Oculta", false);
         AtomicInteger llamadas = new AtomicInteger();
@@ -92,8 +92,16 @@ class VentaCoordinatorsUnitTest {
                 () -> List.of(new Categoria(2, "Comida", "", true)),
                 () -> { llamadas.incrementAndGet(); return List.of(); });
         assertEquals(1, presenter.listarCategoriasProductos().size());
-        assertEquals(8, presenter.cargarProductosConFallbackDemo().size());
+        assertEquals(0, presenter.cargarProductosConFallbackDemo().size());
         assertEquals(1, llamadas.get());
+        assertEquals(8, presenter.crearProductosDemostracion().size());
+
+        VentaCatalogoPresenter failingPresenter = new VentaCatalogoPresenter(
+                List::of,
+                () -> { throw new IllegalStateException("BD caída"); });
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                failingPresenter::cargarProductosConFallbackDemo);
+
         assertEquals(List.of(hamburguesa), presenter.filtrarProductos(List.of(hamburguesa, oculto), 2, " ham "));
         assertEquals(List.of(hamburguesa), presenter.filtrarProductos(List.of(hamburguesa), 0, "HAM-01"));
         assertTrue(presenter.filtrarProductos(null, 0, "").isEmpty());
