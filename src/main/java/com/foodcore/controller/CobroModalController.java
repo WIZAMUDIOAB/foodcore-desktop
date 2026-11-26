@@ -32,6 +32,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CobroModalController {
 
@@ -55,6 +57,8 @@ public class CobroModalController {
     private Cliente clienteAsociado = null;
     private List<DetalleVenta> itemsVenta;
     private Runnable onVentaExitosa;
+    private final AtomicBoolean cobroEnCurso = new AtomicBoolean(false);
+    private String idempotencyKeyModal;
     private final VentaService ventaService;
     private final ClienteGestionService clienteGestionService;
 
@@ -115,6 +119,8 @@ public class CobroModalController {
         this.clienteAsociado = clienteAsociado;
         this.itemsVenta = items;
         this.onVentaExitosa = onExitosa;
+        this.idempotencyKeyModal = UUID.randomUUID().toString();
+        this.cobroEnCurso.set(false);
 
         lblTotalCobro.setText("S/ " + this.totalVenta);
         if (metodoPreseleccionado != null) {
@@ -195,6 +201,9 @@ public class CobroModalController {
 
     @FXML
     public void handleConfirmarCobro(ActionEvent event) {
+        if (!cobroEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         try {
             String metodo = cmbMetodoPago.getValue();
             BigDecimal recibido = new BigDecimal(txtMontoRecibido.getText().trim())
@@ -245,13 +254,17 @@ public class CobroModalController {
             venta.setDescuento(descuentoComercial);
             venta.setDescuentoPuntos(descuentoPuntos);
             venta.setPuntosACanjear(puntosACanjear);
+            if (idempotencyKeyModal == null || idempotencyKeyModal.isBlank()) {
+                idempotencyKeyModal = UUID.randomUUID().toString();
+            }
+            venta.setIdempotencyKey(idempotencyKeyModal);
 
             ComprobantePago comprobante = new ComprobantePago(0, 0, tipoComp, serie, numero, totalVenta);
 
             // Registro transaccional ACID en BD, descuento de insumos, puntos CRM, CxC corporativa y cierre de comanda si aplica
             final String docCliente = txtDocCliente.getText() != null ? txtDocCliente.getText().trim() : "";
             final String nombreCliente = txtNombreCliente.getText() != null ? txtNombreCliente.getText().trim() : "";
-            final List<DetalleVenta> itemsCopia = new java.util.ArrayList<>(itemsVenta);
+            final List<DetalleVenta> itemsCopia = itemsVenta != null ? new java.util.ArrayList<>(itemsVenta) : List.of();
             final javafx.scene.Node triggerNode = event != null && event.getSource() instanceof javafx.scene.Node n ? n : null;
             if (triggerNode != null) {
                 triggerNode.setDisable(true);
@@ -276,6 +289,7 @@ public class CobroModalController {
                     }
                 },
                 () -> {
+                    cobroEnCurso.set(false);
                     if (triggerNode != null) {
                         triggerNode.setDisable(false);
                     }
@@ -283,10 +297,13 @@ public class CobroModalController {
                     if (onVentaExitosa != null) {
                         onVentaExitosa.run();
                     }
-                    Stage stage = (Stage) lblTotalCobro.getScene().getWindow();
-                    stage.close();
+                    if (lblTotalCobro != null && lblTotalCobro.getScene() != null
+                            && lblTotalCobro.getScene().getWindow() instanceof Stage stage) {
+                        stage.close();
+                    }
                 },
                 error -> {
+                    cobroEnCurso.set(false);
                     if (triggerNode != null) {
                         triggerNode.setDisable(false);
                     }
@@ -299,9 +316,14 @@ public class CobroModalController {
             );
 
         } catch (NumberFormatException e) {
+            cobroEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese un monto recibido numérico válido.", Alert.AlertType.WARNING);
         } catch (NegocioException ne) {
+            cobroEnCurso.set(false);
             mostrarAlerta("Validación de Negocio / Fiscal", ne.getMessage(), Alert.AlertType.WARNING);
+        } catch (RuntimeException exRt) {
+            cobroEnCurso.set(false);
+            mostrarAlerta("Error de Validación / Sesión", exRt.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -360,5 +382,13 @@ public class CobroModalController {
 
     private void mostrarAlerta(String titulo, String mensaje, Alert.AlertType tipo) {
         ToastService.mostrarPorAlertType(tipo, titulo + ": " + mensaje);
+    }
+
+    TextField getTxtMontoRecibido() {
+        return txtMontoRecibido;
+    }
+
+    String getIdempotencyKeyModal() {
+        return idempotencyKeyModal;
     }
 }
