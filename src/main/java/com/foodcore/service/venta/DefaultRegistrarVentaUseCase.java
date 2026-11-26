@@ -19,6 +19,7 @@ import com.foodcore.model.MovimientoCaja;
 import com.foodcore.model.Venta;
 import com.foodcore.model.dto.PagoSplit;
 import com.foodcore.model.dto.SubcuentaItems;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.CierreContableService;
 import com.foodcore.service.FidelizacionService;
 import com.foodcore.tx.TransactionManager;
@@ -281,10 +282,9 @@ public final class DefaultRegistrarVentaUseCase implements RegistrarVentaUseCase
             detalle.setIdVenta(idVenta);
             ventaDAO.insertarDetalleVenta(conn, detalle);
         }
-        long idUsrMovL = venta.getIdUsuario() > 0 ? venta.getIdUsuario() : 1L;
-        inventarioKardexHandler.descontarStockYRegistrarKardex(conn, idVenta, idUsrMovL, plan);
+        int idUsrMov = ActorContext.requireUserId(venta.getIdUsuario(), "registrarVenta.descuentoStockYMovimientoCaja");
+        inventarioKardexHandler.descontarStockYRegistrarKardex(conn, idVenta, (long) idUsrMov, plan);
 
-        int idUsrMov = venta.getIdUsuario() > 0 ? venta.getIdUsuario() : 1;
         if (pagosDivididos != null && !pagosDivididos.isEmpty()) {
             int idxPago = 1;
             for (PagoSplit pago : pagosDivididos) {

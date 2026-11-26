@@ -2,6 +2,7 @@ package com.foodcore.dao.impl;
 
 import com.foodcore.dao.MermaDAO;
 import com.foodcore.model.Merma;
+import com.foodcore.security.ActorContext;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -24,7 +25,7 @@ public class MermaDAOImpl implements MermaDAO {
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setLong(1, m.getIdInsumo());
-            ps.setInt(2, m.getIdUsuario() > 0 ? m.getIdUsuario() : 1);
+            ps.setInt(2, ActorContext.requireUserId(m.getIdUsuario(), "merma.registrarMerma"));
             ps.setBigDecimal(3, m.getCantidad());
             ps.setString(4, m.getMotivo() != null ? m.getMotivo() : "Quemado");
             ps.setBigDecimal(5, m.getCostoUnitario());

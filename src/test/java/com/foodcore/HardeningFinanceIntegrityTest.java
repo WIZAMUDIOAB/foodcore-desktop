@@ -642,7 +642,15 @@ class HardeningFinanceIntegrityTest {
 
         // Transferencia hacia mesa LIBRE debe funcionar, incrementar version y escribir auditoria
         int audAntes = contarTabla("auditoria");
-        assertTrue(pedidoService.transferirMesa(idMesaOri, idMesaLib));
+        Usuario usrTx = new Usuario();
+        usrTx.setIdUsuario(1);
+        usrTx.setUsername("admin");
+        com.foodcore.security.SesionManager.setUsuarioActual(usrTx);
+        try {
+            assertTrue(pedidoService.transferirMesa(idMesaOri, idMesaLib));
+        } finally {
+            com.foodcore.security.SesionManager.cerrarSesion();
+        }
         assertTrue(contarTabla("auditoria") > audAntes, "transferirMesa debe registrar fila válida en auditoria");
 
         // Post-entrega RBAC: marcar ENTREGADO y verificar que MOZO es rechazado pero ADMIN pasa

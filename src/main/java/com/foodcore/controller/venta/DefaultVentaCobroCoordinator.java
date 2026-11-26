@@ -13,8 +13,8 @@ import com.foodcore.model.Usuario;
 import com.foodcore.model.Venta;
 import com.foodcore.model.dto.PagoSplit;
 import com.foodcore.model.enums.Permiso;
+import com.foodcore.security.ActorContext;
 import com.foodcore.security.AutorizacionService;
-import com.foodcore.security.SesionManager;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.VentaService;
@@ -153,8 +153,7 @@ public class DefaultVentaCobroCoordinator implements VentaCobroCoordinator {
     public void procesarCobroDirecto(Integer pedidoActivoId, Integer idCliente, BigDecimal basePreCanje,
             BigDecimal totalNeto, String metodo, BigDecimal descuentoActivo, BigDecimal descuentoPuntosActivo,
             int puntosARedimir, List<DetalleVenta> items) throws Exception {
-        Usuario usr = SesionManager.getUsuarioActual();
-        int idUsuario = (usr != null && usr.getIdUsuario() > 0) ? usr.getIdUsuario() : 1;
+        int idUsuario = ActorContext.requireSessionUserId("procesarCobroDirecto");
         int idCajaActiva = resolverIdCajaActiva();
         Venta venta = crearVentaConCaja(pedidoActivoId, idCajaActiva, idUsuario, idCliente, basePreCanje, totalNeto,
                 metodo, descuentoActivo, descuentoPuntosActivo, puntosARedimir);

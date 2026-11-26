@@ -7,6 +7,7 @@ import com.foodcore.dao.impl.MermaDAOImpl;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.model.Merma;
+import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
@@ -69,9 +70,10 @@ public class AnalisisMermasService {
                 BigDecimal costoUnit = ins.getCostoUnitario() != null ? ins.getCostoUnitario() : BigDecimal.ZERO;
                 BigDecimal costoTotal = cantidad.multiply(costoUnit);
 
+                int actorId = ActorContext.requireUserId(idUsuario, "analisisMermas.registrarMerma");
                 Merma m = new Merma();
                 m.setIdInsumo(idInsumo);
-                m.setIdUsuario(idUsuario > 0 ? idUsuario : 1);
+                m.setIdUsuario(actorId);
                 m.setCantidad(cantidad);
                 m.setMotivo(motivo != null ? motivo : "Quemado");
                 m.setCostoUnitario(costoUnit);
@@ -83,7 +85,7 @@ public class AnalisisMermasService {
 
                 // Descuento atómico de stock e inserción en kardex — cualquier fallo revierte toda la transacción
                 insumoDAO.registrarMovimientoKardexAtomico(
-                        conn, idInsumo, "MERMA", cantidad, idUsuario > 0 ? idUsuario : 1,
+                        conn, idInsumo, "MERMA", cantidad, actorId,
                         "Merma (" + m.getMotivo() + "): " + (observacion != null ? observacion : ""));
 
                 conn.commit();
@@ -106,8 +108,7 @@ public class AnalisisMermasService {
             throw new IllegalArgumentException("La cantidad de merma debe ser mayor a cero.");
         }
         String obs = (motivo != null && !motivo.isBlank()) ? motivo.trim() : "Merma operativa de cocina";
-        long idUsuario = AuthService.getUsuarioSesionActual() != null
-            ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1L;
+        long idUsuario = ActorContext.requireSessionUserId("registrarMermaKardexDirecto");
 
         TransactionManager tx = new JdbcTransactionManager();
         return tx.executeChecked(conn -> {

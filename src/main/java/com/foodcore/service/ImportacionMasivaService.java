@@ -11,6 +11,7 @@ import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.model.Producto;
+import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.UnidadMedidaFormatter;
@@ -304,8 +305,7 @@ public class ImportacionMasivaService {
 
         return tx.executeChecked(conn -> {
             cierreContableService.validarPeriodoAbierto(conn, LocalDate.now(ZONA_LIMA));
-            long idUsuarioActual = AuthService.getUsuarioSesionActual() != null
-                    ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1L;
+            long idUsuarioActual = ActorContext.requireSessionUserId("importarInsumosExcel");
             LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
             int creados = 0;
             int actualizados = 0;

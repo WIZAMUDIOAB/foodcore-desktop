@@ -13,6 +13,7 @@ import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Usuario;
 import com.foodcore.model.enums.Permiso;
+import com.foodcore.security.ActorContext;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionManager;
 import com.foodcore.security.SesionUsuario;
@@ -310,8 +311,7 @@ public class PedidoServiceImpl implements PedidoService {
                 pedidoDAO.actualizarEstadoMesaDirecto(conn, idMesaOrigen, "LIBRE", null);
                 pedidoDAO.actualizarEstadoMesaDirecto(conn, idMesaDestino, "OCUPADA", pedido.getIdPedido());
 
-                int idUsuario = AuthService.getUsuarioSesionActual() != null
-                        ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+                int idUsuario = ActorContext.requireSessionUserId("transferirMesa");
                 auditoriaDAO.registrarEventoSeguro(
                         conn,
                         idUsuario,

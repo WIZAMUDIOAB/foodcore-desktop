@@ -8,6 +8,7 @@ import com.foodcore.model.Categoria;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
@@ -35,6 +36,9 @@ public class KioscoOrdenService {
 
     public void registrarPedidoKiosco(Pedido ordenKiosco, List<DetallePedido> detalles) {
         try (Connection conn = ConexionBD.getConnection()) {
+            if (ordenKiosco.getIdUsuario() <= 0) {
+                ordenKiosco.setIdUsuario(ActorContext.resolveSystemActorId(conn));
+            }
             int id = pedidoDAO.crearPedido(conn, ordenKiosco);
             ordenKiosco.setIdPedido(id);
             for (DetallePedido detalle : detalles) {

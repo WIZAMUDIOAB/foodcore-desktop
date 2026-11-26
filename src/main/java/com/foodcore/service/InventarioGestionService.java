@@ -4,6 +4,7 @@ import com.foodcore.dao.InsumoDAO;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
+import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
@@ -27,8 +28,7 @@ public class InventarioGestionService {
     public Insumo crearNuevoInsumoTransaccional(String codigo, String nombre, String unidadMedida,
             BigDecimal stockInicial, BigDecimal stockMinimo, BigDecimal costoUnitario) throws Exception {
         String umCanon = UnidadMedidaFormatter.normalizarCodigo(unidadMedida);
-        long idUsuario = AuthService.getUsuarioSesionActual() != null
-                ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1L;
+        long idUsuario = ActorContext.requireSessionUserId("crearNuevoInsumoTransaccional");
         return tx.executeChecked(conn -> {
             Insumo nuevo = new Insumo(0L,
                     codigo != null && !codigo.isBlank() ? codigo.trim()
@@ -47,8 +47,7 @@ public class InventarioGestionService {
 
     public KardexMovimiento registrarCompraTransaccional(long idInsumo, BigDecimal cantidadComprada,
             BigDecimal costoUnitarioCompra, String observacion) throws Exception {
-        long idUsuario = AuthService.getUsuarioSesionActual() != null
-                ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1L;
+        long idUsuario = ActorContext.requireSessionUserId("registrarCompraTransaccional");
         return tx.executeChecked(conn -> insumoDAO.registrarCompraInsumo(conn, idInsumo, cantidadComprada,
                 costoUnitarioCompra, idUsuario, observacion));
     }

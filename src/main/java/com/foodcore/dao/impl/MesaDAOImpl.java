@@ -2,6 +2,7 @@ package com.foodcore.dao.impl;
 
 import com.foodcore.dao.MesaDAO;
 import com.foodcore.model.MesaUnion;
+import com.foodcore.security.ActorContext;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -117,7 +118,7 @@ public class MesaDAOImpl implements MesaDAO {
         // 5. Registrar en auditoría con columnas reales del esquema V6
         auditoriaDAO.registrarEventoSeguro(
                 conn,
-                idUsuario > 0 ? idUsuario : 1,
+                ActorContext.requireUserId(idUsuario, "mesa.transferirPedidoMesa"),
                 "TRANSFERIR_MESA",
                 "pedido#" + idPedido,
                 "Mesa " + numOrigen,
@@ -201,7 +202,7 @@ public class MesaDAOImpl implements MesaDAO {
         // 3. Auditoría con columnas reales del esquema V6
         auditoriaDAO.registrarEventoSeguro(
                 conn,
-                idUsuario > 0 ? idUsuario : 1,
+                ActorContext.requireUserId(idUsuario, "mesa.unirMesas"),
                 "UNIR_MESAS",
                 "mesa#" + idMesaPrincipal,
                 "Mesa " + numeroPrincipal,

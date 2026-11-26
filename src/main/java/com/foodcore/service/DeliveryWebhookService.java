@@ -12,6 +12,7 @@ import com.foodcore.dao.ProductoDAOImpl;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.JsonMapperProvider;
 import com.sun.net.httpserver.Headers;
@@ -231,7 +232,6 @@ public class DeliveryWebhookService {
         pedido.setClienteTelefono(telefonoCliente);
         pedido.setClienteDireccion(direccionCliente);
         pedido.setEstado("EN_PREPARACION");
-        pedido.setIdUsuario(1);
         pedido.setIdempotencyKey(ordenId);
 
         Connection conn = null;
@@ -241,6 +241,7 @@ public class DeliveryWebhookService {
             if (conn == null) {
                 throw new IllegalStateException("Base de datos no disponible para persistir pedido de delivery.");
             }
+            pedido.setIdUsuario(ActorContext.resolveSystemActorId(conn));
             autoCommitOriginal = conn.getAutoCommit();
             conn.setAutoCommit(false);
 

@@ -8,7 +8,9 @@ import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
+import com.foodcore.model.Usuario;
 import com.foodcore.security.AutorizacionService;
+import com.foodcore.security.SesionManager;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.impl.CajaServiceImpl;
 import com.foodcore.service.impl.PedidoServiceImpl;
@@ -184,6 +186,10 @@ class VentaPOSViewTest {
                 Scene scene = new Scene(root, 1100, 720);
 
                 VentaController controller = loader.getController();
+                Usuario actorF5 = new Usuario();
+                actorF5.setIdUsuario(1);
+                actorF5.setUsername("admin");
+                SesionManager.setUsuarioActual(actorF5);
                 try {
                     FakeVentaPosInteractionPort fakePort = new FakeVentaPosInteractionPort();
                     fakePort.configurarCobroDirecto(
@@ -199,6 +205,7 @@ class VentaPOSViewTest {
                     assertTrue(controller.getItemsVenta().isEmpty(),
                             "El carrito debe vaciarse al completar la venta con F5");
                 } finally {
+                    SesionManager.cerrarSesion();
                     controller.stopTimeline();
                 }
             } catch (Exception e) {

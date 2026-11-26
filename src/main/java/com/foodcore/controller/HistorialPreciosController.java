@@ -8,7 +8,7 @@ import com.foodcore.config.AppContainer;
 import com.foodcore.model.HistorialPrecio;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.Producto;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.FinanzasService;
 import com.foodcore.service.HistorialPreciosService;
 import com.foodcore.util.UiAsyncExecutor;
@@ -199,8 +199,8 @@ public class HistorialPreciosController {
         final BigDecimal pAntFinal = pAnt;
         final BigDecimal pNuevoFinal = pNuevo;
         final String motivoFinal = motivo;
-        final int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
-        final String usuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getUsername() : "admin";
+        final int idUsuario = ActorContext.requireSessionUserId("registrarCambioPrecioConMotivo");
+        final String usuario = ActorContext.requireSessionUsername("registrarCambioPrecioConMotivo");
 
         lblModalAjusteError.setText("");
         UiAsyncExecutor.ejecutarVoidAsync(

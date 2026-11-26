@@ -167,6 +167,11 @@ class Batch2ControllersAsyncUnitTest {
             }
         };
 
+        Usuario actorPrueba = new Usuario();
+        actorPrueba.setIdUsuario(2);
+        actorPrueba.setUsername("cajero");
+        actorPrueba.setNombreEmpleado("Maria Cajera");
+        AuthService.setUsuarioSesionActual(actorPrueba);
         AtomicReference<MiHorarioController> ctrlRef = new AtomicReference<>();
         try {
             JavaFxTestSupport.runOnFxThreadAndWait(() -> {
@@ -228,6 +233,7 @@ class Batch2ControllersAsyncUnitTest {
             assertEquals(1, ctrl.getListaMisVacaciones().size());
         } finally {
             liberarWorker.countDown();
+            AuthService.setUsuarioSesionActual(null);
             if (ctrlRef.get() != null) {
                 ctrlRef.get().detenerRecursos();
             }

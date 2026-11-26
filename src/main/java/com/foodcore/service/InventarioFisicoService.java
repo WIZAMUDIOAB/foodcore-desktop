@@ -10,6 +10,7 @@ import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.ItemInventarioFisico;
 import com.foodcore.model.KardexMovimiento;
+import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
@@ -119,7 +120,7 @@ public class InventarioFisicoService {
 
         String motivoBase = (motivoGeneral != null && !motivoGeneral.isBlank())
                 ? motivoGeneral.trim() : "Toma de inventario físico";
-        long idUsr = idUsuario > 0 ? idUsuario : 1L;
+        long idUsr = ActorContext.requireUserId(idUsuario, "aplicarAjustesInventarioFisico");
 
         return tx.executeChecked(conn -> {
             cierreContableService.validarPeriodoAbierto(conn, LocalDate.now(ZONA_LIMA));

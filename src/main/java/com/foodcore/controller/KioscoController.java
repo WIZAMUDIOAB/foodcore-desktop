@@ -353,7 +353,6 @@ public class KioscoController {
         ordenKiosco.setClienteNombre("Cliente Kiosco #T-" + turnoPedido);
         ordenKiosco.setEstado("EN_PREPARACION");
         ordenKiosco.setTotal(totalFinal);
-        ordenKiosco.setIdUsuario(1);
         ordenKiosco.setDetalles(detallesSnapshot);
 
         if (btnConfirmarKiosco != null) {

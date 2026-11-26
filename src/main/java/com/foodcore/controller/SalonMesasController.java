@@ -8,6 +8,7 @@ import com.foodcore.model.Pedido;
 import com.foodcore.service.SalonService;
 import com.foodcore.service.ReservasService;
 import com.foodcore.model.ReservaMesa;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.ImpresoraTermicaService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
@@ -317,9 +318,10 @@ public class SalonMesasController {
                 destinos,
                 "Transferir Mesa",
                 "Mover comanda activa de Mesa " + mesaOrigen + " a otra mesa",
-                "Seleccione Mesa Destino:").showAndWait().ifPresent(dest ->
+                "Seleccione Mesa Destino:").showAndWait().ifPresent(dest -> {
+            int idActor = ActorContext.requireSessionUserId("transferirMesa");
             UiAsyncExecutor.ejecutarVoidAsync(
-                () -> salonService.transferirMesa(mesaOrigen, dest, 1),
+                () -> salonService.transferirMesa(mesaOrigen, dest, idActor),
                 () -> {
                     ToastService.mostrarExito(
                             "Comanda transferida exitosamente de Mesa " + mesaOrigen + " a Mesa " + dest);
@@ -330,8 +332,8 @@ public class SalonMesasController {
                     ToastService.mostrarError(
                             "Error al transferir: " + (ex != null ? ex.getMessage() : "desconocido"));
                 }
-            )
-        );
+            );
+        });
     }
 
     public void ejecutarUnionDesde(String mesaPrincipal) {
@@ -352,9 +354,10 @@ public class SalonMesasController {
                 disponibles,
                 "Unir Mesas",
                 "Unir Mesa Secundaria con Mesa Principal " + mesaPrincipal,
-                "Seleccione mesa adicional a unificar:").showAndWait().ifPresent(sec ->
+                "Seleccione mesa adicional a unificar:").showAndWait().ifPresent(sec -> {
+            int idActor = ActorContext.requireSessionUserId("unirMesas");
             UiAsyncExecutor.ejecutarVoidAsync(
-                () -> salonService.unirMesas(mesaPrincipal, List.of(sec), 1),
+                () -> salonService.unirMesas(mesaPrincipal, List.of(sec), idActor),
                 () -> {
                     ToastService.mostrarExito(
                             "Mesas unidas exitosamente: Mesa " + mesaPrincipal + " + Mesa " + sec);
@@ -365,8 +368,8 @@ public class SalonMesasController {
                     ToastService.mostrarError(
                             "Error al unir mesas: " + (ex != null ? ex.getMessage() : "desconocido"));
                 }
-            )
-        );
+            );
+        });
     }
 
     public void emitirPreCuentaMesa(String mesa, Pedido pedido) {

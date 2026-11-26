@@ -7,6 +7,7 @@ import com.foodcore.model.SolicitudAusencia;
 import com.foodcore.model.TurnoProgramado;
 import com.foodcore.model.Usuario;
 import com.foodcore.model.Vacaciones;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.AsistenciaService;
 import com.foodcore.service.AusenciasVacacionesService;
 import com.foodcore.service.AuthService;
@@ -63,6 +64,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -318,8 +320,33 @@ public class MiHorarioController implements LifecycleAwareController {
     }
 
     public void cargarDatosEmpleado() {
+        OptionalInt idOpt = ActorContext.currentSessionUserId();
+        if (idOpt.isEmpty()) {
+            listaAsistencias.clear();
+            listaBoletas.clear();
+            listaMisVacaciones.clear();
+            if (lblMiRolBadge != null) {
+                lblMiRolBadge.setText("SIN SESIÓN");
+            }
+            if (lblBienvenida != null) {
+                lblBienvenida.setText("Inicie sesión para consultar su horario, asistencias y boletas.");
+            }
+            if (lblMisHorasMes != null) {
+                lblMisHorasMes.setText("0.0 hrs");
+            }
+            if (lblMisDiasTrabajados != null) {
+                lblMisDiasTrabajados.setText("0");
+            }
+            if (lblMisTardanzasMin != null) {
+                lblMisTardanzasMin.setText("0 min");
+            }
+            if (lblMiSueldoBase != null) {
+                lblMiSueldoBase.setText("S/ 0.00");
+            }
+            return;
+        }
+        int idUser = idOpt.getAsInt();
         Usuario usuario = AuthService.getUsuarioSesionActual();
-        int idUser = (usuario != null && usuario.getIdUsuario() > 0) ? usuario.getIdUsuario() : 1;
         String nombre = (usuario != null && usuario.getNombreEmpleado() != null && !usuario.getNombreEmpleado().isBlank())
                 ? usuario.getNombreEmpleado() : "Colaborador FoodCore";
         String rol = (usuario != null && usuario.getNombreRol() != null) ? usuario.getNombreRol() : "PERSONAL";
@@ -725,8 +752,7 @@ public class MiHorarioController implements LifecycleAwareController {
 
     @FXML
     public void handleSolicitarVacaciones() {
-        Usuario u = AuthService.getUsuarioSesionActual();
-        int idUser = (u != null && u.getIdUsuario() > 0) ? u.getIdUsuario() : 1;
+        int idUser = ActorContext.requireSessionUserId("solicitarVacaciones");
         String tipo = cbVacTipo != null && cbVacTipo.getValue() != null ? cbVacTipo.getValue() : "VACACIONES";
         LocalDate ini = dpVacInicio != null ? dpVacInicio.getValue() : null;
         LocalDate fin = dpVacFin != null ? dpVacFin.getValue() : null;

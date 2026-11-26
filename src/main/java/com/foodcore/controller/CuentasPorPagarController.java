@@ -6,7 +6,7 @@ import java.util.logging.Logger;
 
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.CuentaPorPagar;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.FinanzasService;
 import com.foodcore.service.CuentasPorPagarService;
@@ -200,7 +200,7 @@ public class CuentasPorPagarController {
 
         String metodo = cbModalMetodoPago.getValue();
         String nota = txtModalNota.getText().trim();
-        int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+        int idUsuario = ActorContext.requireSessionUserId("registrarPagoProveedor");
 
         final int idCuenta = cuentaSeleccionada.getIdCuentaPagar();
         final BigDecimal montoFinal = monto;

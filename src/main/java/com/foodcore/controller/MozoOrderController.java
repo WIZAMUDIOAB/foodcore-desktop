@@ -8,6 +8,7 @@ import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
 import com.foodcore.model.Usuario;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.MozoOrdenService;
 import com.foodcore.service.PedidoService;
@@ -538,7 +539,7 @@ public class MozoOrderController {
             total = total.add(dp.getSubtotal());
         }
 
-        int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 3;
+        int idUsuario = ActorContext.requireSessionUserId("enviarComandaMozo");
         Pedido pedido = new Pedido(0, idUsuario, null, mesa, "REGISTRADO", total);
         pedido.setTipoPedido(this.tipoPedido);
         pedido.setClienteNombre(this.clienteNombre);

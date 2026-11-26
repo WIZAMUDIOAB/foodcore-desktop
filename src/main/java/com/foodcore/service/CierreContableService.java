@@ -8,6 +8,7 @@ import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.exception.PeriodoCerradoException;
 import com.foodcore.model.CierreContable;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.finanzas.PeriodoContableValidator;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
@@ -84,17 +85,18 @@ public class CierreContableService implements PeriodoContableValidator {
                 throw new PeriodoCerradoException(anio, mes,
                         String.format("El período contable %04d-%02d ya se encuentra cerrado.", anio, mes));
             }
+            int actorId = ActorContext.requireUserId(idUsuario, "cierreContable.cerrarMes");
             CierreContable nuevo = new CierreContable();
             nuevo.setAnio(anio);
             nuevo.setMes(mes);
-            nuevo.setIdUsuario(idUsuario > 0 ? idUsuario : 1);
+            nuevo.setIdUsuario(actorId);
             nuevo.setEstado("CERRADO");
             nuevo.setObservaciones(obs);
 
             CierreContable guardado = cierreDAO.registrarCierre(conn, nuevo);
             auditoriaDAO.registrarEventoSeguro(
                     conn,
-                    idUsuario > 0 ? idUsuario : 1,
+                    actorId,
                     "CIERRE_CONTABLE_MES",
                     String.format("cierre_contable#%04d-%02d", anio, mes),
                     "ABIERTO",

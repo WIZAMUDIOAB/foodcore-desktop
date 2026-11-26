@@ -10,7 +10,7 @@ import com.foodcore.model.ComprobantePago;
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Venta;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.ClienteGestionService;
 import com.foodcore.service.VentaService;
 import com.foodcore.util.DialogService;
@@ -224,7 +224,7 @@ public class CobroModalController {
             DesgloseFiscal.validarRequisitosComprobante(tipoComp, txtDocCliente.getText(), txtNombreCliente.getText());
 
             String numero = String.format("%06d", (int) (System.currentTimeMillis() % 1000000));
-            int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+            int idUsuario = ActorContext.requireSessionUserId("confirmarCobroModal");
             Integer idClienteVenta = clienteAsociado != null && clienteAsociado.getIdCliente() > 0
                     ? clienteAsociado.getIdCliente()
                     : null;

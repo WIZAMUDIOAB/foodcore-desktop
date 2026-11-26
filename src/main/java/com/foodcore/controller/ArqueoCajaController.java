@@ -8,6 +8,7 @@ import com.foodcore.model.InsumoCriticoTurno;
 import com.foodcore.model.MovimientoCaja;
 import com.foodcore.model.Usuario;
 import com.foodcore.model.dto.ResultadoCierreConActa;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.CajaService;
 import com.foodcore.util.AnimationUtils;
@@ -362,7 +363,7 @@ public class ArqueoCajaController {
             String nombre = txtAperturaNombre.getText() != null ? txtAperturaNombre.getText().trim() : "Caja Principal 01";
             BigDecimal fondo = new BigDecimal(txtAperturaMonto.getText().trim()).setScale(2, RoundingMode.HALF_UP);
 
-            int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+            int idUsuario = ActorContext.requireSessionUserId("abrirTurnoCaja");
             cajaService.abrirTurnoCaja(idUsuario, nombre, fondo);
 
             AnimationUtils.mostrarToast(rootCajaStack, "Turno de caja abierto con saldo inicial S/ " + fondo, false);
@@ -435,7 +436,7 @@ public class ArqueoCajaController {
                 }
                 BigDecimal monto = new BigDecimal(txtMontoGasto.getText().trim()).setScale(2, RoundingMode.HALF_UP);
                 String concepto = txtConceptoGasto.getText() != null ? txtConceptoGasto.getText().trim() : "";
-                int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+                int idUsuario = ActorContext.requireSessionUserId("registrarGastoOperativo");
                 cajaService.registrarGastoOperativo(
                     cajaActual.getIdCaja(), idUsuario, monto, concepto, seleccionada.getIdCategoriaGasto()
                 );
@@ -577,11 +578,11 @@ public class ArqueoCajaController {
     }
 
     private void ejecutarCierreEfectivo(BigDecimal fisico, String responsableEntrante) {
+        int idUsuario = ActorContext.requireSessionUserId("ejecutarCierreEfectivo");
         Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsuario = usr != null ? usr.getIdUsuario() : 1;
         String respSalida = usr != null && usr.getNombreEmpleado() != null && !usr.getNombreEmpleado().isBlank()
                 ? usr.getNombreEmpleado()
-                : (usr != null ? usr.getUsername() : "Cajero Saliente");
+                : ActorContext.requireSessionUsername("ejecutarCierreEfectivo");
         int idCajaCerrar = cajaActual.getIdCaja();
 
         UiAsyncExecutor.ejecutarAsync(
@@ -604,9 +605,8 @@ public class ArqueoCajaController {
     /** Ejecuta cierre síncrono con ruta PDF explícita para pruebas integrales del Acta de Entrega. */
     public ResultadoCierreConActa ejecutarCierreConActaArchivoSync(
             BigDecimal fisico, String respEntrante, File destinoPdf) throws Exception {
-        Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsuario = usr != null ? usr.getIdUsuario() : 1;
-        String respSalida = usr != null ? usr.getUsername() : "Cajero Saliente";
+        int idUsuario = ActorContext.requireSessionUserId("ejecutarCierreConActaArchivoSync");
+        String respSalida = ActorContext.requireSessionUsername("ejecutarCierreConActaArchivoSync");
         return cajaService.cerrarTurnoConActaPdf(
                 cajaActual.getIdCaja(), idUsuario, fisico, respSalida, respEntrante, destinoPdf);
     }

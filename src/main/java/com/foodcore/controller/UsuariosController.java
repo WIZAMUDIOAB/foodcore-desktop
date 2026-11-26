@@ -3,9 +3,9 @@ package com.foodcore.controller;
 import com.foodcore.api.security.TokenBlacklistService;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.enums.Permiso;
+import com.foodcore.security.ActorContext;
 import com.foodcore.security.EncriptadorPassword;
 import com.foodcore.security.TotpService;
-import com.foodcore.service.AuthService;
 import com.foodcore.service.UsuarioGestionService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
@@ -430,16 +430,13 @@ public class UsuariosController {
         if (btnConfirmar2FA != null) {
             btnConfirmar2FA.setDisable(true);
         }
+        final int actor = ActorContext.requireSessionUserId("activar2FA");
         final int idObjetivo = usuario2faEnEdicion.idUsuario();
         final String usernameObj = usuario2faEnEdicion.username();
         final String secretoFinal = secretoTemporal2fa;
         UiAsyncExecutor.ejecutarVoidAsync(
-            () -> {
-                int actor = AuthService.getUsuarioSesionActual() != null
-                        ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
-                usuarioGestionService.actualizarConfiguracion2FA(idObjetivo, usernameObj,
-                        secretoFinal, true, actor);
-            },
+            () -> usuarioGestionService.actualizarConfiguracion2FA(idObjetivo, usernameObj,
+                    secretoFinal, true, actor),
             () -> {
                 if (btnConfirmar2FA != null) {
                     btnConfirmar2FA.setDisable(false);
@@ -469,15 +466,12 @@ public class UsuariosController {
             mostrarError2FA("Acceso denegado: requiere permiso USUARIO_GESTIONAR.");
             return;
         }
+        final int actor = ActorContext.requireSessionUserId("desactivar2FA");
         final int idObjetivo = usuario2faEnEdicion.idUsuario();
         final String usernameObj = usuario2faEnEdicion.username();
         UiAsyncExecutor.ejecutarVoidAsync(
-            () -> {
-                int actor = AuthService.getUsuarioSesionActual() != null
-                        ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
-                usuarioGestionService.actualizarConfiguracion2FA(idObjetivo, usernameObj,
-                        null, false, actor);
-            },
+            () -> usuarioGestionService.actualizarConfiguracion2FA(idObjetivo, usernameObj,
+                    null, false, actor),
             () -> {
                 handleCerrarModal2FA(null);
                 AnimationUtils.mostrarToast(rootUsuariosStack, "2FA desactivado para " + usernameObj + ".", false);
@@ -516,8 +510,7 @@ public class UsuariosController {
         if (btnCerrarSesionRemota != null) {
             btnCerrarSesionRemota.setDisable(true);
         }
-        int adminId = AuthService.getUsuarioSesionActual() != null
-                ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+        int adminId = ActorContext.requireSessionUserId("cerrarSesionRemota");
         UiAsyncExecutor.ejecutarVoidAsync(
             () -> {
                 exigirPermisoGestionUsuarios();

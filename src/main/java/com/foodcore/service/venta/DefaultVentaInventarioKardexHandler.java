@@ -12,6 +12,7 @@ import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.model.Receta;
 import com.foodcore.model.DesgloseFiscal;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.FormatoPersonalizacionUtil;
 
 import java.math.BigDecimal;
@@ -130,7 +131,7 @@ public final class DefaultVentaInventarioKardexHandler implements VentaInventari
                     costoUnit,
                     "VENTA",
                     (long) idVenta,
-                    idUsuario > 0 ? idUsuario : 1L,
+                    ActorContext.requireUserId(idUsuario, "venta.kardexSalida"),
                     glosa,
                     LocalDateTime.now(ZONA_LIMA)
             );

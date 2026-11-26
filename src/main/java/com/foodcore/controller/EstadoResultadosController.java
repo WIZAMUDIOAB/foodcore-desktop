@@ -5,8 +5,7 @@ import com.foodcore.model.CierreContable;
 import com.foodcore.model.EstadoResultadosReporte;
 import com.foodcore.model.EstadoResultadosReporte.GastoPorCategoria;
 import com.foodcore.model.EstadoResultadosReporte.LineaPnl;
-import com.foodcore.model.Usuario;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.CierreContableService;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.FinanzasBiService;
@@ -315,8 +314,7 @@ public class EstadoResultadosController {
             return;
         }
 
-        Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsr = usr != null ? usr.getIdUsuario() : 1;
+        int idUsr = ActorContext.requireSessionUserId("cerrarPeriodoContable");
         if (btnCerrarMes != null) {
             btnCerrarMes.setDisable(true);
         }

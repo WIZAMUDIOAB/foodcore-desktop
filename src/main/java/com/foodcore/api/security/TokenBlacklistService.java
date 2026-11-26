@@ -4,6 +4,7 @@ import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.dao.impl.UsuarioDAOImpl;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
@@ -143,7 +144,7 @@ public final class TokenBlacklistService {
                 + "VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, jti);
-            ps.setInt(2, idUsuario > 0 ? idUsuario : 1);
+            ps.setInt(2, ActorContext.requireUserId(idUsuario, "token_blacklist.id_usuario"));
             if (revocadoPor > 0) {
                 ps.setInt(3, revocadoPor);
             } else {

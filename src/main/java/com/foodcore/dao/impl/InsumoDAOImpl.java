@@ -9,6 +9,7 @@ import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.model.Receta;
+import com.foodcore.security.ActorContext;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -350,7 +351,7 @@ public class InsumoDAOImpl implements InsumoDAO {
             } else {
                 ps.setNull(8, Types.BIGINT);
             }
-            ps.setLong(9, mov.getIdUsuario() > 0 ? mov.getIdUsuario() : 1L);
+            ps.setLong(9, ActorContext.requireUserId(mov.getIdUsuario(), "insumo.insertarKardex"));
             ps.setString(10, mov.getObservacion());
             ps.setTimestamp(11, Timestamp.valueOf(mov.getCreatedAt() != null ? mov.getCreatedAt() : LocalDateTime.now()));
             ps.executeUpdate();

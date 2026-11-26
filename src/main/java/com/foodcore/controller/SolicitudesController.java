@@ -4,6 +4,7 @@ package com.foodcore.controller;
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.SolicitudAusencia;
 import com.foodcore.model.Usuario;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.AusenciasVacacionesService;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.SolicitudAusenciaConsultaService;
@@ -32,6 +33,7 @@ import javafx.scene.layout.StackPane;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -198,8 +200,13 @@ public class SolicitudesController {
 
     public void cargarSolicitudesAsync() {
         final boolean esGerente = usuarioEsGerente();
-        final Usuario u = AuthService.getUsuarioSesionActual();
-        final int idUsr = u != null ? u.getIdUsuario() : 1;
+        final OptionalInt optId = ActorContext.currentSessionUserId();
+        if (!esGerente && optId.isEmpty()) {
+            listaSolicitudes.clear();
+            actualizarContadores();
+            return;
+        }
+        final int idUsr = optId.orElse(0);
         UiAsyncExecutor.ejecutarAsync(
             () -> solicitudConsultaService.listarSolicitudes(esGerente, idUsr),
             data -> {
@@ -212,9 +219,15 @@ public class SolicitudesController {
 
     public void cargarSolicitudesSincrono() {
         try {
-            Usuario u = AuthService.getUsuarioSesionActual();
-            int idUsr = u != null ? u.getIdUsuario() : 1;
-            List<SolicitudAusencia> data = solicitudConsultaService.listarSolicitudes(usuarioEsGerente(), idUsr);
+            boolean esGerente = usuarioEsGerente();
+            OptionalInt optId = ActorContext.currentSessionUserId();
+            if (!esGerente && optId.isEmpty()) {
+                listaSolicitudes.clear();
+                actualizarContadores();
+                return;
+            }
+            int idUsr = optId.orElse(0);
+            List<SolicitudAusencia> data = solicitudConsultaService.listarSolicitudes(esGerente, idUsr);
             listaSolicitudes.setAll(data);
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Aviso al cargar solicitudes de ausencia", e);
@@ -270,8 +283,7 @@ public class SolicitudesController {
             return;
         }
 
-        Usuario u = AuthService.getUsuarioSesionActual();
-        int idUsr = (u != null && u.getIdUsuario() > 0) ? u.getIdUsuario() : 1;
+        int idUsr = ActorContext.requireSessionUserId("registrarSolicitudAusencia");
 
         btnEnviarSolicitud.setDisable(true);
         UiAsyncExecutor.ejecutarAsync(

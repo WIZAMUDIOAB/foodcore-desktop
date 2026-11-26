@@ -2,6 +2,7 @@ package com.foodcore.dao.impl;
 
 import com.foodcore.dao.CierreContableDAO;
 import com.foodcore.model.CierreContable;
+import com.foodcore.security.ActorContext;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -70,7 +71,7 @@ public class CierreContableDAOImpl implements CierreContableDAO {
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, cierre.getAnio());
             ps.setInt(2, cierre.getMes());
-            ps.setInt(3, cierre.getIdUsuario() > 0 ? cierre.getIdUsuario() : 1);
+            ps.setInt(3, ActorContext.requireUserId(cierre.getIdUsuario(), "cierre_contable.registrarCierre"));
             ps.setString(4, cierre.getEstado() != null ? cierre.getEstado() : "CERRADO");
             ps.setString(5, cierre.getObservaciones());
             ps.executeUpdate();
