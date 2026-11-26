@@ -256,7 +256,7 @@ public class SalonMesasController {
             MozoOrderController controller = loader.getController();
             controller.setNumeroMesa(mesa);
             if (pedidoExistente != null && pedidoExistente.getIdPedido() > 0) {
-                controller.cargarPedidoExistente(pedidoExistente);
+                controller.cargarPedidoExistenteAsync(pedidoExistente);
             }
 
             Stage stage = new Stage();

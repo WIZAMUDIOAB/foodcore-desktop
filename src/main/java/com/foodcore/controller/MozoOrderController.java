@@ -47,6 +47,8 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -82,9 +84,14 @@ public class MozoOrderController {
     private String clienteReferencia;
     private BigDecimal costoEnvio = BigDecimal.ZERO;
     private final ObservableList<DetallePedido> items = FXCollections.observableArrayList();
+    private final AtomicBoolean envioComandaEnCurso = new AtomicBoolean(false);
+    private String idempotencyKeyComanda;
     private final PersonalizacionProductoService personalizacionService;
     private final MozoOrdenService mozoOrdenService;
     private final PedidoService pedidoService;
+
+    private record DatosPedidoExistente(List<DetallePedido> detalles, BigDecimal total) {
+    }
 
     public MozoOrderController() {
         this(AppContainer.getDefault().personalizacionProductoService(),
@@ -106,6 +113,62 @@ public class MozoOrderController {
         this.mesa = mesa;
         this.tipoPedido = "MESA";
         lblTituloMesa.setText("Comanda de Salón · Mesa " + mesa);
+    }
+
+    /**
+     * Precarga una orden activa existente fuera del hilo JavaFX vía {@link UiAsyncExecutor}
+     * sin bloquear el UI Thread al abrir comandas desde Salón (PR-12 / F-CONC-009).
+     */
+    public void cargarPedidoExistenteAsync(Pedido pedido) {
+        if (pedido == null || pedido.getIdPedido() <= 0) {
+            return;
+        }
+        final int idObj = pedido.getIdPedido();
+        this.idPedidoExistente = idObj;
+        if (pedido.getNumeroMesa() != null && !pedido.getNumeroMesa().isBlank()) {
+            this.mesa = pedido.getNumeroMesa();
+        }
+        if (lblTituloMesa != null) {
+            lblTituloMesa.setText("Comanda #" + idObj + " · Mesa " + this.mesa);
+        }
+        if (btnEnviarCocina != null) {
+            btnEnviarCocina.setDisable(true);
+        }
+        UiAsyncExecutor.ejecutarAsync(
+            () -> {
+                List<DetallePedido> detalles = pedidoService.listarDetallesPorPedido(idObj);
+                BigDecimal totalActual = pedidoService.calcularTotal(idObj);
+                return new DatosPedidoExistente(detalles, totalActual);
+            },
+            datos -> {
+                if (btnEnviarCocina != null) {
+                    btnEnviarCocina.setDisable(false);
+                }
+                List<DetallePedido> dets = datos != null && datos.detalles() != null && !datos.detalles().isEmpty()
+                        ? datos.detalles()
+                        : (pedido.getDetalles() != null ? pedido.getDetalles() : List.of());
+                items.setAll(dets);
+                if (tblItems != null) {
+                    tblItems.refresh();
+                }
+                if (datos != null && datos.total() != null && lblTotal != null) {
+                    lblTotal.setText("Total: S/ " + datos.total().setScale(2, RoundingMode.HALF_UP));
+                } else {
+                    calcularTotal();
+                }
+            },
+            ex -> {
+                if (btnEnviarCocina != null) {
+                    btnEnviarCocina.setDisable(false);
+                }
+                LOGGER.log(Level.WARNING, "Fallback a detalles en memoria al cargar pedido #" + idObj, ex);
+                items.setAll(pedido.getDetalles() != null ? pedido.getDetalles() : List.of());
+                if (tblItems != null) {
+                    tblItems.refresh();
+                }
+                calcularTotal();
+            }
+        );
     }
 
     /**
@@ -301,20 +364,49 @@ public class MozoOrderController {
             AnimationUtils.attachTactileFeedback(btnMas);
             btnMas.setOnAction(e -> {
                 e.consume();
-                agregarPlato(p);
+                agregarPlatoAsync(p);
             });
 
             card.getChildren().addAll(infoBox, btnMas);
-            card.setOnMouseClicked(e -> agregarPlato(p));
+            card.setOnMouseClicked(e -> agregarPlatoAsync(p));
             tilePlatos.getChildren().add(card);
         }
+    }
+
+    /**
+     * Resuelve variantes y modificadores fuera del hilo JavaFX vía {@link UiAsyncExecutor}
+     * antes de abrir el diálogo o agregar el plato a la comanda (PR-12 / F-CONC-009).
+     */
+    public void agregarPlatoAsync(Producto p) {
+        if (p == null) {
+            return;
+        }
+        if (p.tieneOpcionesPersonalizacion()) {
+            mostrarOpcionesOAgregarPlato(p);
+            return;
+        }
+        UiAsyncExecutor.ejecutarAsync(
+            () -> personalizacionService.resolverOpcionesProducto(p),
+            this::mostrarOpcionesOAgregarPlato,
+            ex -> {
+                LOGGER.log(Level.WARNING, "No se pudieron consultar opciones de personalización del producto", ex);
+                agregarPlatoPersonalizado(p, null, List.of(), 1, "");
+            }
+        );
     }
 
     public void agregarPlato(Producto p) {
         if (p == null) {
             return;
         }
-        Producto resuelto = personalizacionService.resolverOpcionesProducto(p);
+        Producto resuelto = p.tieneOpcionesPersonalizacion() ? p : personalizacionService.resolverOpcionesProducto(p);
+        mostrarOpcionesOAgregarPlato(resuelto);
+    }
+
+    private void mostrarOpcionesOAgregarPlato(Producto resuelto) {
+        if (resuelto == null) {
+            return;
+        }
         if (resuelto.tieneOpcionesPersonalizacion()) {
             Window owner = tblItems != null && tblItems.getScene() != null
                     ? tblItems.getScene().getWindow()
@@ -474,7 +566,11 @@ public class MozoOrderController {
 
     @FXML
     public void handleEnviarComanda(ActionEvent event) {
+        if (!envioComandaEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         if (items.isEmpty()) {
+            envioComandaEnCurso.set(false);
             mostrarAlerta("Atención", "Agregue al menos un plato a la comanda.", Alert.AlertType.WARNING);
             return;
         }
@@ -484,6 +580,7 @@ public class MozoOrderController {
                     .filter(dp -> dp.getIdDetallePedido() <= 0)
                     .toList();
             if (nuevosItems.isEmpty()) {
+                envioComandaEnCurso.set(false);
                 mostrarAlerta("Atención", "Agregue al menos un plato nuevo para enviar a cocina.", Alert.AlertType.WARNING);
                 return;
             }
@@ -501,6 +598,7 @@ public class MozoOrderController {
                     return actualizado;
                 },
                 actualizado -> {
+                    envioComandaEnCurso.set(false);
                     if (btnEnviarCocina != null) {
                         btnEnviarCocina.setDisable(false);
                     }
@@ -525,6 +623,7 @@ public class MozoOrderController {
                     }
                 },
                 e -> {
+                    envioComandaEnCurso.set(false);
                     if (btnEnviarCocina != null) {
                         btnEnviarCocina.setDisable(false);
                     }
@@ -539,7 +638,17 @@ public class MozoOrderController {
             total = total.add(dp.getSubtotal());
         }
 
-        int idUsuario = ActorContext.requireSessionUserId("enviarComandaMozo");
+        final int idUsuario;
+        try {
+            idUsuario = ActorContext.requireSessionUserId("enviarComandaMozo");
+        } catch (RuntimeException exActor) {
+            envioComandaEnCurso.set(false);
+            mostrarAlerta("Error de Sesión", exActor.getMessage(), Alert.AlertType.ERROR);
+            return;
+        }
+        if (idempotencyKeyComanda == null || idempotencyKeyComanda.isBlank()) {
+            idempotencyKeyComanda = UUID.randomUUID().toString();
+        }
         Pedido pedido = new Pedido(0, idUsuario, null, mesa, "REGISTRADO", total);
         pedido.setTipoPedido(this.tipoPedido);
         pedido.setClienteNombre(this.clienteNombre);
@@ -547,6 +656,7 @@ public class MozoOrderController {
         pedido.setClienteDireccion(this.clienteDireccion);
         pedido.setClienteReferencia(this.clienteReferencia);
         pedido.setCostoEnvio(this.costoEnvio);
+        pedido.setIdempotencyKey(idempotencyKeyComanda);
 
         List<DetallePedido> snapshot = new ArrayList<>(items);
         if (btnEnviarCocina != null) {
@@ -573,6 +683,8 @@ public class MozoOrderController {
                 return "OFFLINE";
             },
             estado -> {
+                idempotencyKeyComanda = null;
+                envioComandaEnCurso.set(false);
                 if (btnEnviarCocina != null) {
                     btnEnviarCocina.setDisable(false);
                 }
@@ -583,17 +695,29 @@ public class MozoOrderController {
                 } else {
                     mostrarAlerta("Comanda Despachada", "La comanda de la Mesa " + mesa + " fue registrada en BD y enviada en tiempo real vía Socket TCP 9090 a Cocina.", Alert.AlertType.INFORMATION);
                 }
-                Stage s = (Stage) lblTotal.getScene().getWindow();
-                s.close();
-                s.setScene(null);
+                if (lblTotal != null && lblTotal.getScene() != null && lblTotal.getScene().getWindow() instanceof Stage s) {
+                    s.close();
+                    s.setScene(null);
+                }
             },
             e -> {
+                envioComandaEnCurso.set(false);
                 if (btnEnviarCocina != null) {
                     btnEnviarCocina.setDisable(false);
                 }
                 mostrarAlerta("Error al Enviar", e != null ? e.getMessage() : "desconocido", Alert.AlertType.ERROR);
             }
         );
+    }
+
+    boolean isEnvioComandaEnCurso() {
+        return envioComandaEnCurso.get();
+    }
+
+    void limpiarPedidoParaNuevaComandaPruebas() {
+        this.idPedidoExistente = null;
+        this.idempotencyKeyComanda = null;
+        this.items.clear();
     }
 
     static boolean esErrorDeConectividad(Throwable ex) {
