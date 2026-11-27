@@ -22,6 +22,7 @@ import com.foodcore.service.ImportacionMasivaService;
 import com.foodcore.service.MenuGestionService;
 import com.foodcore.service.PersonalizacionProductoService;
 import com.foodcore.util.AnimationUtils;
+import com.foodcore.util.ImagenPlatilloResolver;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -65,7 +66,7 @@ import java.util.logging.Logger;
 public class MenuController {
 
     private static final Logger LOGGER = Logger.getLogger(MenuController.class.getName());
-    public static final Path DIRECTORIO_UPLOADS = Path.of("uploads", "platillos");
+    public static final Path DIRECTORIO_UPLOADS = ImagenPlatilloResolver.DIRECTORIO_UPLOADS;
     private static final MenuImagenStorage IMAGEN_STORAGE_STATIC = new LocalMenuImagenStorage();
     private static final MenuCrudPresenter CRUD_STATICS = new DefaultMenuCrudPresenter();
     private static final String MODO_PRECIO_FIJO = "Precio Fijo (S/)";
@@ -343,7 +344,7 @@ public class MenuController {
      * o extensiones no permitidas.
      */
     public static Path resolverImagenPlatilloSegura(String imagenUrl) {
-        return IMAGEN_STORAGE_STATIC.resolverImagenSegura(DIRECTORIO_UPLOADS, imagenUrl);
+        return ImagenPlatilloResolver.resolverImagenPlatilloSegura(imagenUrl);
     }
 
     private void actualizarVistaPreviaImagen(String rutaRelativa) {

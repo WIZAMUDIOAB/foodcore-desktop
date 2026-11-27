@@ -1,7 +1,6 @@
 package com.foodcore.security;
 
 import com.foodcore.dao.RolDAO;
-import com.foodcore.dao.impl.RolDAOImpl;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.enums.Permiso;
@@ -15,6 +14,7 @@ import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -92,22 +92,37 @@ public class AutorizacionService {
         );
     }
 
-    private static final RolDAO ROL_DAO_DEFAULT = new RolDAOImpl();
+    private static volatile RolDAO rolDaoDefault;
 
     private final RolDAO rolDAO;
     private final ProveedorConexion proveedorConexion;
 
     public AutorizacionService() {
-        this(ROL_DAO_DEFAULT, ConexionBD::getConnection);
+        this(null, ConexionBD::getConnection);
     }
 
     public AutorizacionService(RolDAO rolDAO, ProveedorConexion proveedorConexion) {
-        this.rolDAO = rolDAO != null ? rolDAO : ROL_DAO_DEFAULT;
+        this.rolDAO = rolDAO;
         this.proveedorConexion = proveedorConexion != null ? proveedorConexion : ConexionBD::getConnection;
     }
 
+    private static RolDAO obtenerRolDaoDefault() {
+        RolDAO cached = rolDaoDefault;
+        if (cached == null) {
+            cached = ServiceLoader.load(RolDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para RolDAO"));
+            rolDaoDefault = cached;
+        }
+        return cached;
+    }
+
+    private RolDAO obtenerRolDao() {
+        return rolDAO != null ? rolDAO : obtenerRolDaoDefault();
+    }
+
     public static Set<Permiso> permisosPorDefectoParaRol(String codigoRol) {
-        return resolverPermisosEnBd(codigoRol, ROL_DAO_DEFAULT, ConexionBD::getConnection);
+        return resolverPermisosEnBd(codigoRol, obtenerRolDaoDefault(), ConexionBD::getConnection);
     }
 
     private static Set<Permiso> resolverPermisosEnBd(String codigoRol, RolDAO dao, ProveedorConexion proveedor) {
@@ -143,7 +158,7 @@ public class AutorizacionService {
      * devuelve un conjunto vacío (Principio de Mínimo Privilegio / Fail-Closed).
      */
     public Set<Permiso> obtenerPermisosPorRol(String codigoRol) {
-        return resolverPermisosEnBd(codigoRol, this.rolDAO, this.proveedorConexion);
+        return resolverPermisosEnBd(codigoRol, obtenerRolDao(), this.proveedorConexion);
     }
 
     /**

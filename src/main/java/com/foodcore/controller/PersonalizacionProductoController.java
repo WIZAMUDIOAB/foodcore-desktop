@@ -4,6 +4,7 @@ import com.foodcore.config.AppContainer;
 import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoPersonalizacionUtil;
 import com.foodcore.util.UiHostContext;
@@ -44,23 +45,6 @@ import java.util.logging.Logger;
 public class PersonalizacionProductoController {
 
     private static final Logger LOGGER = Logger.getLogger(PersonalizacionProductoController.class.getName());
-
-    /**
-     * Resultado inmutable confirmado por el cajero o mozo desde el selector.
-     */
-    public record ResultadoPersonalizacion(
-            Producto producto,
-            ProductoVariante variante,
-            List<ProductoModificador> modificadores,
-            int cantidad,
-            String notaEspecial,
-            BigDecimal precioUnitario,
-            BigDecimal subtotal) {
-
-        public ResultadoPersonalizacion {
-            modificadores = modificadores != null ? List.copyOf(modificadores) : List.of();
-        }
-    }
 
     @FXML private VBox rootPersonalizacion;
     @FXML private Label lblNombrePlatillo;

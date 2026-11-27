@@ -1,6 +1,5 @@
 package com.foodcore.dao.impl;
 
-import com.foodcore.api.security.JwtService;
 import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.model.Asistencia;
 import com.foodcore.model.Empleado;
@@ -8,6 +7,7 @@ import com.foodcore.model.Usuario;
 import com.foodcore.model.dto.UsuarioResumenDTO;
 import com.foodcore.security.EncriptadorPassword;
 import com.foodcore.security.TotpService;
+import com.foodcore.util.RolNormalizer;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -330,7 +330,7 @@ public class UsuarioDAOImpl implements UsuarioDAO {
         if (u == null || !u.isActivo() || estaBloqueado(u) || u.isTotpHabilitado()) {
             return false;
         }
-        String rolNorm = JwtService.normalizarRol(u.getNombreRol());
+        String rolNorm = RolNormalizer.normalizarRol(u.getNombreRol());
         return !"ADMIN".equals(rolNorm) && !"SUPERVISOR".equals(rolNorm);
     }
 

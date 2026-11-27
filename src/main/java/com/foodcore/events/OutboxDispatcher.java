@@ -2,10 +2,10 @@ package com.foodcore.events;
 
 import com.foodcore.model.OutboxEvento;
 import com.foodcore.tx.TransactionManager;
-import com.foodcore.tx.impl.JdbcTransactionManager;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.ServiceLoader;
 import java.util.function.Predicate;
 import java.util.logging.Logger;
 
@@ -22,14 +22,42 @@ public class OutboxDispatcher {
 
     private final TransactionManager tx;
     private final OutboxRepository repository;
+    private volatile TransactionManager txFallback;
+    private volatile OutboxRepository repositoryFallback;
 
     public OutboxDispatcher() {
-        this(new JdbcTransactionManager(), new OutboxRepository());
+        this(null, null);
     }
 
     public OutboxDispatcher(TransactionManager tx, OutboxRepository repository) {
         this.tx = tx;
         this.repository = repository;
+    }
+
+    private TransactionManager obtenerTx() {
+        if (tx != null) {
+            return tx;
+        }
+        TransactionManager cached = txFallback;
+        if (cached == null) {
+            cached = ServiceLoader.load(TransactionManager.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para TransactionManager"));
+            txFallback = cached;
+        }
+        return cached;
+    }
+
+    private OutboxRepository obtenerRepository() {
+        if (repository != null) {
+            return repository;
+        }
+        OutboxRepository cached = repositoryFallback;
+        if (cached == null) {
+            cached = OutboxRepository.defaultInstance();
+            repositoryFallback = cached;
+        }
+        return cached;
     }
 
     /**
@@ -53,9 +81,10 @@ public class OutboxDispatcher {
      */
     public int despacharPendientes(Predicate<OutboxEvento> canalEnvioConAck)
             throws com.foodcore.exception.NegocioException, SQLException {
-        return tx.executeChecked(conn -> {
-            List<OutboxEvento> pendientes = repository.listarPendientesParaDespacho(conn);
-            return procesarLote(conn, pendientes, canalEnvioConAck);
+        OutboxRepository repo = obtenerRepository();
+        return obtenerTx().executeChecked(conn -> {
+            List<OutboxEvento> pendientes = repo.listarPendientesParaDespacho(conn);
+            return procesarLote(conn, repo, pendientes, canalEnvioConAck);
         });
     }
 
@@ -64,13 +93,15 @@ public class OutboxDispatcher {
      */
     public int reenviarPendientesEnReconexion(Predicate<OutboxEvento> canalEnvioConAck)
             throws com.foodcore.exception.NegocioException, SQLException {
-        return tx.executeChecked(conn -> {
-            List<OutboxEvento> pendientes = repository.listarTodosPendientes(conn);
-            return procesarLote(conn, pendientes, canalEnvioConAck);
+        OutboxRepository repo = obtenerRepository();
+        return obtenerTx().executeChecked(conn -> {
+            List<OutboxEvento> pendientes = repo.listarTodosPendientes(conn);
+            return procesarLote(conn, repo, pendientes, canalEnvioConAck);
         });
     }
 
     private int procesarLote(java.sql.Connection conn,
+                             OutboxRepository repo,
                              List<OutboxEvento> eventos,
                              Predicate<OutboxEvento> canalEnvioConAck) throws SQLException {
         int enviados = 0;
@@ -83,13 +114,13 @@ public class OutboxDispatcher {
             }
 
             if (ackRecibido) {
-                repository.marcarEnviado(conn, ev.getIdEvento());
+                repo.marcarEnviado(conn, ev.getIdEvento());
                 enviados++;
             } else {
                 int nuevoIntento = ev.getIntentos() + 1;
                 long backoff = calcularBackoffSegundos(nuevoIntento);
                 boolean fallidoDefinitivo = nuevoIntento >= MAX_INTENTOS;
-                repository.registrarIntentoFallido(conn, ev.getIdEvento(), nuevoIntento, backoff, fallidoDefinitivo);
+                repo.registrarIntentoFallido(conn, ev.getIdEvento(), nuevoIntento, backoff, fallidoDefinitivo);
             }
         }
         return enviados;

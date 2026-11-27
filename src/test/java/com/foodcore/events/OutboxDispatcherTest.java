@@ -26,7 +26,7 @@ class OutboxDispatcherTest {
     @BeforeEach
     void setUp() {
         MySqlIntegrationTestSupport.inicializarEntornoMySql();
-        repository = new OutboxRepository();
+        repository = OutboxRepository.defaultInstance();
         dispatcher = new OutboxDispatcher(new JdbcTransactionManager(), repository);
     }
 

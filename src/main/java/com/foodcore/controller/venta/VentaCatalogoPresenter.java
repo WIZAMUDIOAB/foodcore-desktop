@@ -1,12 +1,12 @@
 package com.foodcore.controller.venta;
 
 import com.foodcore.api.ApiState;
-import com.foodcore.controller.MenuController;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
 import com.foodcore.service.VentaPosConsultaService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoPersonalizacionUtil;
+import com.foodcore.util.ImagenPlatilloResolver;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -224,7 +224,7 @@ public class VentaCatalogoPresenter {
             if (imagenUrl == null || imagenUrl.isBlank()) {
                 return;
             }
-            java.nio.file.Path ruta = MenuController.resolverImagenPlatilloSegura(imagenUrl);
+            java.nio.file.Path ruta = ImagenPlatilloResolver.resolverImagenPlatilloSegura(imagenUrl);
             if (ruta != null && java.nio.file.Files.isRegularFile(ruta)) {
                 ImageView view = new ImageView(new Image(ruta.toUri().toString(), 42, 32, true, true));
                 view.setFitWidth(42);

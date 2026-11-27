@@ -149,6 +149,7 @@ class ControllerThreadingArchitectureTest {
     void todosLosControladoresConServiciosUsanUiAsyncExecutor() throws IOException {
         Path controllersDir = Path.of("src", "main", "java", "com", "foodcore", "controller");
         Set<String> sinIoPermitidos = Set.of(
+                "JavaFxVentaPosInteractionPort.java",
                 "KdsUiConstants.java",
                 "MainDashboardController.java",
                 "SplashController.java",

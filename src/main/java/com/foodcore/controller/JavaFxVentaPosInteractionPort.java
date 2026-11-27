@@ -1,10 +1,12 @@
-package com.foodcore.controller.venta;
+package com.foodcore.controller;
 
 import com.foodcore.config.AppContainer;
-import com.foodcore.controller.CobroModalController;
-import com.foodcore.controller.PersonalizacionProductoController;
+import com.foodcore.controller.venta.ModalModoSupervisorHandle;
+import com.foodcore.controller.venta.VentaPosInteractionPort;
+import com.foodcore.controller.venta.VentaPosModalHelper;
 import com.foodcore.model.Cliente;
 import com.foodcore.model.Producto;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.ToastService;
@@ -143,7 +145,7 @@ public class JavaFxVentaPosInteractionPort implements VentaPosInteractionPort {
     }
 
     @Override
-    public Optional<PersonalizacionProductoController.ResultadoPersonalizacion> mostrarPersonalizacionProducto(
+    public Optional<ResultadoPersonalizacion> mostrarPersonalizacionProducto(
             Window owner, Producto producto) {
         return PersonalizacionProductoController.mostrarModal(
                 owner, producto, producto.getVariantes(), producto.getModificadores());

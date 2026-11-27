@@ -11,7 +11,7 @@ import com.foodcore.model.Pedido;
 import com.foodcore.service.api.ApiOperacionException;
 import com.foodcore.service.api.ApiOperacionesPort;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import io.javalin.http.Context;
 
 import java.util.ArrayList;

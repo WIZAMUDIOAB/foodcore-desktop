@@ -7,7 +7,7 @@ import com.foodcore.support.AsyncTestSupport;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.support.TestSecuritySupport;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import com.microsoft.playwright.APIRequest;
 import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;

@@ -5,6 +5,7 @@ import com.foodcore.api.ApiServer;
 import com.foodcore.api.security.AuthRateLimiter;
 import com.foodcore.api.security.CorsPolicy;
 import com.foodcore.api.security.JwtService;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.support.AsyncTestSupport;
 import com.foodcore.support.TestSecuritySupport;
 import org.junit.jupiter.api.AfterEach;

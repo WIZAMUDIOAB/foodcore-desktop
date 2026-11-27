@@ -23,7 +23,7 @@ import com.foodcore.service.impl.AuthServiceImpl;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

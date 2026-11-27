@@ -25,7 +25,7 @@ import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.FormatoPersonalizacionUtil;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

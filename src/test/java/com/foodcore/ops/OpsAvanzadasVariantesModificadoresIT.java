@@ -22,6 +22,7 @@ import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
 import com.foodcore.model.Venta;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.service.MenuQrService;
 import com.foodcore.service.PedidoService;
@@ -353,7 +354,7 @@ class OpsAvanzadasVariantesModificadoresIT {
                 root.layout();
 
                 assertEquals("S/ 47.00", lblTotal.getText());
-                PersonalizacionProductoController.ResultadoPersonalizacion res = ctrl.construirResultadoActual();
+                ResultadoPersonalizacion res = ctrl.construirResultadoActual();
                 assertEquals("Familiar", res.variante().getNombreVariante());
                 assertEquals(2, res.modificadores().size());
                 assertEquals(new BigDecimal("47.00"), res.subtotal());

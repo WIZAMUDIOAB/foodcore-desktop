@@ -24,7 +24,7 @@ import com.foodcore.service.impl.PedidoServiceImpl;
 import com.foodcore.support.JavaFxTestSupport;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;

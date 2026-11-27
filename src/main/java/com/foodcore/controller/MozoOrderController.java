@@ -8,6 +8,7 @@ import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import com.foodcore.security.ActorContext;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.MozoOrdenService;
@@ -411,7 +412,7 @@ public class MozoOrderController {
             Window owner = tblItems != null && tblItems.getScene() != null
                     ? tblItems.getScene().getWindow()
                     : null;
-            Optional<PersonalizacionProductoController.ResultadoPersonalizacion> seleccion =
+            Optional<ResultadoPersonalizacion> seleccion =
                     PersonalizacionProductoController.mostrarModal(
                             owner, resuelto, resuelto.getVariantes(), resuelto.getModificadores());
             seleccion.ifPresent(res -> agregarPlatoPersonalizado(

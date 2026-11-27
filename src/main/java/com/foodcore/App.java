@@ -7,7 +7,7 @@ import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
 import com.foodcore.controller.SplashController;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UiHostContext;
 import javafx.animation.FadeTransition;

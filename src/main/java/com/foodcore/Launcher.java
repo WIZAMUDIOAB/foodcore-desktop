@@ -5,7 +5,7 @@ import com.foodcore.api.security.JwtService;
 import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;

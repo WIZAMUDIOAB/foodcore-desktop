@@ -6,7 +6,6 @@ import com.foodcore.controller.venta.DefaultVentaCarritoHandler;
 import com.foodcore.controller.venta.DefaultVentaCobroCoordinator;
 import com.foodcore.controller.venta.DefaultVentaFidelizacionCoordinator;
 import com.foodcore.controller.venta.DefaultVentaMesasCanalCoordinator;
-import com.foodcore.controller.venta.JavaFxVentaPosInteractionPort;
 import com.foodcore.controller.venta.ModalModoSupervisorHandle;
 import com.foodcore.controller.venta.VentaCarritoHandler;
 import com.foodcore.controller.venta.VentaCatalogoPresenter;

@@ -1,6 +1,5 @@
 package com.foodcore.api.security;
 
-import com.foodcore.api.ApiState;
 import io.javalin.http.Context;
 
 import java.util.Optional;
@@ -24,16 +23,16 @@ public final class ApiSecurityFilter {
     private static final Set<String> ROLES_CAJA = Set.of("CAJERO", "ADMIN", "SUPERVISOR");
     private static final Set<String> ROLES_ADMIN = Set.of("ADMIN");
 
-    private final ApiState state;
+    private final ApiRuntimeState state;
     private final JwtService jwtService;
     private final AuthRateLimiter rateLimiter;
     private final TokenBlacklistService tokenBlacklistService;
 
-    public ApiSecurityFilter(ApiState state, JwtService jwtService, AuthRateLimiter rateLimiter) {
+    public ApiSecurityFilter(ApiRuntimeState state, JwtService jwtService, AuthRateLimiter rateLimiter) {
         this(state, jwtService, rateLimiter, TokenBlacklistService.getInstance());
     }
 
-    public ApiSecurityFilter(ApiState state,
+    public ApiSecurityFilter(ApiRuntimeState state,
             JwtService jwtService,
             AuthRateLimiter rateLimiter,
             TokenBlacklistService tokenBlacklistService) {

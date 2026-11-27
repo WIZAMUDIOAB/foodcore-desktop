@@ -3,6 +3,7 @@ package com.foodcore.api.security;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.RolNormalizer;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -12,7 +13,6 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -180,16 +180,7 @@ public final class JwtService {
     }
 
     public static String normalizarRol(String rol) {
-        if (rol == null || rol.isBlank()) {
-            return "";
-        }
-        return switch (rol.trim().toUpperCase(Locale.ROOT)) {
-            case "ADMINISTRADOR" -> "ADMIN";
-            case "COCINERO" -> "COCINA";
-            case "MESERO" -> "MOZO";
-            case "ALMACENERO" -> "ALMACEN";
-            default -> rol.trim().toUpperCase(Locale.ROOT);
-        };
+        return RolNormalizer.normalizarRol(rol);
     }
 
     private byte[] firmarHmacSha256(String signingInput) throws Exception {

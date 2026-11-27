@@ -1,8 +1,8 @@
 package com.foodcore.controller.venta;
 
-import com.foodcore.controller.PersonalizacionProductoController;
 import com.foodcore.model.Cliente;
 import com.foodcore.model.Producto;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -175,7 +175,7 @@ public class FakeVentaPosInteractionPort implements VentaPosInteractionPort {
     }
 
     @Override
-    public Optional<PersonalizacionProductoController.ResultadoPersonalizacion> mostrarPersonalizacionProducto(
+    public Optional<ResultadoPersonalizacion> mostrarPersonalizacionProducto(
             Window owner, Producto producto) {
         return Optional.empty();
     }

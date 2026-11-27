@@ -3,6 +3,7 @@ package com.foodcore.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.foodcore.api.security.ApiRuntimeState;
 import com.foodcore.model.Producto;
 import io.javalin.http.Context;
 
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Estado compartido y utilidades de serialización para los controladores REST de Javalin (v5.7.1 Hardening).
  */
-public class ApiState {
+public class ApiState implements ApiRuntimeState {
 
     public static final String PROP_DEMO_FALLBACK = "foodcore.demoFallback";
 
@@ -29,6 +30,7 @@ public class ApiState {
         return "true".equalsIgnoreCase(System.getProperty(PROP_DEMO_FALLBACK));
     }
 
+    @Override
     public void responderError(Context ctx, int status, String mensaje) {
         ObjectNode err = mapper.createObjectNode();
         err.put("status", "ERROR");

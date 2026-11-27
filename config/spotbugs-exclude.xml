@@ -56,7 +56,7 @@
                 <Method name="getInstancia"/>
             </And>
             <And>
-                <Class name="com.foodcore.util.ServidorSockets"/>
+                <Class name="com.foodcore.net.ServidorSockets"/>
                 <Method name="getInstance"/>
             </And>
             <And>
@@ -73,7 +73,7 @@
 
     <!-- Justificación FindSecBugs (Riesgo aceptado R1 / R-KDS-TLS-01 en docs/RISK_ACCEPTANCE.md): El canal TCP 9090 de KDS opera sin TLS en subred LAN cableada aislada con autenticación HELLO/AUTH_TERMINAL y firma HMAC-SHA256. Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
     <Match>
-        <Class name="com.foodcore.util.ServidorSockets"/>
+        <Class name="com.foodcore.net.ServidorSockets"/>
         <Method name="~.*iniciar.*"/>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>

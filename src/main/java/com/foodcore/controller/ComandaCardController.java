@@ -7,7 +7,7 @@ import com.foodcore.model.DetallePedido;
 import com.foodcore.service.PedidoService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;

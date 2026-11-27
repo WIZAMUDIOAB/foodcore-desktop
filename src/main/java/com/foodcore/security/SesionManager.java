@@ -3,10 +3,10 @@ package com.foodcore.security;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.Usuario;
-import com.foodcore.util.ServidorSockets;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -21,6 +21,7 @@ public final class SesionManager {
     private static final Logger LOGGER = Logger.getLogger(SesionManager.class.getName());
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final AtomicReference<EstadoSesion> ESTADO_ACTUAL = new AtomicReference<>(EstadoSesion.VACIO);
+    private static final CopyOnWriteArrayList<Runnable> LISTENERS_CIERRE_SESION = new CopyOnWriteArrayList<>();
 
     private static final class EstadoSesion {
         private static final EstadoSesion VACIO = new EstadoSesion(null, null, false);
@@ -113,12 +114,23 @@ public final class SesionManager {
         return sesion;
     }
 
+    /**
+     * Registra un listener desacoplado invocado cuando {@link #cerrarSesion()} finaliza la sesión activa.
+     */
+    public static void registrarListenerCierreSesion(Runnable listener) {
+        if (listener != null) {
+            LISTENERS_CIERRE_SESION.addIfAbsent(listener);
+        }
+    }
+
     public static void cerrarSesion() {
         ESTADO_ACTUAL.set(EstadoSesion.VACIO);
-        try {
-            ServidorSockets.getInstance().cerrarSesionesActivas();
-        } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Cierre defensivo de sesiones socket", e);
+        for (Runnable listener : LISTENERS_CIERRE_SESION) {
+            try {
+                listener.run();
+            } catch (Exception e) {
+                LOGGER.log(Level.FINE, "Cierre defensivo en listener de cierre de sesión", e);
+            }
         }
     }
 }

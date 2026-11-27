@@ -10,7 +10,7 @@ import com.foodcore.model.enums.TipoEventoKds;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class SocketsIntegracionTest {
         MySqlIntegrationTestSupport.inicializarEntornoMySql();
         servidor = ServidorSockets.getInstance();
         servidor.cerrarSesionesActivas();
-        outboxRepository = new OutboxRepository();
+        outboxRepository = OutboxRepository.defaultInstance();
     }
 
     @Test

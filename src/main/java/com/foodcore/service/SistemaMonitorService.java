@@ -5,7 +5,7 @@ import com.foodcore.dao.impl.HealthCheckDAOImpl;
 import com.foodcore.model.dto.SystemHealthSnapshot;
 import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 
 import java.io.File;
 import java.io.IOException;

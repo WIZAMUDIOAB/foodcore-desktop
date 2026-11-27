@@ -33,6 +33,8 @@ import com.foodcore.dao.ProveedorDAO;
 import com.foodcore.dao.ReporteDAO;
 import com.foodcore.dao.ReservaDAO;
 import com.foodcore.dao.SolicitudAusenciaDAO;
+import com.foodcore.dao.TerminalDAO;
+import com.foodcore.dao.TokenBlacklistDAO;
 import com.foodcore.dao.TurnoProgramadoDAO;
 import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.dao.VacacionesDAO;
@@ -57,7 +59,10 @@ import com.foodcore.dao.impl.FinanzasBiDAOImpl;
 import com.foodcore.dao.impl.HealthCheckDAOImpl;
 import com.foodcore.dao.impl.HistorialPrecioDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
+import com.foodcore.dao.impl.JdbcOutboxRepository;
 import com.foodcore.dao.impl.MesaDAOImpl;
+import com.foodcore.dao.impl.TerminalDAOImpl;
+import com.foodcore.dao.impl.TokenBlacklistDAOImpl;
 import com.foodcore.dao.impl.MovimientoPagoDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.impl.ProductoPersonalizacionDAOImpl;
@@ -124,9 +129,10 @@ import com.foodcore.service.impl.PedidoServiceImpl;
 import com.foodcore.service.impl.PersonalizacionProductoServiceImpl;
 import com.foodcore.service.impl.PlanillaServiceImpl;
 import com.foodcore.service.impl.VentaServiceImpl;
+import com.foodcore.events.OutboxRepository;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
-import com.foodcore.util.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXMLLoader;
 import javafx.util.Callback;
@@ -234,6 +240,9 @@ public final class AppContainer implements AutoCloseable {
         ConfiguracionImpresoraDAO configImpresoraDAO = new ConfiguracionImpresoraDAOImpl();
         ConfiguracionRestauranteDAO configRestauranteDAO = new ConfiguracionRestauranteDAOImpl();
         HealthCheckDAO healthCheckDAO = new HealthCheckDAOImpl();
+        TokenBlacklistDAO tokenBlacklistDAO = new TokenBlacklistDAOImpl();
+        TerminalDAO terminalDAO = new TerminalDAOImpl();
+        OutboxRepository outboxRepository = new JdbcOutboxRepository();
 
         reg.put(UsuarioDAO.class, usuarioDAO);
         reg.put(CajaDAO.class, cajaDAO);
@@ -268,6 +277,9 @@ public final class AppContainer implements AutoCloseable {
         reg.put(ConfiguracionImpresoraDAO.class, configImpresoraDAO);
         reg.put(ConfiguracionRestauranteDAO.class, configRestauranteDAO);
         reg.put(HealthCheckDAO.class, healthCheckDAO);
+        reg.put(TokenBlacklistDAO.class, tokenBlacklistDAO);
+        reg.put(TerminalDAO.class, terminalDAO);
+        reg.put(OutboxRepository.class, outboxRepository);
 
         // Seguridad e infraestructura sin estado BD en construcción
         EncriptadorPassword encriptador = new EncriptadorPassword();
@@ -276,7 +288,7 @@ public final class AppContainer implements AutoCloseable {
         reg.put(EncriptadorPassword.class, encriptador);
         reg.put(AutorizacionService.class, autorizacionService);
         reg.put(TotpService.class, totpService);
-        reg.put(TerminalAuthService.class, new TerminalAuthService());
+        reg.put(TerminalAuthService.class, new TerminalAuthService(encriptador, null, terminalDAO));
         reg.put(ImpresoraTermicaService.class, new ImpresoraTermicaService(
                 autorizacionService, Paths.get("logs", "tickets_emitidos.log"), configImpresoraDAO));
 

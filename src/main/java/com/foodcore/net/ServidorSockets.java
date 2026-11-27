@@ -1,4 +1,4 @@
-package com.foodcore.util;
+package com.foodcore.net;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -9,7 +9,10 @@ import com.foodcore.exception.TerminalNoAutorizadaException;
 import com.foodcore.model.dto.EventoKdsDTO;
 import com.foodcore.model.dto.SocketFrameDTO;
 import com.foodcore.model.dto.SocketResponseDTO;
+import com.foodcore.security.SesionManager;
 import com.foodcore.security.TerminalAuthService;
+import com.foodcore.util.ConexionBD;
+import com.foodcore.util.JsonMapperProvider;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -63,10 +66,14 @@ public class ServidorSockets {
     private ExecutorService threadPool = crearPoolAcotado();
     private final Set<PrintWriter> clientesConectados = Collections.synchronizedSet(new HashSet<>());
     private final TerminalAuthService terminalAuthService = new TerminalAuthService();
-    private final OutboxRepository outboxRepository = new OutboxRepository();
+    private volatile OutboxRepository outboxRepository;
     private volatile Consumer<ObjectNode> mensajeListener;
     private volatile boolean corriendo = false;
     private int puertoActual = PUERTO_TCP;
+
+    static {
+        SesionManager.registrarListenerCierreSesion(ServidorSockets::cerrarSesionesActivasSiActivo);
+    }
 
     static final class FrameTooLargeException extends IOException {
         private static final long serialVersionUID = 1L;
@@ -118,6 +125,24 @@ public class ServidorSockets {
         if (instance != null) {
             instance.detener();
         }
+    }
+
+    /**
+     * Cierra las sesiones activas de terminales únicamente si la instancia ya fue inicializada.
+     */
+    public static synchronized void cerrarSesionesActivasSiActivo() {
+        if (instance != null) {
+            instance.cerrarSesionesActivas();
+        }
+    }
+
+    private OutboxRepository obtenerOutboxRepository() {
+        OutboxRepository cached = outboxRepository;
+        if (cached == null) {
+            cached = OutboxRepository.defaultInstance();
+            outboxRepository = cached;
+        }
+        return cached;
     }
 
     public synchronized void iniciar() {
@@ -342,7 +367,7 @@ public class ServidorSockets {
                 long idEvento = trama.getIdEvento();
                 if (idEvento > 0) {
                     try (Connection conn = ConexionBD.getConnection()) {
-                        outboxRepository.marcarEnviado(conn, idEvento);
+                        obtenerOutboxRepository().marcarEnviado(conn, idEvento);
                     }
                 }
                 SocketResponseDTO ackOk = new SocketResponseDTO();

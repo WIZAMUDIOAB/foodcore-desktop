@@ -10,7 +10,7 @@ import com.foodcore.model.Pedido;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.impl.PedidoServiceImpl;
 import com.foodcore.util.JsonMapperProvider;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.net.ServidorSockets;
 import io.javalin.http.Context;
 
 import java.sql.SQLException;

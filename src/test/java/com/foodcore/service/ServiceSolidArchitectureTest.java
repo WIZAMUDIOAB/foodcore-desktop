@@ -142,7 +142,7 @@ class ServiceSolidArchitectureTest {
 
     @Test
     void socketSyncDoNotConstructJsonWithStringBuilder() throws IOException {
-        Path root = Path.of("src", "main", "java", "com", "foodcore", "util", "ServidorSockets.java");
+        Path root = Path.of("src", "main", "java", "com", "foodcore", "net", "ServidorSockets.java");
         Path sync = Path.of("src", "main", "java", "com", "foodcore", "offline", "SyncWorker.java");
         assertFalse(read(root).contains("new StringBuilder"));
         assertFalse(read(sync).contains("new StringBuilder"));
