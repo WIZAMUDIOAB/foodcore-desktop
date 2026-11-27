@@ -85,7 +85,7 @@ public class ExportacionContableService {
                                ExportacionContableDAO exportacionContableDAO,
                                JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
         this.ventaDAO = ventaDAO;
-        this.compraDAO = Objects.requireNonNull(compraDAO, "compraDAO requerido");
+        this.compraDAO = compraDAO;
         this.cajaDAO = cajaDAO;
         this.exportacionContableDAO = Objects.requireNonNull(exportacionContableDAO, "exportacionContableDAO requerido");
         this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "connectionSupplier requerido");
