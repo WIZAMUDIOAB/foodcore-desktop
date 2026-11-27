@@ -88,7 +88,7 @@ class InventarioGestionServiceUnitTest {
 
         KardexMovimiento movCompra = new KardexMovimiento(1L, 15L, "COMPRA",
                 new BigDecimal("10.0000"), BigDecimal.ZERO, new BigDecimal("10.0000"),
-                new BigDecimal("12.50"), "COMPRA", null, 7L, "Ingreso", LocalDateTime.now());
+                new BigDecimal("12.50"), "COMPRA", null, 7L, "Ingreso", LocalDateTime.of(2026, 11, 18, 10, 0));
 
         InsumoDAO insumoDAO = (InsumoDAO) Proxy.newProxyInstance(
                 InsumoDAO.class.getClassLoader(),

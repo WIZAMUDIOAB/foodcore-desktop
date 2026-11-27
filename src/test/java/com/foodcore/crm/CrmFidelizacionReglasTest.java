@@ -9,7 +9,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pruebas unitarias de reglas de CRM Minorista y Fidelización (SPEC-FOODCORE-v5.0.0-CRM).
  */
 class CrmFidelizacionReglasTest {
+
+    private static final Clock CLOCK_FIJO = Clock.fixed(
+            Instant.parse("2026-11-18T15:00:00Z"), ZoneId.of("America/Lima"));
 
     @AfterEach
     void limpiarOverrides() {
@@ -71,18 +77,18 @@ class CrmFidelizacionReglasTest {
     @Test
     @DisplayName("v5.0.0 (3/3): Detecta mes de cumpleaños y calcula descuento 10% configurable")
     void debeDetectarCumpleanosYCalcularDescuento10PorCiento() {
-        FidelizacionService service = new FidelizacionService();
+        FidelizacionService service = new FidelizacionService(null, null, null, null, CLOCK_FIJO);
         Cliente cumpleanero = new Cliente();
         cumpleanero.setTipoDocumento("DNI");
         cumpleanero.setTipoCliente("MINORISTA");
-        cumpleanero.setFechaNacimiento(LocalDate.of(1995, LocalDate.now().getMonthValue(), 12));
+        cumpleanero.setFechaNacimiento(LocalDate.of(1995, 11, 12));
 
         assertTrue(cumpleanero.isMinorista());
         assertTrue(service.esCumpleanosEnMesActual(cumpleanero));
         assertEquals(new BigDecimal("8.00"), service.calcularDescuentoCumpleanosPos(new BigDecimal("80.00")));
 
         Cliente noCumpleanero = new Cliente();
-        noCumpleanero.setFechaNacimiento(LocalDate.now().minusMonths(3));
+        noCumpleanero.setFechaNacimiento(LocalDate.of(1995, 8, 12));
         assertFalse(service.esCumpleanosEnMesActual(noCumpleanero));
     }
 }

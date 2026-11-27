@@ -48,6 +48,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -189,10 +190,13 @@ class HardeningAuthApiSecurityTest {
         assertNotNull(SesionManager.getSesionActiva());
         assertEquals(3L, SesionManager.getSesionActiva().getIdUsuario());
         SesionUsuario sesionLima = new SesionUsuario(3L, "Mozo", "MOZO", Set.of(), "POS-01", null);
-        LocalDateTime ahoraLima = LocalDateTime.now(ZoneId.of("America/Lima"));
-        assertTrue(Math.abs(java.time.Duration.between(sesionLima.getIniciadaEn(), ahoraLima).toSeconds()) < 5);
+        assertNotNull(sesionLima.getIniciadaEn());
+        assertEquals(sesionLima.getIniciadaEn().plusMinutes(SesionUsuario.MINUTOS_INACTIVIDAD_DEFAULT),
+                sesionLima.getExpiraEn());
 
         // 7. Bloqueo por fuerza bruta, desbloqueo tras expiración, PIN incorrecto y Desktop login/autenticarPorPin
+        Clock clockFijo = Clock.fixed(Instant.parse("2026-11-18T15:00:00Z"), ZoneId.of("America/Lima"));
+        LocalDateTime ahoraLima = LocalDateTime.of(2026, 11, 18, 10, 0);
         Usuario bloqueado = new Usuario(10, 10, 3, "locked", bcryptPass, true);
         bloqueado.setNombreRol("MOZO");
         bloqueado.setBloqueadoHasta(ahoraLima.plusMinutes(10));
@@ -205,7 +209,7 @@ class HardeningAuthApiSecurityTest {
         expirado.setPinHash(bcryptPin);
 
         UsuarioDAO daoLock = crearUsuarioDaoEnMemoria(List.of(bloqueado, expirado, mozoBcrypt));
-        AuthServiceImpl authLock = new AuthServiceImpl(daoLock, enc);
+        AuthServiceImpl authLock = new AuthServiceImpl(daoLock, enc, clockFijo);
         assertEquals(CodigoError.USUARIO_BLOQUEADO,
                 assertThrows(NegocioException.class,
                         () -> authLock.autenticarSoloCredenciales(fakeConn, "locked", "Valido#2026!")).getCodigoError());

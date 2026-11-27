@@ -172,9 +172,12 @@ class VentaCoordinatorsUnitTest {
 
     @Test
     void fidelizacionValidaYEvaluaConServiciosStub() throws Exception {
+        java.time.Clock clockFijo = java.time.Clock.fixed(
+                java.time.Instant.parse("2026-11-18T15:00:00Z"), java.time.ZoneId.of("America/Lima"));
+        LocalDate nacimientoNoviembre = LocalDate.of(1998, 11, 10);
         Cliente cliente = new Cliente();
         cliente.setRazonSocial("Ada");
-        cliente.setFechaNacimiento(LocalDate.now());
+        cliente.setFechaNacimiento(nacimientoNoviembre);
         VentaPosConsultaService consulta = new VentaPosConsultaService() {
             @Override public Optional<Cliente> buscarClientePorDniOTelefono(String criterio) {
                 return "12345678".equals(criterio) ? Optional.of(cliente) : Optional.empty();
@@ -183,9 +186,9 @@ class VentaCoordinatorsUnitTest {
                     String telefono, LocalDate nacimiento) { return cliente; }
         };
         DefaultVentaFidelizacionCoordinator fidelizacion = new DefaultVentaFidelizacionCoordinator(
-                consulta, new FidelizacionService(null, null));
+                consulta, new FidelizacionService(null, null, null, null, clockFijo));
         assertEquals(Optional.of(cliente), fidelizacion.buscarClientePorCriterio("12345678"));
-        assertNotNull(fidelizacion.registrarClienteRapido("12345678", " Ada ", null, LocalDate.now()));
+        assertNotNull(fidelizacion.registrarClienteRapido("12345678", " Ada ", null, nacimientoNoviembre));
         assertThrows(NegocioException.class,
                 () -> fidelizacion.registrarClienteRapido("12", "Ada", null, null));
         assertThrows(NegocioException.class,

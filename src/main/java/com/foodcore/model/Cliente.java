@@ -184,10 +184,14 @@ public class Cliente {
     }
 
     public boolean esMesDeCumpleanos() {
-        if (fechaNacimiento == null) {
+        return esMesDeCumpleanos(LocalDate.now());
+    }
+
+    public boolean esMesDeCumpleanos(LocalDate fechaReferencia) {
+        if (fechaNacimiento == null || fechaReferencia == null) {
             return false;
         }
-        return fechaNacimiento.getMonthValue() == LocalDate.now().getMonthValue();
+        return fechaNacimiento.getMonthValue() == fechaReferencia.getMonthValue();
     }
 
     public String getTipoCliente() {

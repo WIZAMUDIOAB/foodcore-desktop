@@ -26,6 +26,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -43,6 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnularDevolverVentaUseCaseUnitTest {
+    private static final Clock CLOCK_FIJO = Clock.fixed(
+            Instant.parse("2026-11-18T15:00:00Z"), ZoneId.of("America/Lima"));
+    private static final LocalDateTime AHORA_FIJO = LocalDateTime.of(2026, 11, 18, 10, 0);
     private static final String SQL_LOCK = "SELECT id_caja, id_cliente, total, metodo_pago, estado, fecha_hora FROM venta WHERE id_venta = ? FOR UPDATE";
     private static final String SQL_UPDATE = "UPDATE venta SET estado = 'ANULADA' WHERE id_venta = ?";
     private static final String SQL_DETALLES = "SELECT id_producto, id_combo, cantidad FROM detalle_venta WHERE id_venta = ? AND COALESCE(estado, 'COMPLETADO') <> 'DEVUELTO'";
@@ -80,7 +85,7 @@ class AnularDevolverVentaUseCaseUnitTest {
         assertThrows(NegocioException.class, () -> h.useCase.anularVentaConSupervisor(
                 10, true, null, "1234", "motivo"));
         SesionUsuario expirada = new SesionUsuario(2L, "Cajero Uno", "ADMIN", EnumSet.of(Permiso.VENTA_ANULAR),
-                "TERM-1", LocalDateTime.now(ZoneId.of("America/Lima")).minusMinutes(60));
+                "TERM-1", AHORA_FIJO.minusMinutes(60));
         NegocioException expiradaEx = assertThrows(NegocioException.class, () -> h.useCase.anularVentaConSupervisor(
                 10, true, expirada, "1234", "motivo"));
         assertEquals(CodigoError.ACCESO_DENEGADO, expiradaEx.getCodigoError());
@@ -126,7 +131,7 @@ class AnularDevolverVentaUseCaseUnitTest {
 
     private static SesionUsuario sesionVigente() {
         return new SesionUsuario(2L, "Cajero Uno", "ADMIN", EnumSet.of(Permiso.VENTA_ANULAR), "TERM-1",
-                LocalDateTime.now(ZoneId.of("America/Lima")));
+                AHORA_FIJO);
     }
 
     private static final class Harness {
@@ -164,7 +169,7 @@ class AnularDevolverVentaUseCaseUnitTest {
                     v.setTotal(new BigDecimal("80.00"));
                     v.setMetodoPago("EFECTIVO");
                     v.setEstado(db.estado);
-                    v.setFechaHora(LocalDateTime.now());
+                    v.setFechaHora(AHORA_FIJO);
                     yield Optional.of(v);
                 }
                 case "marcarVentaAnulada" -> { db.estado = "ANULADA"; yield 1; }
@@ -204,7 +209,7 @@ class AnularDevolverVentaUseCaseUnitTest {
                 @Override public void revertirInsumosPorDevolucionParcial(Connection c, int venta, long usuario, String motivo, Map<Long, BigDecimal> insumos) { insumosDevolucionReversiones++; }
             };
             this.useCase = new DefaultAnularDevolverVentaUseCase(tx, ventaDAO, cajaDAO, autorizacion,
-                    supervisorService, cierre, fidelizacion, auditoria, validator, kardex);
+                    supervisorService, cierre, fidelizacion, auditoria, validator, kardex, CLOCK_FIJO);
         }
     }
 
@@ -234,7 +239,7 @@ class AnularDevolverVentaUseCaseUnitTest {
                 Map<String, Object> row = new HashMap<>();
                 row.put("id_caja", 3); row.put("id_cliente", db.idCliente); row.put("total", new BigDecimal("80.00"));
                 row.put("metodo_pago", "EFECTIVO"); row.put("estado", db.estado);
-                row.put("fecha_hora", Timestamp.valueOf(LocalDateTime.now()));
+                row.put("fecha_hora", Timestamp.valueOf(AHORA_FIJO));
                 return resultSet(List.of(row));
             }
             if (m.getName().equals("executeUpdate")) { db.estado = "ANULADA"; return 1; }

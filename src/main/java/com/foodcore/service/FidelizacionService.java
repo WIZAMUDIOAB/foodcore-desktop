@@ -20,6 +20,7 @@ import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -48,27 +49,37 @@ public class FidelizacionService {
     private final ClienteDAO clienteDAO;
     private final TransactionManager tx;
     private final JdbcTransactionManager.ConnectionSupplier connectionSupplier;
+    private final Clock clock;
 
     public FidelizacionService() {
         this(new FidelizacionDAOImpl(), new ClienteDAOImpl());
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO) {
-        this(fidelizacionDAO, clienteDAO, new JdbcTransactionManager(), ConexionBD::getConnection);
+        this(fidelizacionDAO, clienteDAO, new JdbcTransactionManager(), ConexionBD::getConnection, Clock.system(ZONA_LIMA));
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO, TransactionManager tx) {
-        this(fidelizacionDAO, clienteDAO, tx, ConexionBD::getConnection);
+        this(fidelizacionDAO, clienteDAO, tx, ConexionBD::getConnection, Clock.system(ZONA_LIMA));
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO,
                                ClienteDAO clienteDAO,
                                TransactionManager tx,
                                JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
+        this(fidelizacionDAO, clienteDAO, tx, connectionSupplier, Clock.system(ZONA_LIMA));
+    }
+
+    public FidelizacionService(FidelizacionDAO fidelizacionDAO,
+                               ClienteDAO clienteDAO,
+                               TransactionManager tx,
+                               JdbcTransactionManager.ConnectionSupplier connectionSupplier,
+                               Clock clock) {
         this.fidelizacionDAO = fidelizacionDAO;
         this.clienteDAO = clienteDAO;
         this.tx = tx != null ? tx : new JdbcTransactionManager();
         this.connectionSupplier = connectionSupplier != null ? connectionSupplier : ConexionBD::getConnection;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
     }
 
     /**
@@ -104,7 +115,7 @@ public class FidelizacionService {
             return 0;
         }
 
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String detalleDesc = "Acumulación por compra S/ " + totalVenta.setScale(2, RoundingMode.HALF_UP);
         FidelizacionMovimiento mov = new FidelizacionMovimiento(
                 0, idCliente, idVenta, "ACUMULACION", puntosGanados, detalleDesc, ahora
@@ -151,7 +162,7 @@ public class FidelizacionService {
                     return BigDecimal.ZERO;
                 }
 
-                LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+                LocalDateTime ahora = LocalDateTime.now(clock);
                 String descCanje = "Canje de " + puntosEfectivos + " puntos por descuento de S/ " + descuentoCalculado;
                 FidelizacionMovimiento mov = new FidelizacionMovimiento(
                         0, idCliente, null, "CANJE", -puntosEfectivos, descCanje, ahora
@@ -234,7 +245,7 @@ public class FidelizacionService {
             int disponibles = fidelizacionDAO.obtenerPuntosActuales(conn, idCliente);
             throw new NegocioException("Puntos insuficientes para canje (disponibles: " + disponibles + ", requeridos: " + puntosACanjear + ").");
         }
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Canje POS de " + puntosACanjear + " puntos por S/ "
                 + (descuentoSoles != null ? descuentoSoles.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO);
         fidelizacionDAO.registrarMovimiento(conn,
@@ -256,7 +267,7 @@ public class FidelizacionService {
         }
         int deltaReversion = -netoVenta;
         fidelizacionDAO.acreditarPuntosAtomico(conn, idCliente, deltaReversion);
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Reversión fidelización por anulación Venta #" + idVenta
                 + (motivo != null && !motivo.isBlank() ? ": " + motivo.trim() : "");
         fidelizacionDAO.registrarMovimiento(conn,
@@ -296,7 +307,7 @@ public class FidelizacionService {
         }
         int delta = -aRevertir;
         fidelizacionDAO.acreditarPuntosAtomico(conn, idCliente, delta);
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Reversión parcial fidelización Venta #" + idVenta
                 + " (Reembolso S/ " + montoReembolso.setScale(2, RoundingMode.HALF_UP) + ")";
         fidelizacionDAO.registrarMovimiento(conn,
@@ -307,7 +318,7 @@ public class FidelizacionService {
     }
 
     public boolean esCumpleanosEnMesActual(Cliente cliente) {
-        return cliente != null && cliente.esMesDeCumpleanos();
+        return cliente != null && cliente.esMesDeCumpleanos(LocalDate.now(clock));
     }
 
     public BigDecimal calcularDescuentoCumpleanosPos(BigDecimal totalBruto) {
@@ -335,7 +346,7 @@ public class FidelizacionService {
             }
 
             Cliente c = optCliente.get();
-            LocalDate hoy = LocalDate.now();
+            LocalDate hoy = LocalDate.now(clock);
             int mesActual = hoy.getMonthValue();
 
             // Verificar si cumple años en el mes actual
@@ -352,7 +363,7 @@ public class FidelizacionService {
             // Generar nuevo cupón 15% off con entropía criptográfica (no predecible)
             String codigo = "BDAY-" + hoy.getYear() + "-" + String.format("%02d", mesActual) + "-" + generarTokenHex(12);
             CuponCumpleanos nuevo = new CuponCumpleanos(
-                    0, idCliente, codigo, new BigDecimal("15.00"), mesActual, false, LocalDateTime.now(ZONA_LIMA)
+                    0, idCliente, codigo, new BigDecimal("15.00"), mesActual, false, LocalDateTime.now(clock)
             );
             fidelizacionDAO.generarCuponCumpleanos(conn, nuevo);
             return Optional.of(nuevo);

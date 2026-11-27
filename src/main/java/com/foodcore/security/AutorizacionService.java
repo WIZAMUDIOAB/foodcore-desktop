@@ -8,7 +8,9 @@ import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -92,18 +94,25 @@ public class AutorizacionService {
         );
     }
 
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static volatile RolDAO rolDaoDefault;
 
     private final RolDAO rolDAO;
     private final ProveedorConexion proveedorConexion;
+    private final Clock clock;
 
     public AutorizacionService() {
-        this(null, ConexionBD::getConnection);
+        this(null, ConexionBD::getConnection, Clock.system(ZONA_LIMA));
     }
 
     public AutorizacionService(RolDAO rolDAO, ProveedorConexion proveedorConexion) {
+        this(rolDAO, proveedorConexion, Clock.system(ZONA_LIMA));
+    }
+
+    public AutorizacionService(RolDAO rolDAO, ProveedorConexion proveedorConexion, Clock clock) {
         this.rolDAO = rolDAO;
         this.proveedorConexion = proveedorConexion != null ? proveedorConexion : ConexionBD::getConnection;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
     }
 
     private static RolDAO obtenerRolDaoDefault() {
@@ -166,7 +175,7 @@ public class AutorizacionService {
      */
     public SesionUsuario crearSesion(long idUsuario, String nombreCompleto, String codigoRol, String idTerminal) {
         Set<Permiso> permisos = obtenerPermisosPorRol(codigoRol);
-        return new SesionUsuario(idUsuario, nombreCompleto, codigoRol, permisos, idTerminal, LocalDateTime.now());
+        return new SesionUsuario(idUsuario, nombreCompleto, codigoRol, permisos, idTerminal, LocalDateTime.now(clock));
     }
 
     public boolean tienePermiso(SesionUsuario sesion, Permiso permiso) {

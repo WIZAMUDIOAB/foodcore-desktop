@@ -22,6 +22,7 @@ import com.foodcore.tx.TransactionManager;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
     private final AuditoriaDAO auditoriaDAO;
     private final VentaCalculoValidator calculoValidator;
     private final VentaInventarioKardexHandler inventarioKardexHandler;
+    private final Clock clock;
 
     public DefaultAnularDevolverVentaUseCase(
             TransactionManager tx,
@@ -58,6 +60,23 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
             AuditoriaDAO auditoriaDAO,
             VentaCalculoValidator calculoValidator,
             VentaInventarioKardexHandler inventarioKardexHandler) {
+        this(tx, ventaDAO, cajaDAO, autorizacionService, supervisorAutorizacionService,
+                cierreContableService, fidelizacionService, auditoriaDAO,
+                calculoValidator, inventarioKardexHandler, Clock.system(ZONA_LIMA));
+    }
+
+    public DefaultAnularDevolverVentaUseCase(
+            TransactionManager tx,
+            VentaDAO ventaDAO,
+            CajaDAO cajaDAO,
+            AutorizacionService autorizacionService,
+            SupervisorAutorizacionService supervisorAutorizacionService,
+            CierreContableService cierreContableService,
+            FidelizacionService fidelizacionService,
+            AuditoriaDAO auditoriaDAO,
+            VentaCalculoValidator calculoValidator,
+            VentaInventarioKardexHandler inventarioKardexHandler,
+            Clock clock) {
         this.tx = tx;
         this.ventaDAO = ventaDAO;
         this.cajaDAO = cajaDAO;
@@ -68,6 +87,7 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
         this.auditoriaDAO = auditoriaDAO;
         this.calculoValidator = calculoValidator;
         this.inventarioKardexHandler = inventarioKardexHandler;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
     }
 
     public static BigDecimal calcularMontoReembolsoProrrateado(
@@ -102,7 +122,7 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
     public Usuario anularVentaConSupervisor(int idVenta, boolean platoYaPreparado,
                                              SesionUsuario sesionCajero, String pinSupervisor, String motivo)
             throws NegocioException, SQLException {
-        if (sesionCajero == null || sesionCajero.haExpirado(LocalDateTime.now(ZONA_LIMA))) {
+        if (sesionCajero == null || sesionCajero.haExpirado(LocalDateTime.now(clock))) {
             throw new NegocioException(CodigoError.ACCESO_DENEGADO,
                     "Debe iniciar sesión vigente para solicitar una anulación supervisada.");
         }
@@ -168,7 +188,7 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
             int idVenta, List<Integer> idsDetalleADevolver, SesionUsuario sesion, String motivo)
             throws NegocioException, SQLException {
         autorizacionService.exigir(sesion, Permiso.VENTA_ANULAR);
-        if (sesion.haExpirado(LocalDateTime.now(ZONA_LIMA))) {
+        if (sesion.haExpirado(LocalDateTime.now(clock))) {
             throw new NegocioException(CodigoError.ACCESO_DENEGADO,
                     "Debe iniciar sesión vigente para procesar devoluciones parciales.");
         }

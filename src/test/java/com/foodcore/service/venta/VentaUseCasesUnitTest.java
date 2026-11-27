@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VentaUseCasesUnitTest {
+    private static final LocalDateTime AHORA_FIJO = LocalDateTime.of(2026, 11, 18, 10, 0);
     private static final SesionUsuario SESION = new SesionUsuario(1L, "Cajero", "ADMIN",
-            Set.of(Permiso.VENTA_DESCUENTO, Permiso.VENTA_ANULAR), "TEST", LocalDateTime.now());
+            Set.of(Permiso.VENTA_DESCUENTO, Permiso.VENTA_ANULAR), "TEST", AHORA_FIJO);
 
     @Test
     void calcularDescuentoAutorizadoPorcentajeYFijo() throws NegocioException {
@@ -47,7 +48,7 @@ class VentaUseCasesUnitTest {
                 BigDecimal.TEN, BigDecimal.TEN, false, SESION));
         assertThrows(NegocioException.class, () -> validator.calcularDescuentoAutorizado(
                 BigDecimal.TEN, BigDecimal.ONE, true,
-                new SesionUsuario(2, "Sin permiso", "MOZO", Set.of(), "TEST", LocalDateTime.now())));
+                new SesionUsuario(2, "Sin permiso", "MOZO", Set.of(), "TEST", AHORA_FIJO)));
     }
 
     @Test
