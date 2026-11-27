@@ -261,7 +261,7 @@ public final class AppContainer {
         ExpedienteEmpleadoService expedienteService = new ExpedienteEmpleadoServiceImpl(
                 expedienteUsuarioDAO, documentoEmpleadoDAO, Paths.get("uploads", "expedientes"));
         AusenciasVacacionesService ausenciasService =
-                new AusenciasVacacionesServiceImpl(solicitudAusenciaDAO, vacacionesDAO, expedienteUsuarioDAO);
+                new AusenciasVacacionesServiceImpl(tx, solicitudAusenciaDAO, vacacionesDAO, expedienteUsuarioDAO);
 
         reg.put(AuditoriaConsultaService.class, auditoriaConsultaService);
         reg.put(CierreContableService.class, cierreContableService);

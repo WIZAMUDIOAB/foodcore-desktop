@@ -6,12 +6,17 @@ import com.foodcore.dao.VacacionesDAO;
 import com.foodcore.dao.impl.ExpedienteUsuarioDAOImpl;
 import com.foodcore.dao.impl.SolicitudAusenciaDAOImpl;
 import com.foodcore.dao.impl.VacacionesDAOImpl;
+import com.foodcore.exception.NegocioException;
 import com.foodcore.model.SolicitudAusencia;
 import com.foodcore.model.Usuario;
 import com.foodcore.model.Vacaciones;
 import com.foodcore.service.AusenciasVacacionesService;
+import com.foodcore.tx.TransactionManager;
+import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -26,21 +31,33 @@ import java.util.Optional;
  */
 public class AusenciasVacacionesServiceImpl implements AusenciasVacacionesService {
 
-    private static final double DIAS_POR_MES = 2.5;
+    private static final BigDecimal DIAS_POR_MES = new BigDecimal("2.50");
     private static final int TOPE_ANUAL_DIAS = 30;
     private static final int MINIMO_REFERENCIAL_DIAS = 15;
 
+    private final TransactionManager transactionManager;
     private final SolicitudAusenciaDAO solicitudDao;
     private final VacacionesDAO vacacionesDao;
     private final ExpedienteUsuarioDAO expedienteUsuarioDao;
 
     public AusenciasVacacionesServiceImpl() {
-        this(new SolicitudAusenciaDAOImpl(), new VacacionesDAOImpl(), new ExpedienteUsuarioDAOImpl());
+        this(new JdbcTransactionManager(),
+                new SolicitudAusenciaDAOImpl(),
+                new VacacionesDAOImpl(),
+                new ExpedienteUsuarioDAOImpl());
     }
 
     public AusenciasVacacionesServiceImpl(SolicitudAusenciaDAO solicitudDao,
                                           VacacionesDAO vacacionesDao,
                                           ExpedienteUsuarioDAO expedienteUsuarioDao) {
+        this(new JdbcTransactionManager(), solicitudDao, vacacionesDao, expedienteUsuarioDao);
+    }
+
+    public AusenciasVacacionesServiceImpl(TransactionManager transactionManager,
+                                          SolicitudAusenciaDAO solicitudDao,
+                                          VacacionesDAO vacacionesDao,
+                                          ExpedienteUsuarioDAO expedienteUsuarioDao) {
+        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager requerido");
         this.solicitudDao = Objects.requireNonNull(solicitudDao, "solicitudDao requerido");
         this.vacacionesDao = Objects.requireNonNull(vacacionesDao, "vacacionesDao requerido");
         this.expedienteUsuarioDao = Objects.requireNonNull(expedienteUsuarioDao, "expedienteUsuarioDao requerido");
@@ -126,10 +143,8 @@ public class AusenciasVacacionesServiceImpl implements AusenciasVacacionesServic
         if (idSolicitud <= 0) {
             throw new IllegalArgumentException("Identificador de solicitud inválido.");
         }
-        try (Connection conn = ConexionBD.getConnection()) {
-            boolean prevAutoCommit = conn.getAutoCommit();
-            conn.setAutoCommit(false);
-            try {
+        try {
+            transactionManager.executeVoidChecked(conn -> {
                 SolicitudAusencia sol = solicitudDao.buscarPorId(conn, idSolicitud)
                         .orElseThrow(() -> new IllegalArgumentException("No existe la solicitud #" + idSolicitud));
                 if (!"PENDIENTE".equalsIgnoreCase(sol.getEstado())) {
@@ -160,17 +175,8 @@ public class AusenciasVacacionesServiceImpl implements AusenciasVacacionesServic
                                 "Saldo de vacaciones insuficiente para aprobar la solicitud #" + idSolicitud + ".");
                     }
                 }
-                conn.commit();
-            } catch (Exception ex) {
-                conn.rollback();
-                if (ex instanceof RuntimeException rt) {
-                    throw rt;
-                }
-                throw new IllegalStateException("No se pudo aprobar la solicitud: " + ex.getMessage(), ex);
-            } finally {
-                conn.setAutoCommit(prevAutoCommit);
-            }
-        } catch (SQLException e) {
+            });
+        } catch (SQLException | NegocioException e) {
             throw new IllegalStateException("Error transaccional al aprobar solicitud: " + e.getMessage(), e);
         }
     }
@@ -227,7 +233,10 @@ public class AusenciasVacacionesServiceImpl implements AusenciasVacacionesServic
             return MINIMO_REFERENCIAL_DIAS;
         }
         long meses = ChronoUnit.MONTHS.between(fechaIngreso, fechaReferencia);
-        int calculado = (int) Math.floor(meses * DIAS_POR_MES);
+        int calculado = BigDecimal.valueOf(meses)
+                .multiply(DIAS_POR_MES)
+                .setScale(0, RoundingMode.FLOOR)
+                .intValue();
         return Math.min(TOPE_ANUAL_DIAS, Math.max(MINIMO_REFERENCIAL_DIAS, calculado));
     }
 }
