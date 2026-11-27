@@ -3,7 +3,7 @@ package com.foodcore.controller.config;
 import com.foodcore.service.ConfiguracionSistemaService;
 import com.foodcore.service.ConfiguracionSistemaService.DatosRestauranteConfig;
 import com.foodcore.service.ConfiguracionSistemaService.RuteoImpresorasData;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 
 import java.sql.SQLException;
 import java.util.LinkedHashSet;

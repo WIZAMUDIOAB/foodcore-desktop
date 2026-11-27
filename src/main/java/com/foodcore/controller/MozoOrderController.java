@@ -16,7 +16,7 @@ import com.foodcore.service.PersonalizacionProductoService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.EmptyStateHelper;
 import com.foodcore.util.FormatoPersonalizacionUtil;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.beans.property.SimpleObjectProperty;

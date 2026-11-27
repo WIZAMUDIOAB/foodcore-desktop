@@ -1,7 +1,6 @@
-package com.foodcore.util;
+package com.foodcore.service;
 
 import com.foodcore.dao.ConfiguracionImpresoraDAO;
-import com.foodcore.dao.impl.ConfiguracionImpresoraDAOImpl;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.ComprobantePago;
 import com.foodcore.model.DesgloseFiscal;
@@ -12,6 +11,8 @@ import com.foodcore.model.Venta;
 import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
+import com.foodcore.util.ConexionBD;
+import com.foodcore.util.FormatoPersonalizacionUtil;
 
 import javax.print.Doc;
 import javax.print.DocFlavor;
@@ -40,6 +41,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
@@ -87,14 +89,32 @@ public class ImpresoraTermicaService {
 
     private final AutorizacionService autorizacionService;
     private final Path rutaLogFallback;
+    private final ConfiguracionImpresoraDAO configuracionImpresoraDAO;
 
     public ImpresoraTermicaService() {
-        this(new AutorizacionService(), Paths.get("logs", "tickets_emitidos.log"));
+        this(new AutorizacionService(), Paths.get("logs", "tickets_emitidos.log"), null);
     }
 
     public ImpresoraTermicaService(AutorizacionService autorizacionService, Path rutaLogFallback) {
+        this(autorizacionService, rutaLogFallback, null);
+    }
+
+    public ImpresoraTermicaService(AutorizacionService autorizacionService,
+                                   Path rutaLogFallback,
+                                   ConfiguracionImpresoraDAO configuracionImpresoraDAO) {
         this.autorizacionService = autorizacionService;
         this.rutaLogFallback = rutaLogFallback;
+        this.configuracionImpresoraDAO = configuracionImpresoraDAO;
+    }
+
+    private ConfiguracionImpresoraDAO obtenerConfigImpresoraDao() {
+        if (configuracionImpresoraDAO != null) {
+            return configuracionImpresoraDAO;
+        }
+        return ServiceLoader.load(ConfiguracionImpresoraDAO.class)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "No se encontró implementación SPI para ConfiguracionImpresoraDAO."));
     }
 
     /**
@@ -552,8 +572,8 @@ public class ImpresoraTermicaService {
     public List<DespachoImpresionGrupo> imprimirComandaPorCategorias(Pedido pedido, List<DetallePedido> detalles) {
         Map<Integer, Integer> prodCat = Map.of();
         Map<Integer, String> catImp = Map.of();
-        ConfiguracionImpresoraDAO dao = new ConfiguracionImpresoraDAOImpl();
         try (Connection conn = ConexionBD.getConnection()) {
+            ConfiguracionImpresoraDAO dao = obtenerConfigImpresoraDao();
             prodCat = dao.obtenerMapaProductoACategoria(conn);
             catImp = dao.obtenerMapaCategoriaAImpresora(conn);
         } catch (SQLException | RuntimeException ex) {
@@ -565,7 +585,7 @@ public class ImpresoraTermicaService {
     /** Variante conectada a una transacción existente para ruteo de comandas por categoría. */
     public List<DespachoImpresionGrupo> imprimirComandaPorCategorias(
             Connection conn, Pedido pedido, List<DetallePedido> detalles) throws SQLException {
-        ConfiguracionImpresoraDAO dao = new ConfiguracionImpresoraDAOImpl();
+        ConfiguracionImpresoraDAO dao = obtenerConfigImpresoraDao();
         return imprimirComandaPorCategorias(
                 pedido,
                 detalles,

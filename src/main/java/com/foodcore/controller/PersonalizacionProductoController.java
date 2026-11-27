@@ -1,12 +1,12 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoPersonalizacionUtil;
+import com.foodcore.util.UiHostContext;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -315,7 +315,7 @@ public class PersonalizacionProductoController {
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.setTitle("Personalizar · " + (producto != null ? producto.getNombre() : "Producto"));
             Scene scene = new Scene(root);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
             stage.setScene(scene);
             stage.setResizable(false);
             stage.sizeToScene();

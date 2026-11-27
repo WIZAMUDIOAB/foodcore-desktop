@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.model.ComparativaPeriodos;
@@ -10,6 +9,7 @@ import com.foodcore.service.ReporteService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoBiUiHelper;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -180,7 +180,7 @@ public class DashboardController implements LifecycleAwareController {
                     getClass().getResource("/com/foodcore/view/DashboardView.fxml"));
             Parent root = loader.load();
             Scene scene = new Scene(root, 1280, 768);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
 
             Stage newStage = new Stage();
             newStage.initStyle(StageStyle.DECORATED);
@@ -224,7 +224,7 @@ public class DashboardController implements LifecycleAwareController {
                 continue;
             }
 
-            boolean oscuro = App.isDarkModeActivo();
+            boolean oscuro = UiHostContext.isDarkModeActivo();
             linePath.setStroke(Color.web(oscuro ? "#F97316" : "#EA580C"));
             linePath.setStrokeWidth(3.0);
             linePath.setStrokeLineCap(StrokeLineCap.ROUND);

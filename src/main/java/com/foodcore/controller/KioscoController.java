@@ -415,7 +415,7 @@ public class KioscoController {
                     getClass().getResource("/com/foodcore/view/KioscoView.fxml"));
             javafx.scene.Parent root = loader.load();
             javafx.scene.Scene scene = new javafx.scene.Scene(root, 1280, 768);
-            com.foodcore.App.applyStylesheets(scene);
+            com.foodcore.util.UiHostContext.applyStylesheets(scene);
 
             javafx.stage.Stage newStage = new javafx.stage.Stage();
             newStage.initStyle(javafx.stage.StageStyle.DECORATED);

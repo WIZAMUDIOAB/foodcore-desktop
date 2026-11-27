@@ -10,6 +10,7 @@ import com.foodcore.offline.SyncWorker;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.application.Application;
@@ -46,6 +47,17 @@ public class App extends Application {
     private static final AtomicBoolean SHUTDOWN_HOOK_REGISTRADO = new AtomicBoolean(false);
     private static Stage primaryStage;
     private static volatile boolean darkModeActivo = leerPreferenciaModoOscuro();
+
+    static {
+        UiHostContext.register(
+                App::getPrimaryStage,
+                App::isDarkModeActivo,
+                App::setDarkModeActivo,
+                App::applyStylesheets,
+                App::aplicarModoOscuro,
+                App::setRoot
+        );
+    }
 
     @Override
     public void start(Stage stage) {

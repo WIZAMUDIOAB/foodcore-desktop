@@ -40,7 +40,7 @@ import com.foodcore.service.PersonalizacionProductoService;
 import com.foodcore.service.PromocionService;
 import com.foodcore.service.VentaPosConsultaService;
 import com.foodcore.service.VentaService;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;

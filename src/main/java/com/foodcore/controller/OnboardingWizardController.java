@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.service.AuthService;
@@ -356,7 +355,7 @@ public class OnboardingWizardController implements LifecycleAwareController {
         Scene currentScene = rootOnboardingStack != null ? rootOnboardingStack.getScene() : null;
         if (currentScene != null && currentScene.getWindow() instanceof Stage stage) {
             Scene dashboardScene = new Scene(root, 1920, 1080);
-            App.applyStylesheets(dashboardScene);
+            com.foodcore.util.UiHostContext.applyStylesheets(dashboardScene);
             stage.setScene(dashboardScene);
             String rol = AuthService.getUsuarioSesionActual() != null
                     ? AuthService.getUsuarioSesionActual().getNombreRol()
@@ -366,7 +365,7 @@ public class OnboardingWizardController implements LifecycleAwareController {
             stage.setMinHeight(720);
             stage.setMaximized(true);
         } else if (currentScene != null) {
-            App.applyStylesheets(currentScene);
+            com.foodcore.util.UiHostContext.applyStylesheets(currentScene);
             currentScene.setRoot(root);
         }
     }

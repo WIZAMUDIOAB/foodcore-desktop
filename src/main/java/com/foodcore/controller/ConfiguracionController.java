@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.controller.config.ConfigAlertasSmtpCoordinator;
 import com.foodcore.controller.config.ConfigBackupCoordinator;
 import com.foodcore.controller.config.ConfigDemoDataCoordinator;
@@ -13,10 +12,11 @@ import com.foodcore.model.ConfiguracionImpresora;
 import com.foodcore.service.AlertaService.ConfiguracionAlertaEmail;
 import com.foodcore.service.ConfiguracionSistemaService.DatosRestauranteConfig;
 import com.foodcore.service.DemoDataService.ResumenDemo;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
-import com.foodcore.util.ImpresoraTermicaService;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -163,7 +163,7 @@ public class ConfiguracionController {
     }
 
     private void inicializarToggleModoOscuroUi() {
-        boolean activo = App.isDarkModeActivo();
+        boolean activo = UiHostContext.isDarkModeActivo();
         if (chkModoOscuro != null) {
             chkModoOscuro.setSelected(activo);
         }
@@ -176,12 +176,12 @@ public class ConfiguracionController {
     }
 
     public void aplicarTemaOscuroUi(boolean activo) {
-        App.setDarkModeActivo(activo);
+        UiHostContext.setDarkModeActivo(activo);
         Scene scene = rootConfigStack != null ? rootConfigStack.getScene() : null;
         if (scene != null) {
-            App.aplicarModoOscuro(scene, activo);
-        } else if (App.getPrimaryStage() != null && App.getPrimaryStage().getScene() != null) {
-            App.aplicarModoOscuro(App.getPrimaryStage().getScene(), activo);
+            UiHostContext.aplicarModoOscuro(scene, activo);
+        } else if (UiHostContext.getPrimaryStage() != null && UiHostContext.getPrimaryStage().getScene() != null) {
+            UiHostContext.aplicarModoOscuro(UiHostContext.getPrimaryStage().getScene(), activo);
         }
         actualizarEstadoModoOscuroUi(activo);
     }

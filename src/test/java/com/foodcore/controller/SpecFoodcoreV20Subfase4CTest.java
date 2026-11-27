@@ -23,7 +23,7 @@ import com.foodcore.service.SalonService;
 import com.foodcore.support.JavaFxTestSupport;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;

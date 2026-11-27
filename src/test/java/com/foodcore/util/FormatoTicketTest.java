@@ -4,6 +4,7 @@ import com.foodcore.exception.NegocioException;
 import com.foodcore.model.ComprobantePago;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Venta;
+import com.foodcore.service.ImpresoraTermicaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

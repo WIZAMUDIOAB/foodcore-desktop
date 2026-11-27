@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.Usuario;
 import com.foodcore.controller.dashboard.DashboardNavigationCatalog;
@@ -17,6 +16,7 @@ import com.foodcore.service.AuthService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -228,7 +228,7 @@ public class MainDashboardController implements LifecycleAwareController {
         for (Button btn : buttons) {
             AnimationUtils.attachTactileFeedback(btn);
         }
-        actualizarIconoTema(App.isDarkModeActivo());
+        actualizarIconoTema(UiHostContext.isDarkModeActivo());
 
         configurarSyncWorkerListener();
 
@@ -361,11 +361,11 @@ public class MainDashboardController implements LifecycleAwareController {
      */
     @FXML
     public void handleToggleTheme(ActionEvent event) {
-        boolean nuevoModoOscuro = !App.isDarkModeActivo();
-        App.setDarkModeActivo(nuevoModoOscuro);
+        boolean nuevoModoOscuro = !UiHostContext.isDarkModeActivo();
+        UiHostContext.setDarkModeActivo(nuevoModoOscuro);
         Scene scene = rootDashboardStack != null ? rootDashboardStack.getScene() : null;
         if (scene != null) {
-            App.aplicarModoOscuro(scene, nuevoModoOscuro);
+            UiHostContext.aplicarModoOscuro(scene, nuevoModoOscuro);
         }
         actualizarIconoTema(nuevoModoOscuro);
     }
@@ -623,12 +623,12 @@ public class MainDashboardController implements LifecycleAwareController {
             if (contentArea != null) {
                 contentArea.getChildren().setAll(view);
                 if (contentArea.getScene() != null) {
-                    App.aplicarModoOscuro(contentArea.getScene(), App.isDarkModeActivo());
+                    UiHostContext.aplicarModoOscuro(contentArea.getScene(), UiHostContext.isDarkModeActivo());
                 }
             } else if (mainBorderPane != null) {
                 mainBorderPane.setCenter(view);
                 if (mainBorderPane.getScene() != null) {
-                    App.aplicarModoOscuro(mainBorderPane.getScene(), App.isDarkModeActivo());
+                    UiHostContext.aplicarModoOscuro(mainBorderPane.getScene(), UiHostContext.isDarkModeActivo());
                 }
             }
 
@@ -705,15 +705,15 @@ public class MainDashboardController implements LifecycleAwareController {
             Scene currentScene = rootDashboardStack != null ? rootDashboardStack.getScene() : null;
             if (currentScene != null && currentScene.getWindow() instanceof Stage stage) {
                 Scene loginScene = new Scene(loginRoot, 1080, 700);
-                App.applyStylesheets(loginScene);
+                UiHostContext.applyStylesheets(loginScene);
                 stage.setScene(loginScene);
                 stage.setTitle("FoodCore ERP v1.2 - Iniciar Sesión");
                 stage.centerOnScreen();
             } else if (currentScene != null) {
-                App.applyStylesheets(currentScene);
+                UiHostContext.applyStylesheets(currentScene);
                 currentScene.setRoot(loginRoot);
             } else {
-                App.setRoot("LoginView");
+                UiHostContext.setRoot("LoginView");
             }
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Error retornando a LoginView tras cerrar sesión", e);

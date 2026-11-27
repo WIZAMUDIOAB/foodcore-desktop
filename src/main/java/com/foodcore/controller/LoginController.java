@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.exception.NegocioException;
@@ -12,6 +11,7 @@ import com.foodcore.service.AuthService;
 import com.foodcore.service.OnboardingService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -571,14 +571,14 @@ public class LoginController implements LifecycleAwareController {
                 Scene nextScene = requiereOnboarding
                         ? new Scene(root, 1080, 768)
                         : new Scene(root, 1920, 1080);
-                App.applyStylesheets(nextScene);
+                UiHostContext.applyStylesheets(nextScene);
                 stage.setScene(nextScene);
                 stage.setTitle(titulo);
                 stage.setMinWidth(1280);
                 stage.setMinHeight(720);
                 stage.setMaximized(true);
             } else if (currentScene != null) {
-                App.applyStylesheets(currentScene);
+                UiHostContext.applyStylesheets(currentScene);
                 currentScene.setRoot(root);
                 if (currentScene.getWindow() instanceof Stage stage) {
                     stage.setMaximized(true);

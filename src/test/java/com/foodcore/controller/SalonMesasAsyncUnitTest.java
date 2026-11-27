@@ -5,7 +5,7 @@ import com.foodcore.model.ReservaMesa;
 import com.foodcore.service.ReservasService;
 import com.foodcore.service.SalonService;
 import com.foodcore.support.JavaFxTestSupport;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;

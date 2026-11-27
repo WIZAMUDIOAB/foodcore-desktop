@@ -1,6 +1,5 @@
 package com.foodcore.util;
 
-import com.foodcore.App;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
@@ -333,7 +332,7 @@ public final class ToastService {
                 return host;
             }
         }
-        Stage primary = App.getPrimaryStage();
+        Stage primary = UiHostContext.getPrimaryStage();
         if (primary != null && primary.getScene() != null) {
             Parent root = primary.getScene().getRoot();
             if (root instanceof StackPane sp) {
@@ -351,7 +350,7 @@ public final class ToastService {
                 return w;
             }
         }
-        return App.getPrimaryStage();
+        return UiHostContext.getPrimaryStage();
     }
 
     private static void aplicarEstilosToast(HBox toast) {
@@ -362,7 +361,7 @@ public final class ToastService {
                 toast.getStylesheets().add(lightUrl);
             }
         }
-        if (App.isDarkModeActivo()) {
+        if (UiHostContext.isDarkModeActivo()) {
             URL dark = ToastService.class.getResource("/css/dark-theme.css");
             if (dark != null) {
                 String darkUrl = dark.toExternalForm();

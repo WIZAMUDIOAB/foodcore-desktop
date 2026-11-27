@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.model.Asistencia;
@@ -277,7 +276,7 @@ public class RelojAsistenciaController implements LifecycleAwareController {
             javafx.scene.Parent root = loader.load();
             RelojAsistenciaController newCtrl = loader.getController();
             javafx.scene.Scene scene = new javafx.scene.Scene(root, 1080, 768);
-            com.foodcore.App.applyStylesheets(scene);
+            com.foodcore.util.UiHostContext.applyStylesheets(scene);
 
             javafx.stage.Stage newStage = new javafx.stage.Stage();
             newStage.initStyle(javafx.stage.StageStyle.DECORATED);
@@ -346,7 +345,7 @@ public class RelojAsistenciaController implements LifecycleAwareController {
                         getClass().getResource("/com/foodcore/view/LoginView.fxml"));
                 javafx.scene.Parent loginRoot = loader.load();
                 javafx.scene.Scene loginScene = new javafx.scene.Scene(loginRoot, 1080, 700);
-                App.applyStylesheets(loginScene);
+                com.foodcore.util.UiHostContext.applyStylesheets(loginScene);
                 stage.setScene(loginScene);
                 stage.setTitle("FoodCore ERP - Iniciar Sesión");
                 stage.centerOnScreen();

@@ -1,6 +1,5 @@
 package com.foodcore.util;
 
-import com.foodcore.App;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.stage.FileChooser;
@@ -139,7 +138,7 @@ public class ExportFileChooserHelper {
                 return scene.getWindow();
             }
         }
-        return App.getPrimaryStage();
+        return UiHostContext.getPrimaryStage();
     }
 
     public Optional<File> seleccionarArchivoGuardar(

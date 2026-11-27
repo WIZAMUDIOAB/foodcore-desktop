@@ -18,7 +18,7 @@ import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.VentaService;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.SQLException;

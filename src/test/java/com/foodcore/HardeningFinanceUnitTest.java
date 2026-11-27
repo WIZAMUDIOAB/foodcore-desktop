@@ -21,7 +21,7 @@ import com.foodcore.service.PromocionService;
 import com.foodcore.service.VentaService;
 import com.foodcore.service.impl.VentaServiceImpl;
 import com.foodcore.util.ExportFileChooserHelper;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.util.ToastService;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foodcore.exception.TerminalNoAutorizadaException;
-import com.foodcore.util.JsonMapperProvider;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -27,7 +26,7 @@ public class EventoKdsDTO {
     public static final int VERSION_PROTOCOLO = 1;
     public static final int MAX_PAYLOAD_BYTES = 1024 * 1024; // 1 MB máximo (§11)
     private static final String ALGORITMO_HMAC = "HmacSHA256";
-    private static final ObjectMapper MAPPER = JsonMapperProvider.getMapper();
+    private static final ObjectMapper MAPPER = DtoJsonMapper.getMapper();
 
     private int v;
     private String eventId;
@@ -124,7 +123,7 @@ public class EventoKdsDTO {
 
     public String toJson() {
         try {
-            return JsonMapperProvider.getMapper().writeValueAsString(this);
+            return MAPPER.writeValueAsString(this);
         } catch (Exception ex) {
             throw new IllegalStateException("Error serializando el envelope KDS a JSON.", ex);
         }
@@ -135,7 +134,7 @@ public class EventoKdsDTO {
             throw new IllegalArgumentException("El JSON del evento KDS no puede ser nulo ni vacío.");
         }
         try {
-            return JsonMapperProvider.getMapper().readValue(json, EventoKdsDTO.class);
+            return MAPPER.readValue(json, EventoKdsDTO.class);
         } catch (Exception ex) {
             throw new IllegalArgumentException("JSON del evento KDS malformado.", ex);
         }

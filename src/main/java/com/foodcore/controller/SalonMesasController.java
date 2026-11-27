@@ -1,19 +1,19 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Pedido;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.service.SalonService;
 import com.foodcore.service.ReservasService;
 import com.foodcore.model.ReservaMesa;
 import com.foodcore.security.ActorContext;
-import com.foodcore.util.ImpresoraTermicaService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Pos;
@@ -266,7 +266,7 @@ public class SalonMesasController {
             Scene scene = new Scene(root, 1060, 720);
             stage.setMinWidth(960);
             stage.setMinHeight(680);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
 
             AnimationUtils.animateModalEnter(root);
 
@@ -448,7 +448,7 @@ public class SalonMesasController {
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.setTitle("Libro de Reservas y Bloqueo Preventivo de Salón");
             Scene scene = new Scene(root, 1140, 720);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
             stage.setScene(scene);
             stage.showAndWait();
             cargarMesas();
@@ -504,7 +504,7 @@ public class SalonMesasController {
                     stage.setTitle("Liquidación y Facturación · Mesa " + mesa + " (Comanda #" + pedido.getIdPedido() + ")");
 
                     Scene scene = new Scene(root);
-                    App.applyStylesheets(scene);
+                    UiHostContext.applyStylesheets(scene);
 
                     AnimationUtils.animateModalEnter(root);
 

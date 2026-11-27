@@ -3,7 +3,6 @@ package com.foodcore.model.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.foodcore.util.JsonMapperProvider;
 
 /**
  * Respuesta del servidor hacia una terminal de socket. Los campos nulos se omiten del JSON
@@ -26,7 +25,7 @@ public class SocketResponseDTO {
     }
 
     public ObjectNode toObjectNode() {
-        return JsonMapperProvider.getMapper().valueToTree(this);
+        return DtoJsonMapper.getMapper().valueToTree(this);
     }
 
     public String getType() {

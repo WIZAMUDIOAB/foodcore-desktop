@@ -1,6 +1,5 @@
 package com.foodcore.controller.venta;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.CobroModalController;
 import com.foodcore.controller.PersonalizacionProductoController;
@@ -9,6 +8,7 @@ import com.foodcore.model.Producto;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.ToastService;
+import com.foodcore.util.UiHostContext;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -173,7 +173,7 @@ public class JavaFxVentaPosInteractionPort implements VentaPosInteractionPort {
         stage.setTitle("Finalizar Venta y Cobro - FoodCore");
 
         Scene scene = new Scene(root);
-        App.applyStylesheets(scene);
+        UiHostContext.applyStylesheets(scene);
         AnimationUtils.animateModalEnter(root);
 
         stage.setScene(scene);
@@ -193,7 +193,7 @@ public class JavaFxVentaPosInteractionPort implements VentaPosInteractionPort {
         stage.setTitle("Control de Caja, Arqueo y Cierre Z");
 
         Scene scene = new Scene(root, 780, 680);
-        App.applyStylesheets(scene);
+        UiHostContext.applyStylesheets(scene);
         AnimationUtils.animateModalEnter(root);
 
         stage.setScene(scene);

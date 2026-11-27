@@ -112,6 +112,7 @@ import com.foodcore.service.VentaPosConsultaService;
 import com.foodcore.service.VentaService;
 import com.foodcore.service.impl.AusenciasVacacionesServiceImpl;
 import com.foodcore.service.impl.AuthServiceImpl;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.service.impl.CajaServiceImpl;
 import com.foodcore.service.impl.ComboServiceImpl;
 import com.foodcore.service.impl.ExpedienteEmpleadoServiceImpl;
@@ -121,7 +122,6 @@ import com.foodcore.service.impl.PlanillaServiceImpl;
 import com.foodcore.service.impl.VentaServiceImpl;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
-import com.foodcore.util.ImpresoraTermicaService;
 import javafx.fxml.FXMLLoader;
 import javafx.util.Callback;
 
@@ -259,7 +259,8 @@ public final class AppContainer {
         reg.put(EncriptadorPassword.class, encriptador);
         reg.put(AutorizacionService.class, autorizacionService);
         reg.put(TotpService.class, totpService);
-        reg.put(ImpresoraTermicaService.class, new ImpresoraTermicaService());
+        reg.put(ImpresoraTermicaService.class, new ImpresoraTermicaService(
+                autorizacionService, Paths.get("logs", "tickets_emitidos.log"), configImpresoraDAO));
 
         // Servicios compartidos
         AuditoriaConsultaService auditoriaConsultaService = new AuditoriaConsultaService(auditoriaDAO);

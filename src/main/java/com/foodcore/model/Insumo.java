@@ -1,7 +1,5 @@
 package com.foodcore.model;
 
-import com.foodcore.util.UnidadMedidaFormatter;
-
 import java.math.BigDecimal;
 
 /**

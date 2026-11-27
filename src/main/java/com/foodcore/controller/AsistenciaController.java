@@ -1,6 +1,5 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
 import com.foodcore.config.AppContainer;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.model.Asistencia;
@@ -12,6 +11,7 @@ import com.foodcore.util.EmptyStateHelper;
 import com.foodcore.util.ExportFileChooserHelper;
 import com.foodcore.util.ExportFileChooserHelper.FormatoExportacion;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -279,7 +279,7 @@ public class AsistenciaController implements LifecycleAwareController {
             stage.setTitle("Kiosco de Control de Asistencia — FoodCore");
 
             Scene scene = new Scene(root, 720, 680);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
 
             AnimationUtils.animateModalEnter(root);
             stage.setScene(scene);
@@ -464,7 +464,7 @@ public class AsistenciaController implements LifecycleAwareController {
 
         root.getChildren().addAll(title, kpis, tbl, footer);
         Scene scene = new Scene(root);
-        App.applyStylesheets(scene);
+        UiHostContext.applyStylesheets(scene);
         stage.setScene(scene);
         return stage;
     }
