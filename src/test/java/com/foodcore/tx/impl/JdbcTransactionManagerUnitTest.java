@@ -276,6 +276,31 @@ class JdbcTransactionManagerUnitTest {
         assertThrows(NullPointerException.class, () -> tx.executeVoid(null));
         assertThrows(NullPointerException.class, () -> tx.executeChecked(null));
         assertThrows(NullPointerException.class, () -> tx.executeVoidChecked(null));
+        assertThrows(NullPointerException.class, () -> tx.executeInConnection(null, conn -> "x"));
+        assertThrows(NullPointerException.class, () -> tx.executeInConnection(crearConexionMock(true, false, false).proxy, null));
+    }
+
+    @Test
+    @DisplayName("executeInConnection gestiona commit/rollback y restaura autoCommit sin cerrar la conexión externa")
+    void executeInConnectionPreservaConexionExterna() throws Exception {
+        ConnectionTracker externaOk = crearConexionMock(true, false, false);
+        JdbcTransactionManager tx = new JdbcTransactionManager(() -> externaOk.proxy);
+
+        String res = tx.executeInConnection(externaOk.proxy, conn -> "ext-ok");
+        assertEquals("ext-ok", res);
+        assertEquals(1, externaOk.commits.get());
+        assertEquals(0, externaOk.rollbacks.get());
+        assertFalse(externaOk.closed.get());
+        assertEquals(List.of(false, true), externaOk.autoCommitHistory);
+
+        ConnectionTracker externaErr = crearConexionMock(false, false, false);
+        assertThrows(SQLException.class, () -> tx.executeInConnection(externaErr.proxy, conn -> {
+            throw new SQLException("Fallo en tx externa");
+        }));
+        assertEquals(0, externaErr.commits.get());
+        assertEquals(1, externaErr.rollbacks.get());
+        assertFalse(externaErr.closed.get());
+        assertEquals(List.of(false, false), externaErr.autoCommitHistory);
     }
 
     private static ConnectionTracker crearConexionMock(

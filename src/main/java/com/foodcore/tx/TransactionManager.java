@@ -4,6 +4,7 @@ import com.foodcore.exception.NegocioException;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -43,4 +44,15 @@ public interface TransactionManager {
      * Variante void verificada para servicios de dominio que declaran {@link NegocioException} y {@link SQLException}.
      */
     void executeVoidChecked(CheckedVoidWork work) throws NegocioException, SQLException;
+
+    /**
+     * Ejecuta una unidad de trabajo transaccional reutilizando una conexión existente provista por el llamador,
+     * garantizando {@code autoCommit = false}, {@code commit} al éxito, {@code rollback} ante fallo y
+     * restauración del estado {@code autoCommit} previo sin cerrar la conexión externa.
+     */
+    default <T> T executeInConnection(Connection conn, CheckedWork<T> work) throws NegocioException, SQLException {
+        Objects.requireNonNull(conn, "La conexión SQL es obligatoria.");
+        Objects.requireNonNull(work, "La unidad de trabajo transaccional no puede ser nula.");
+        return work.apply(conn);
+    }
 }

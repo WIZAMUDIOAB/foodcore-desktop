@@ -1,25 +1,29 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
+import com.foodcore.dao.impl.UsuarioDAOImpl;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.UsuarioResumenDTO;
 import com.foodcore.model.enums.Permiso;
+import com.foodcore.security.ActorContext;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.EncriptadorPassword;
 import com.foodcore.security.SesionManager;
 import com.foodcore.security.SesionUsuario;
+import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,14 +47,24 @@ public class UsuarioGestionService {
             boolean cambioRequerido, boolean activo, boolean pinConfigurado, boolean totpHabilitado) {
     }
 
-    private final EncriptadorPassword encriptador = new EncriptadorPassword();
-    private final UsuarioDAO usuarioDAO = new com.foodcore.dao.impl.UsuarioDAOImpl();
-    private final AuditoriaDAOImpl auditoriaDAO = new AuditoriaDAOImpl();
+    private final EncriptadorPassword encriptador;
+    private final UsuarioDAO usuarioDAO;
+    private final AuditoriaDAO auditoriaDAO;
+    private final ConnectionSupplier connectionSupplier;
 
-    private static final String SQL_LISTAR_USUARIOS =
-            "SELECT id_usuario, username, COALESCE(nombre_completo, username) AS nom, codigo_rol, "
-            + "cambio_password_requerido, activo, pin_hash, COALESCE(totp_habilitado, 0) AS totp_habilitado "
-            + "FROM usuario ORDER BY id_usuario ASC";
+    public UsuarioGestionService() {
+        this(new UsuarioDAOImpl(), new AuditoriaDAOImpl(), new EncriptadorPassword(), ConexionBD::getConnection);
+    }
+
+    public UsuarioGestionService(UsuarioDAO usuarioDAO,
+                                 AuditoriaDAO auditoriaDAO,
+                                 EncriptadorPassword encriptador,
+                                 ConnectionSupplier connectionSupplier) {
+        this.usuarioDAO = Objects.requireNonNull(usuarioDAO, "UsuarioDAO requerido");
+        this.auditoriaDAO = Objects.requireNonNull(auditoriaDAO, "AuditoriaDAO requerido");
+        this.encriptador = Objects.requireNonNull(encriptador, "EncriptadorPassword requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "ConnectionSupplier requerido");
+    }
 
     /**
      * Evalúa en modo fail-closed si el operador autenticado posee {@link Permiso#USUARIO_GESTIONAR}.
@@ -95,25 +109,25 @@ public class UsuarioGestionService {
      */
     public List<UsuarioResumen> listarUsuarios() {
         List<UsuarioResumen> filas = new ArrayList<>();
-        String sql = SQL_LISTAR_USUARIOS;
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String pinHash = rs.getString("pin_hash");
+        try (Connection conn = connectionSupplier.getConnection()) {
+            if (conn == null) {
+                throw new IllegalStateException("Sin conexión activa al listar usuarios.");
+            }
+            for (UsuarioResumenDTO dto : usuarioDAO.listarResumenesUsuarios(conn)) {
                 filas.add(new UsuarioResumen(
-                        rs.getInt("id_usuario"),
-                        rs.getString("username"),
-                        rs.getString("nom"),
-                        rs.getString("codigo_rol"),
-                        rs.getBoolean("cambio_password_requerido"),
-                        rs.getBoolean("activo"),
-                        pinHash != null && !pinHash.isBlank(),
-                        rs.getBoolean("totp_habilitado")
+                        dto.idUsuario(),
+                        dto.username(),
+                        dto.nombreCompleto(),
+                        dto.rol(),
+                        dto.cambioRequerido(),
+                        dto.activo(),
+                        dto.pinConfigurado(),
+                        dto.totpHabilitado()
                 ));
             }
         } catch (SQLException e) {
-            LOGGER.log(Level.FINE, "Error cargando usuarios", e);
+            LOGGER.log(Level.WARNING, "Error cargando usuarios desde BD", e);
+            throw new IllegalStateException("No se pudo listar los usuarios registrados: " + e.getMessage(), e);
         }
         return filas;
     }
@@ -126,14 +140,8 @@ public class UsuarioGestionService {
         exigirPermisoGestionUsuarios();
         validarPasswordTemporal(passwordTemporal);
         String hash = encriptador.hashear(passwordTemporal);
-        String sql = "UPDATE usuario SET password_hash = ?, hash_password = ?, cambio_password_requerido = 1, "
-            + "intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = ?";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, hash);
-            ps.setString(2, hash);
-            ps.setInt(3, idUsuario);
-            ps.executeUpdate();
+        try (Connection conn = connectionSupplier.getConnection()) {
+            usuarioDAO.resetearPasswordForzandoCambio(conn, idUsuario, hash);
         }
     }
 
@@ -149,25 +157,9 @@ public class UsuarioGestionService {
         String hash = encriptador.hashear(passwordTemporal);
         BigDecimal sueldoNorm = (sueldo != null ? sueldo : new BigDecimal("1200.00"))
                 .setScale(2, RoundingMode.HALF_UP);
-        String sql = "INSERT INTO usuario (id_empleado, id_rol, username, nombre_usuario, nombre_completo, "
-            + "password_hash, hash_password, codigo_rol, activo, cambio_password_requerido, dni, pin, pin_hash, sueldo_base, horario_laboral) "
-            + "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, NULL, ?, ?) "
-            + "ON DUPLICATE KEY UPDATE nombre_completo = VALUES(nombre_completo), codigo_rol = VALUES(codigo_rol), activo = VALUES(activo), "
-            + "dni = VALUES(dni), sueldo_base = VALUES(sueldo_base), horario_laboral = VALUES(horario_laboral)";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, idRol);
-            ps.setString(2, user);
-            ps.setString(3, user);
-            ps.setString(4, nombreCompleto);
-            ps.setString(5, hash);
-            ps.setString(6, hash);
-            ps.setString(7, rol);
-            ps.setBoolean(8, activo);
-            ps.setString(9, dni);
-            ps.setBigDecimal(10, sueldoNorm);
-            ps.setString(11, horario);
-            ps.executeUpdate();
+        try (Connection conn = connectionSupplier.getConnection()) {
+            usuarioDAO.crearOActualizarUsuario(
+                    conn, idRol, user, nombreCompleto, rol, hash, activo, dni, sueldoNorm, horario);
         }
     }
 
@@ -183,12 +175,8 @@ public class UsuarioGestionService {
                     "El PIN debe contener entre 4 y 6 dígitos numéricos.");
         }
         String hash = EncriptadorPassword.generarHash(pin.trim());
-        String sql = "UPDATE usuario SET pin = NULL, pin_hash = ? WHERE id_usuario = ?";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, hash);
-            ps.setInt(2, idUsuario);
-            ps.executeUpdate();
+        try (Connection conn = connectionSupplier.getConnection()) {
+            usuarioDAO.actualizarPinHashSeguro(conn, idUsuario, hash);
         }
     }
 
@@ -197,10 +185,11 @@ public class UsuarioGestionService {
      */
     public void actualizarConfiguracion2FA(int idUsuario, String username, String secretoBase32,
             boolean habilitar, int actorId) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        int actorValido = ActorContext.requireUserId(actorId, "usuarioGestion.actualizarConfiguracion2FA");
+        try (Connection conn = connectionSupplier.getConnection()) {
             usuarioDAO.actualizarConfiguracion2FA(conn, idUsuario, secretoBase32, habilitar);
             auditoriaDAO.registrarEventoSeguro(
-                    conn, actorId, habilitar ? "ACTIVAR_2FA" : "DESACTIVAR_2FA", "USUARIO", null,
+                    conn, actorValido, habilitar ? "ACTIVAR_2FA" : "DESACTIVAR_2FA", "USUARIO", null,
                     "2FA TOTP " + (habilitar ? "activado" : "desactivado") + " para usuario " + username);
         }
     }

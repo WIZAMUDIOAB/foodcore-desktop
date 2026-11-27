@@ -3,6 +3,7 @@ package com.foodcore.dao;
 import com.foodcore.model.Asistencia;
 import com.foodcore.model.Empleado;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.UsuarioResumenDTO;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -37,4 +38,11 @@ public interface UsuarioDAO {
     boolean actualizarConfiguracion2FA(Connection conn, int idUsuario, String totpSecret, boolean habilitado) throws SQLException;
     boolean registrarInvalidacionTokensAntes(Connection conn, int idUsuario, long epochMillis) throws SQLException;
     Optional<Long> obtenerTokensInvalidadosAntes(Connection conn, int idUsuario) throws SQLException;
+
+    List<UsuarioResumenDTO> listarResumenesUsuarios(Connection conn) throws SQLException;
+    void resetearPasswordForzandoCambio(Connection conn, int idUsuario, String passwordHash) throws SQLException;
+    void crearOActualizarUsuario(Connection conn, int idRol, String username, String nombreCompleto,
+                                 String rol, String passwordHash, boolean activo,
+                                 String dni, BigDecimal sueldoBase, String horarioLaboral) throws SQLException;
+    void actualizarPinHashSeguro(Connection conn, int idUsuario, String pinHash) throws SQLException;
 }

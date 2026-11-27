@@ -107,38 +107,51 @@ public class JdbcTransactionManager implements TransactionManager {
 
     private <T> T executeOnce(CheckedWork<T> work, String idOperacion, int intento) throws NegocioException, SQLException {
         try (Connection conn = connectionSupplier.getConnection()) {
-            boolean prevAutoCommit = conn.getAutoCommit();
-            conn.setAutoCommit(false);
+            return ejecutarEnConexion(conn, work, idOperacion, intento);
+        }
+    }
+
+    @Override
+    public <T> T executeInConnection(Connection conn, CheckedWork<T> work) throws NegocioException, SQLException {
+        Objects.requireNonNull(conn, "La conexión SQL es obligatoria.");
+        Objects.requireNonNull(work, "La unidad de trabajo transaccional no puede ser nula.");
+        String idOperacion = UUID.randomUUID().toString();
+        return ejecutarEnConexion(conn, work, idOperacion, 1);
+    }
+
+    private <T> T ejecutarEnConexion(Connection conn, CheckedWork<T> work, String idOperacion, int intento)
+            throws NegocioException, SQLException {
+        boolean prevAutoCommit = conn.getAutoCommit();
+        conn.setAutoCommit(false);
+        try {
+            T resultado = work.apply(conn);
+            conn.commit();
+            LOGGER.info(String.format(
+                "[idOperacion=%s] [intento=%d] Transacción ACID confirmada (COMMIT).",
+                idOperacion, intento
+            ));
+            return resultado;
+        } catch (NegocioException ne) {
+            rollbackSilencioso(conn, idOperacion, intento, ne);
+            throw ne;
+        } catch (SQLException se) {
+            rollbackSilencioso(conn, idOperacion, intento, se);
+            throw se;
+        } catch (RuntimeException re) {
+            rollbackSilencioso(conn, idOperacion, intento, re);
+            throw re;
+        } catch (Exception ex) {
+            rollbackSilencioso(conn, idOperacion, intento, ex);
+            throw new NegocioException(CodigoError.ERROR_TRANSACCIONAL,
+                "Fallo inesperado en transacción [idOperacion=" + idOperacion + "]: " + ex.getMessage(), ex);
+        } finally {
             try {
-                T resultado = work.apply(conn);
-                conn.commit();
-                LOGGER.info(String.format(
-                    "[idOperacion=%s] [intento=%d] Transacción ACID confirmada (COMMIT).",
-                    idOperacion, intento
-                ));
-                return resultado;
-            } catch (NegocioException ne) {
-                rollbackSilencioso(conn, idOperacion, intento, ne);
-                throw ne;
-            } catch (SQLException se) {
-                rollbackSilencioso(conn, idOperacion, intento, se);
-                throw se;
-            } catch (RuntimeException re) {
-                rollbackSilencioso(conn, idOperacion, intento, re);
-                throw re;
-            } catch (Exception ex) {
-                rollbackSilencioso(conn, idOperacion, intento, ex);
-                throw new NegocioException(CodigoError.ERROR_TRANSACCIONAL,
-                    "Fallo inesperado en transacción [idOperacion=" + idOperacion + "]: " + ex.getMessage(), ex);
-            } finally {
-                try {
-                    conn.setAutoCommit(prevAutoCommit);
-                } catch (SQLException autoCommitEx) {
-                    LOGGER.log(Level.WARNING, String.format(
-                            "[idOperacion=%s] [intento=%d] No se pudo restaurar autoCommit previo (%s).",
-                            idOperacion, intento, prevAutoCommit
-                    ), autoCommitEx);
-                }
+                conn.setAutoCommit(prevAutoCommit);
+            } catch (SQLException autoCommitEx) {
+                LOGGER.log(Level.WARNING, String.format(
+                        "[idOperacion=%s] [intento=%d] No se pudo restaurar autoCommit previo (%s).",
+                        idOperacion, intento, prevAutoCommit
+                ), autoCommitEx);
             }
         }
     }

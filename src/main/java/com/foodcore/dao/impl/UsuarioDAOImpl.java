@@ -5,6 +5,7 @@ import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.model.Asistencia;
 import com.foodcore.model.Empleado;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.UsuarioResumenDTO;
 import com.foodcore.security.EncriptadorPassword;
 import com.foodcore.security.TotpService;
 
@@ -468,6 +469,81 @@ public class UsuarioDAOImpl implements UsuarioDAO {
         Long invAntes = ResultSetColumnHelper.getLongIfPresent(rs, "tokens_invalidados_antes");
         if (invAntes != null) {
             u.setTokensInvalidadosAntes(invAntes);
+        }
+    }
+
+    @Override
+    public List<UsuarioResumenDTO> listarResumenesUsuarios(Connection conn) throws SQLException {
+        String sql = "SELECT id_usuario, username, COALESCE(nombre_completo, username) AS nom, codigo_rol, "
+                + "cambio_password_requerido, activo, pin_hash, COALESCE(totp_habilitado, 0) AS totp_habilitado "
+                + "FROM usuario ORDER BY id_usuario ASC";
+        List<UsuarioResumenDTO> filas = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String pinHash = rs.getString("pin_hash");
+                filas.add(new UsuarioResumenDTO(
+                        rs.getInt("id_usuario"),
+                        rs.getString("username"),
+                        rs.getString("nom"),
+                        rs.getString("codigo_rol"),
+                        rs.getBoolean("cambio_password_requerido"),
+                        rs.getBoolean("activo"),
+                        pinHash != null && !pinHash.isBlank(),
+                        rs.getBoolean("totp_habilitado")
+                ));
+            }
+        }
+        return filas;
+    }
+
+    @Override
+    public void resetearPasswordForzandoCambio(Connection conn, int idUsuario, String passwordHash)
+            throws SQLException {
+        String sql = "UPDATE usuario SET password_hash = ?, hash_password = ?, cambio_password_requerido = 1, "
+                + "intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, passwordHash);
+            ps.setString(2, passwordHash);
+            ps.setInt(3, idUsuario);
+            ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public void crearOActualizarUsuario(Connection conn, int idRol, String username, String nombreCompleto,
+            String rol, String passwordHash, boolean activo, String dni, BigDecimal sueldoBase,
+            String horarioLaboral) throws SQLException {
+        BigDecimal sueldoNorm = (sueldoBase != null ? sueldoBase : new BigDecimal("1200.00"))
+                .setScale(2, RoundingMode.HALF_UP);
+        String sql = "INSERT INTO usuario (id_empleado, id_rol, username, nombre_usuario, nombre_completo, "
+                + "password_hash, hash_password, codigo_rol, activo, cambio_password_requerido, dni, pin, pin_hash, sueldo_base, horario_laboral) "
+                + "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, NULL, ?, ?) "
+                + "ON DUPLICATE KEY UPDATE nombre_completo = VALUES(nombre_completo), codigo_rol = VALUES(codigo_rol), activo = VALUES(activo), "
+                + "dni = VALUES(dni), sueldo_base = VALUES(sueldo_base), horario_laboral = VALUES(horario_laboral)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idRol);
+            ps.setString(2, username);
+            ps.setString(3, username);
+            ps.setString(4, nombreCompleto);
+            ps.setString(5, passwordHash);
+            ps.setString(6, passwordHash);
+            ps.setString(7, rol);
+            ps.setBoolean(8, activo);
+            ps.setString(9, dni);
+            ps.setBigDecimal(10, sueldoNorm);
+            ps.setString(11, horarioLaboral);
+            ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public void actualizarPinHashSeguro(Connection conn, int idUsuario, String pinHash) throws SQLException {
+        String sql = "UPDATE usuario SET pin = NULL, pin_hash = ? WHERE id_usuario = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, pinHash);
+            ps.setInt(2, idUsuario);
+            ps.executeUpdate();
         }
     }
 }

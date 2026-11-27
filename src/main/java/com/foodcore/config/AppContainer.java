@@ -9,6 +9,7 @@ import com.foodcore.dao.ClienteDAO;
 import com.foodcore.dao.ComboDAO;
 import com.foodcore.dao.CuentaPorCobrarDAO;
 import com.foodcore.dao.CuentaPorPagarDAO;
+import com.foodcore.dao.DemoDataDAO;
 import com.foodcore.dao.DocumentoEmpleadoDAO;
 import com.foodcore.dao.ExpedienteUsuarioDAO;
 import com.foodcore.dao.ExportacionContableDAO;
@@ -39,6 +40,7 @@ import com.foodcore.dao.impl.ComboDAOImpl;
 import com.foodcore.dao.impl.CompraDAOImpl;
 import com.foodcore.dao.impl.CuentaPorCobrarDAOImpl;
 import com.foodcore.dao.impl.CuentaPorPagarDAOImpl;
+import com.foodcore.dao.impl.DemoDataDAOImpl;
 import com.foodcore.dao.impl.DocumentoEmpleadoDAOImpl;
 import com.foodcore.dao.impl.ExpedienteUsuarioDAOImpl;
 import com.foodcore.dao.impl.ExportacionContableDAOImpl;
@@ -72,6 +74,7 @@ import com.foodcore.service.ClienteGestionService;
 import com.foodcore.service.ComboService;
 import com.foodcore.service.CuentasPorCobrarService;
 import com.foodcore.service.CuentasPorPagarService;
+import com.foodcore.service.DemoDataService;
 import com.foodcore.service.ExpedienteEmpleadoService;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.FidelizacionService;
@@ -94,6 +97,7 @@ import com.foodcore.service.ReservasService;
 import com.foodcore.service.SalonService;
 import com.foodcore.service.SolicitudAusenciaConsultaService;
 import com.foodcore.service.SupervisorAutorizacionService;
+import com.foodcore.service.UsuarioGestionService;
 import com.foodcore.service.VentaPosConsultaService;
 import com.foodcore.service.VentaService;
 import com.foodcore.service.impl.AusenciasVacacionesServiceImpl;
@@ -198,6 +202,7 @@ public final class AppContainer {
         SolicitudAusenciaDAO solicitudAusenciaDAO = new SolicitudAusenciaDAOImpl();
         VacacionesDAO vacacionesDAO = new VacacionesDAOImpl();
         TurnoProgramadoDAO turnoProgramadoDAO = new TurnoProgramadoDAOImpl();
+        DemoDataDAO demoDataDAO = new DemoDataDAOImpl();
 
         reg.put(UsuarioDAO.class, usuarioDAO);
         reg.put(CajaDAO.class, cajaDAO);
@@ -227,6 +232,7 @@ public final class AppContainer {
         reg.put(SolicitudAusenciaDAO.class, solicitudAusenciaDAO);
         reg.put(VacacionesDAO.class, vacacionesDAO);
         reg.put(TurnoProgramadoDAO.class, turnoProgramadoDAO);
+        reg.put(DemoDataDAO.class, demoDataDAO);
 
         // Seguridad e infraestructura sin estado BD en construcción
         EncriptadorPassword encriptador = new EncriptadorPassword();
@@ -308,6 +314,10 @@ public final class AppContainer {
         reg.put(AsistenciaService.class,
                 new AsistenciaService(new AsistenciaDAOImpl(), usuarioDAO, turnoProgramadoDAO));
         reg.put(SolicitudAusenciaConsultaService.class, new SolicitudAusenciaConsultaService());
+        reg.put(DemoDataService.class, new DemoDataService(
+                demoDataDAO, auditoriaDAO, autorizacionService, tx, com.foodcore.util.ConexionBD::getConnection));
+        reg.put(UsuarioGestionService.class, new UsuarioGestionService(
+                usuarioDAO, auditoriaDAO, encriptador, com.foodcore.util.ConexionBD::getConnection));
     }
 
     private static void reconstruirServiciosDependientesSiAplica(
