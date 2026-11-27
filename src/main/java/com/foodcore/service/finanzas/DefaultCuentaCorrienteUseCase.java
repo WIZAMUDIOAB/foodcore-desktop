@@ -1,12 +1,10 @@
 package com.foodcore.service.finanzas;
 
 import com.foodcore.dao.CajaDAO;
-import com.foodcore.dao.CierreContableDAO;
 import com.foodcore.dao.ClienteDAO;
 import com.foodcore.dao.CuentaPorCobrarDAO;
 import com.foodcore.dao.CuentaPorPagarDAO;
 import com.foodcore.dao.VentaDAO;
-import com.foodcore.dao.impl.CierreContableDAOImpl;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.exception.PeriodoCerradoException;
 import com.foodcore.model.Caja;
@@ -22,8 +20,6 @@ import com.foodcore.tx.impl.JdbcTransactionManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,7 +28,6 @@ import java.util.Optional;
 public final class DefaultCuentaCorrienteUseCase implements CuentaCorrienteUseCase {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal TOLERANCIA_REDONDEO = new BigDecimal("0.001");
-    private static final String SQL_LOCK_CLIENTE = "SELECT id_cliente FROM cliente WHERE id_cliente = ? FOR UPDATE";
     private final TransactionManager tx;
     private final CuentaPorPagarDAO cuentaPorPagarDAO;
     private final CuentaPorCobrarDAO cuentaPorCobrarDAO;
@@ -61,12 +56,8 @@ public final class DefaultCuentaCorrienteUseCase implements CuentaCorrienteUseCa
         if (periodoContableValidator != null) {
             this.periodoContableValidator = periodoContableValidator;
         } else {
-            CierreContableDAO cierreDAO = new CierreContableDAOImpl();
             this.periodoContableValidator = (conn, fecha) -> {
-                LocalDate ref = fecha != null ? fecha : LocalDate.now(ZONA_LIMA);
-                if (conn != null && cierreDAO.estaPeriodoCerrado(conn, ref.getYear(), ref.getMonthValue())) {
-                    throw new PeriodoCerradoException(ref.getYear(), ref.getMonthValue());
-                }
+                throw new IllegalStateException("PeriodoContableValidator requerido para operaciones financieras.");
             };
         }
     }
@@ -201,13 +192,8 @@ public final class DefaultCuentaCorrienteUseCase implements CuentaCorrienteUseCa
             return tx.executeChecked(conn -> {
                 LocalDate fecha = venta.getFechaHora() != null ? venta.getFechaHora().toLocalDate() : LocalDate.now(ZONA_LIMA);
                 verificarPeriodoAbierto(conn, fecha);
-                try (PreparedStatement ps = conn.prepareStatement(SQL_LOCK_CLIENTE)) {
-                    ps.setInt(1, idCliente);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (!rs.next()) {
-                            throw new IllegalArgumentException("Cliente corporativo no encontrado #" + idCliente);
-                        }
-                    }
+                if (!clienteDAO.bloquearPorIdParaActualizar(conn, idCliente)) {
+                    throw new IllegalArgumentException("Cliente corporativo no encontrado #" + idCliente);
                 }
                 Cliente cliente = clienteDAO.buscarPorId(conn, idCliente)
                         .orElseThrow(() -> new IllegalArgumentException("Cliente corporativo no encontrado #" + idCliente));

@@ -2,6 +2,7 @@ package com.foodcore.service.impl;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.dao.PedidoDAO;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
@@ -12,6 +13,7 @@ import com.foodcore.model.Comanda;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.MesaBloqueadaDTO;
 import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.ActorContext;
 import com.foodcore.security.AutorizacionService;
@@ -27,8 +29,6 @@ import com.foodcore.util.ServidorSockets;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
@@ -45,21 +45,29 @@ public class PedidoServiceImpl implements PedidoService {
     private final TransactionManager tx;
     private final PedidoDAO pedidoDAO;
     private final AutorizacionService autorizacionService;
-    private final AuditoriaDAOImpl auditoriaDAO = new AuditoriaDAOImpl();
+    private final AuditoriaDAO auditoriaDAO;
 
     public PedidoServiceImpl() {
-        this(new JdbcTransactionManager(), new PedidoDAOImpl(), new AutorizacionService());
+        this(new JdbcTransactionManager(), new PedidoDAOImpl(), new AutorizacionService(), new AuditoriaDAOImpl());
     }
 
     public PedidoServiceImpl(PedidoDAO pedidoDAO) {
         this(new JdbcTransactionManager(), pedidoDAO != null ? pedidoDAO : new PedidoDAOImpl(),
-                new AutorizacionService());
+                new AutorizacionService(), new AuditoriaDAOImpl());
     }
 
     public PedidoServiceImpl(TransactionManager tx, PedidoDAO pedidoDAO, AutorizacionService autorizacionService) {
+        this(tx, pedidoDAO, autorizacionService, new AuditoriaDAOImpl());
+    }
+
+    public PedidoServiceImpl(TransactionManager tx,
+                             PedidoDAO pedidoDAO,
+                             AutorizacionService autorizacionService,
+                             AuditoriaDAO auditoriaDAO) {
         this.tx = tx;
         this.pedidoDAO = pedidoDAO;
         this.autorizacionService = autorizacionService;
+        this.auditoriaDAO = auditoriaDAO != null ? auditoriaDAO : new AuditoriaDAOImpl();
     }
 
     @Override
@@ -266,23 +274,15 @@ public class PedidoServiceImpl implements PedidoService {
                 boolean existeOrigen = false;
                 boolean existeDestino = false;
 
-                String sqlLockMesas =
-                        "SELECT id_mesa, numero, estado FROM mesa WHERE id_mesa IN (?, ?) ORDER BY id_mesa ASC FOR UPDATE";
-                try (PreparedStatement psLock = conn.prepareStatement(sqlLockMesas)) {
-                    psLock.setInt(1, Math.min(idMesaOrigen, idMesaDestino));
-                    psLock.setInt(2, Math.max(idMesaOrigen, idMesaDestino));
-                    try (ResultSet rs = psLock.executeQuery()) {
-                        while (rs.next()) {
-                            int idM = rs.getInt("id_mesa");
-                            if (idM == idMesaOrigen) {
-                                existeOrigen = true;
-                                numOrigen = rs.getString("numero");
-                            } else if (idM == idMesaDestino) {
-                                existeDestino = true;
-                                numDestino = rs.getString("numero");
-                                estadoDestino = rs.getString("estado");
-                            }
-                        }
+                for (MesaBloqueadaDTO mesa : pedidoDAO.bloquearMesasPorIdsOrdenados(conn, idMesaOrigen, idMesaDestino)) {
+                    int idM = mesa.idMesa();
+                    if (idM == idMesaOrigen) {
+                        existeOrigen = true;
+                        numOrigen = mesa.numero();
+                    } else if (idM == idMesaDestino) {
+                        existeDestino = true;
+                        numDestino = mesa.numero();
+                        estadoDestino = mesa.estado();
                     }
                 }
 

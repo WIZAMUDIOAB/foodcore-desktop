@@ -5,6 +5,7 @@ import com.foodcore.dao.ProductoDAO;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -257,5 +258,32 @@ public class ProductoDAOImpl implements ProductoDAO {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<Producto> buscarPorId(Connection conn, int idProducto) throws SQLException {
+        String sql = "SELECT p.*, COALESCE(c.nombre, 'General') AS nombre_cat "
+                + "FROM producto p "
+                + "LEFT JOIN categoria c ON p.id_categoria = c.id_categoria "
+                + "WHERE p.id_producto = ? LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idProducto);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapearProducto(rs));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void actualizarPrecioVenta(Connection conn, int idProducto, BigDecimal precioVenta) throws SQLException {
+        String sql = "UPDATE producto SET precio_venta = ? WHERE id_producto = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBigDecimal(1, precioVenta);
+            ps.setInt(2, idProducto);
+            ps.executeUpdate();
+        }
     }
 }

@@ -34,9 +34,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -138,22 +135,12 @@ public class PlanillaServiceImpl implements PlanillaService {
             throw new IllegalArgumentException("Movimiento inválido.");
         }
         try (Connection conn = ConexionBD.getConnection()) {
-            LocalDate fechaMovimiento = null;
-            String sqlFecha = "SELECT fecha_movimiento FROM movimiento_pago WHERE id_movimiento = ?";
-            try (PreparedStatement ps = conn.prepareStatement(sqlFecha)) {
-                ps.setLong(1, idMovimiento);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        Date d = rs.getDate("fecha_movimiento");
-                        if (d != null) {
-                            fechaMovimiento = d.toLocalDate();
-                        }
-                    } else {
-                        throw new IllegalArgumentException("No se encontró el movimiento #" + idMovimiento);
-                    }
-                }
-            }
-            cierreContableService.validarPeriodoAbierto(conn, fechaMovimiento != null ? fechaMovimiento : LocalDate.now(ZONA_LIMA));
+            MovimientoPago mov = movimientoDao.buscarPorId(conn, idMovimiento)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "No se encontró el movimiento #" + idMovimiento));
+            LocalDate fechaMovimiento = mov.getFechaMovimiento();
+            cierreContableService.validarPeriodoAbierto(
+                    conn, fechaMovimiento != null ? fechaMovimiento : LocalDate.now(ZONA_LIMA));
             if (!movimientoDao.eliminar(conn, idMovimiento)) {
                 throw new IllegalArgumentException("No se encontró el movimiento #" + idMovimiento);
             }

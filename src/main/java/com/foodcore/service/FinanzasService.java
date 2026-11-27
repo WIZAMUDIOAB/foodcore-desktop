@@ -74,7 +74,9 @@ public class FinanzasService {
                         Objects.requireNonNull(periodoContableValidator, "PeriodoContableValidator no puede ser nulo")),
                 new DefaultCambioPrecioUseCase(
                         Objects.requireNonNull(tx, "TransactionManager no puede ser nulo"),
-                        historialPrecioDAO),
+                        historialPrecioDAO,
+                        productoDAO,
+                        insumoDAO),
                 new DefaultFinanzasDocumentoPdfGenerator(proveedorDAO, clienteDAO, cuentaPorCobrarDAO));
     }
 

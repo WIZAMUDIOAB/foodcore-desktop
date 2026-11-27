@@ -406,4 +406,15 @@ public class InsumoDAOImpl implements InsumoDAO {
             ps.executeUpdate();
         }
     }
+
+    @Override
+    public void actualizarCostoUnitario(Connection conn, long idInsumo, BigDecimal nuevoCosto) throws SQLException {
+        String sql = "UPDATE insumo SET costo_unitario = ?, costo_unitario_actual = ? WHERE id_insumo = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBigDecimal(1, nuevoCosto);
+            ps.setBigDecimal(2, nuevoCosto);
+            ps.setLong(3, idInsumo);
+            ps.executeUpdate();
+        }
+    }
 }

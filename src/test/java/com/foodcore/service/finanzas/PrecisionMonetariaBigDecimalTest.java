@@ -471,8 +471,15 @@ class PrecisionMonetariaBigDecimalTest {
     }
 
     private static ClienteDAO clienteDao(Optional<Cliente> cliente) {
-        return proxy(ClienteDAO.class, (p, method, args) ->
-                "buscarPorId".equals(method.getName()) ? cliente : defaultValue(method.getReturnType()));
+        return proxy(ClienteDAO.class, (p, method, args) -> {
+            if ("buscarPorId".equals(method.getName())) {
+                return cliente;
+            }
+            if ("bloquearPorIdParaActualizar".equals(method.getName())) {
+                return cliente.isPresent();
+            }
+            return defaultValue(method.getReturnType());
+        });
     }
 
     private static VentaDAO ventaDao() {

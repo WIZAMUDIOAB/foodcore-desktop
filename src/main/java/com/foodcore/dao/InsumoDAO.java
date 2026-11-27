@@ -27,4 +27,5 @@ public interface InsumoDAO {
     KardexMovimiento registrarCompraInsumo(Connection conn, long idInsumo, BigDecimal cantidad, BigDecimal costoUnitarioCompra, long idUsuario, String observacion) throws SQLException;
     List<KardexMovimiento> listarKardexPorInsumo(Connection conn, long idInsumo) throws SQLException;
     void eliminar(Connection conn, long idInsumo) throws SQLException;
+    void actualizarCostoUnitario(Connection conn, long idInsumo, BigDecimal nuevoCosto) throws SQLException;
 }

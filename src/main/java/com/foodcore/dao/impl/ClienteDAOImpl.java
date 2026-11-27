@@ -214,6 +214,17 @@ public class ClienteDAOImpl implements ClienteDAO {
         }
     }
 
+    @Override
+    public boolean bloquearPorIdParaActualizar(Connection conn, int idCliente) throws SQLException {
+        String sql = "SELECT id_cliente FROM cliente WHERE id_cliente = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     private Cliente mapearCliente(ResultSet rs) throws SQLException {
         Cliente c = new Cliente();
         c.setIdCliente(rs.getInt("id_cliente"));

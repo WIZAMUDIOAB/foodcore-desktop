@@ -3,6 +3,7 @@ package com.foodcore.dao;
 import com.foodcore.model.Comanda;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
+import com.foodcore.model.dto.MesaBloqueadaDTO;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -45,4 +46,5 @@ public interface PedidoDAO {
                                  String direccion, String referencia, BigDecimal costoEnvio, BigDecimal total,
                                  String idempotencyKey) throws SQLException;
     void actualizarEstadoYRepartidor(Connection conn, int idPedido, String nuevoEstado, String repartidor) throws SQLException;
+    List<MesaBloqueadaDTO> bloquearMesasPorIdsOrdenados(Connection conn, int idMesaA, int idMesaB) throws SQLException;
 }

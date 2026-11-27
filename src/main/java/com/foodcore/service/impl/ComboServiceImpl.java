@@ -20,8 +20,6 @@ import com.foodcore.util.FormatoPersonalizacionUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -170,21 +168,15 @@ public class ComboServiceImpl implements ComboService {
             if (idProductoPropio != null && idProductoPropio == d.getIdProducto()) {
                 throw new NegocioException("Un combo no puede incluirse a sí mismo como componente.");
             }
-            String sql = "SELECT nombre, es_combo FROM producto WHERE id_producto = ? LIMIT 1";
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setInt(1, d.getIdProducto());
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        throw new NegocioException("No se encontró el producto componente #" + d.getIdProducto());
-                    }
-                    if (rs.getBoolean("es_combo")) {
-                        throw new NegocioException("No se permite anidar un combo dentro de otro combo: "
-                                + rs.getString("nombre"));
-                    }
-                    if (d.getNombreProducto() == null || d.getNombreProducto().isBlank()) {
-                        d.setNombreProducto(rs.getString("nombre"));
-                    }
-                }
+            Producto producto = productoDAO.buscarPorId(conn, d.getIdProducto())
+                    .orElseThrow(() -> new NegocioException(
+                            "No se encontró el producto componente #" + d.getIdProducto()));
+            if (producto.isEsCombo()) {
+                throw new NegocioException("No se permite anidar un combo dentro de otro combo: "
+                        + producto.getNombre());
+            }
+            if (d.getNombreProducto() == null || d.getNombreProducto().isBlank()) {
+                d.setNombreProducto(producto.getNombre());
             }
         }
     }

@@ -100,7 +100,7 @@ class CuentaCorrienteAndPdfUnitTest {
         cliente.setRazonSocial("Cliente corporativo");
         cliente.setLimiteCredito(new BigDecimal("100.00"));
         cliente.setSaldoDeudor(new BigDecimal("80.00"));
-        assertThrows(IllegalArgumentException.class, () -> ventaCredito(clienteDAO(Optional.of(cliente)), ventaDAO(), cuentaCobrarInsercion(new AtomicReference<>()), resultSet(false))
+        assertThrows(IllegalArgumentException.class, () -> ventaCredito(clienteDAO(Optional.empty()), ventaDAO(), cuentaCobrarInsercion(new AtomicReference<>()), resultSet(false))
                 .registrarVentaCreditoCorporativo(venta("20.00"), 7, 30));
         assertThrows(IllegalStateException.class, () -> ventaCredito(clienteDAO(Optional.of(cliente)), ventaDAO(), cuentaCobrarInsercion(new AtomicReference<>()), resultSet(true))
                 .registrarVentaCreditoCorporativo(venta("21.00"), 7, 30));
@@ -274,7 +274,11 @@ class CuentaCorrienteAndPdfUnitTest {
     }
 
     private static ClienteDAO clienteDAO(Optional<Cliente> cliente) {
-        return proxy(ClienteDAO.class, (p, method, args) -> method.getName().equals("buscarPorId") ? cliente : defaultValue(method.getReturnType()));
+        return proxy(ClienteDAO.class, (p, method, args) -> {
+            if (method.getName().equals("buscarPorId")) return cliente;
+            if (method.getName().equals("bloquearPorIdParaActualizar")) return cliente.isPresent();
+            return defaultValue(method.getReturnType());
+        });
     }
 
     private static VentaDAO ventaDAO() {

@@ -1,25 +1,38 @@
 package com.foodcore.service.finanzas;
 
 import com.foodcore.dao.HistorialPrecioDAO;
+import com.foodcore.dao.InsumoDAO;
+import com.foodcore.dao.ProductoDAO;
+import com.foodcore.dao.impl.InsumoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.HistorialPrecio;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Locale;
 
 public final class DefaultCambioPrecioUseCase implements CambioPrecioUseCase {
-    private static final String SQL_UPDATE_PRECIO_PRODUCTO = "UPDATE producto SET precio_venta = ? WHERE id_producto = ?";
-    private static final String SQL_UPDATE_COSTO_INSUMO = "UPDATE insumo SET costo_unitario = ?, costo_unitario_actual = ? WHERE id_insumo = ?";
     private final TransactionManager tx;
     private final HistorialPrecioDAO historialPrecioDAO;
+    private final ProductoDAO productoDAO;
+    private final InsumoDAO insumoDAO;
 
     public DefaultCambioPrecioUseCase(TransactionManager tx, HistorialPrecioDAO historialPrecioDAO) {
+        this(tx, historialPrecioDAO, new ProductoDAOImpl(), new InsumoDAOImpl());
+    }
+
+    public DefaultCambioPrecioUseCase(TransactionManager tx,
+                                      HistorialPrecioDAO historialPrecioDAO,
+                                      ProductoDAO productoDAO,
+                                      InsumoDAO insumoDAO) {
         this.tx = tx == null ? new JdbcTransactionManager() : tx;
         this.historialPrecioDAO = historialPrecioDAO;
+        this.productoDAO = productoDAO == null ? new ProductoDAOImpl() : productoDAO;
+        this.insumoDAO = insumoDAO == null ? new InsumoDAOImpl() : insumoDAO;
     }
 
     @Override
@@ -62,18 +75,9 @@ public final class DefaultCambioPrecioUseCase implements CambioPrecioUseCase {
                 hist.setMotivo(motivo.trim());
                 historialPrecioDAO.insertar(conn, hist);
                 if ("PRODUCTO".equalsIgnoreCase(tipoNorm)) {
-                    try (PreparedStatement ps = conn.prepareStatement(SQL_UPDATE_PRECIO_PRODUCTO)) {
-                        ps.setBigDecimal(1, nuevo.setScale(2, RoundingMode.HALF_UP));
-                        ps.setInt(2, idEntidad);
-                        ps.executeUpdate();
-                    }
+                    productoDAO.actualizarPrecioVenta(conn, idEntidad, nuevo.setScale(2, RoundingMode.HALF_UP));
                 } else if ("INSUMO".equalsIgnoreCase(tipoNorm)) {
-                    try (PreparedStatement ps = conn.prepareStatement(SQL_UPDATE_COSTO_INSUMO)) {
-                        ps.setBigDecimal(1, nuevo);
-                        ps.setBigDecimal(2, nuevo);
-                        ps.setInt(3, idEntidad);
-                        ps.executeUpdate();
-                    }
+                    insumoDAO.actualizarCostoUnitario(conn, idEntidad, nuevo);
                 }
                 return true;
             });

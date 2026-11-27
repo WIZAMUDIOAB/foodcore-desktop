@@ -9,6 +9,7 @@ import com.foodcore.model.Comanda;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.ProductoModificador;
+import com.foodcore.model.dto.MesaBloqueadaDTO;
 import com.foodcore.util.FormatoPersonalizacionUtil;
 
 import java.math.BigDecimal;
@@ -849,5 +850,26 @@ public class PedidoDAOImpl implements PedidoDAO {
             ps.setInt(3, idPedido);
             ps.executeUpdate();
         }
+    }
+
+    @Override
+    public List<MesaBloqueadaDTO> bloquearMesasPorIdsOrdenados(Connection conn, int idMesaA, int idMesaB)
+            throws SQLException {
+        String sqlLockMesas =
+                "SELECT id_mesa, numero, estado FROM mesa WHERE id_mesa IN (?, ?) ORDER BY id_mesa ASC FOR UPDATE";
+        List<MesaBloqueadaDTO> mesas = new ArrayList<>();
+        try (PreparedStatement psLock = conn.prepareStatement(sqlLockMesas)) {
+            psLock.setInt(1, Math.min(idMesaA, idMesaB));
+            psLock.setInt(2, Math.max(idMesaA, idMesaB));
+            try (ResultSet rs = psLock.executeQuery()) {
+                while (rs.next()) {
+                    mesas.add(new MesaBloqueadaDTO(
+                            rs.getInt("id_mesa"),
+                            rs.getString("numero"),
+                            rs.getString("estado")));
+                }
+            }
+        }
+        return mesas;
     }
 }

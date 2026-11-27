@@ -3,6 +3,7 @@ package com.foodcore.dao;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -22,4 +23,6 @@ public interface ProductoDAO {
     void cambiarDisponibilidad(Connection conn, int idProducto, boolean disponible) throws SQLException;
     void cambiarMenuDelDia(Connection conn, int idProducto, boolean esMenuDelDia) throws SQLException;
     void eliminar(Connection conn, int idProducto) throws SQLException;
+    Optional<Producto> buscarPorId(Connection conn, int idProducto) throws SQLException;
+    void actualizarPrecioVenta(Connection conn, int idProducto, BigDecimal precioVenta) throws SQLException;
 }
