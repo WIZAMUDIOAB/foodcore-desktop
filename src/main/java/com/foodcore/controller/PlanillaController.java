@@ -9,6 +9,7 @@ import com.foodcore.service.AuthService;
 import com.foodcore.service.PlanillaService;
 import com.foodcore.util.ExportFileChooserHelper;
 import com.foodcore.util.ExportFileChooserHelper.FormatoExportacion;
+import com.foodcore.util.MoneyFormatter;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -31,7 +32,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -453,8 +453,7 @@ public class PlanillaController implements LifecycleAwareController {
     }
 
     private String formatearMoneda(BigDecimal valor) {
-        BigDecimal v = valor != null ? valor.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-        return String.format(Locale.US, "S/ %.2f", v.doubleValue());
+        return MoneyFormatter.formatSoles(valor);
     }
 
     private void mostrarOk(String msg) {

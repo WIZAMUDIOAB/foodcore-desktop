@@ -53,6 +53,6 @@ public interface ReportesAvanzadosPresenter {
     String sanitizarNombre(String nom);
     String fmt2(BigDecimal val);
     String fmt1(BigDecimal val);
-    double parsePctSeguro(String textoPct);
+    BigDecimal parsePctSeguro(String textoPct);
     String resolverEstiloHeatmap(String item);
 }

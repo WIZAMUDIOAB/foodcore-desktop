@@ -220,14 +220,15 @@ public class DefaultReportesAvanzadosPresenter implements ReportesAvanzadosPrese
     }
 
     @Override
-    public double parsePctSeguro(String textoPct) {
+    public BigDecimal parsePctSeguro(String textoPct) {
+        BigDecimal cero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         if (textoPct == null || textoPct.isBlank()) {
-            return 0.0;
+            return cero;
         }
         try {
-            return Double.parseDouble(textoPct.replace("%", "").trim());
+            return new BigDecimal(textoPct.replace("%", "").trim()).setScale(2, RoundingMode.HALF_UP);
         } catch (NumberFormatException ex) {
-            return 0.0;
+            return cero;
         }
     }
 
@@ -236,11 +237,11 @@ public class DefaultReportesAvanzadosPresenter implements ReportesAvanzadosPrese
         if ("-".equals(item)) {
             return "-fx-text-fill: #A39D94; -fx-font-weight: normal;";
         }
-        double val = parsePctSeguro(item);
-        if (val >= 50.0) {
+        BigDecimal val = parsePctSeguro(item);
+        if (val.compareTo(new BigDecimal("50.00")) >= 0) {
             return "-fx-background-color: #ECFDF5; -fx-text-fill: #059669; -fx-font-weight: bold;";
         }
-        if (val > 0.0) {
+        if (val.compareTo(BigDecimal.ZERO) > 0) {
             return "-fx-background-color: #FFFBEB; -fx-text-fill: #D97706; -fx-font-weight: bold;";
         }
         return "-fx-background-color: #F7F5F1; -fx-text-fill: #5C5650;";

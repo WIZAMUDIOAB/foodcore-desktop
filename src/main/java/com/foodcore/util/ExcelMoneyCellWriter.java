@@ -28,8 +28,19 @@ public final class ExcelMoneyCellWriter {
      * Escribe el importe exacto normalizado a escala 2 como valor numérico en una celda de Excel.
      */
     public static void writeMoney(Cell cell, BigDecimal amount) {
+        writeScaled(cell, amount, 2);
+    }
+
+    /**
+     * Escribe un valor decimal normalizado a {@code scale} decimales ({@link RoundingMode#HALF_UP}) en Excel.
+     */
+    public static void writeScaled(Cell cell, BigDecimal amount, int scale) {
         Objects.requireNonNull(cell, "La celda Excel de destino es obligatoria");
-        BigDecimal normalizado = normalizarMoneda(amount);
+        if (scale < 0) {
+            throw new IllegalArgumentException("La escala decimal no puede ser negativa: " + scale);
+        }
+        BigDecimal base = amount != null ? amount : BigDecimal.ZERO;
+        BigDecimal normalizado = base.setScale(scale, RoundingMode.HALF_UP);
         cell.setCellValue(normalizado.doubleValue());
     }
 }

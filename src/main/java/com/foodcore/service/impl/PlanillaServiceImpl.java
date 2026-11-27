@@ -12,6 +12,7 @@ import com.foodcore.service.CierreContableService;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.PlanillaService;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Element;
@@ -215,12 +216,12 @@ public class PlanillaServiceImpl implements PlanillaService {
                 Row row = sheet.createRow(r++);
                 row.createCell(0).setCellValue(ExportacionContableService.sanitizarFormulaCelda(p.nombreEmpleado()));
                 row.createCell(1).setCellValue(ExportacionContableService.sanitizarFormulaCelda(p.cargo()));
-                row.createCell(2).setCellValue(p.sueldoBase().doubleValue());
-                row.createCell(3).setCellValue(p.bonos().doubleValue());
-                row.createCell(4).setCellValue(p.comisiones().doubleValue());
-                row.createCell(5).setCellValue(p.adelantos().doubleValue());
-                row.createCell(6).setCellValue(p.descuentos().doubleValue());
-                row.createCell(7).setCellValue(p.netoPagar().doubleValue());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(2), p.sueldoBase());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(3), p.bonos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(4), p.comisiones());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(5), p.adelantos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(6), p.descuentos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(7), p.netoPagar());
             }
 
             for (int i = 0; i < cols.length; i++) {

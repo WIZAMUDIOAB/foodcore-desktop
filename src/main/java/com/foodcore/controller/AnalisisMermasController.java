@@ -4,6 +4,7 @@ import com.foodcore.model.Insumo;
 import com.foodcore.model.Merma;
 import com.foodcore.service.AnalisisMermasService;
 import com.foodcore.util.AnimationUtils;
+import com.foodcore.util.ChartDataAdapter;
 import com.foodcore.util.EmptyStateHelper;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UnidadMedidaFormatter;
@@ -293,9 +294,9 @@ public class AnalisisMermasController {
         String motivoMayor = "-";
         BigDecimal maxVal = BigDecimal.ZERO;
         for (Map.Entry<String, BigDecimal> e : datos.porMotivo().entrySet()) {
-            pieData.add(new PieChart.Data(
+            pieData.add(ChartDataAdapter.pieSlice(
                     e.getKey() + " (S/ " + String.format("%.1f", e.getValue()) + ")",
-                    e.getValue().doubleValue()));
+                    e.getValue()));
             if (e.getValue().compareTo(maxVal) > 0) {
                 maxVal = e.getValue();
                 motivoMayor = e.getKey();
@@ -313,7 +314,7 @@ public class AnalisisMermasController {
             XYChart.Series<String, Number> series = new XYChart.Series<>();
             series.setName("Pérdidas S/");
             for (Map.Entry<String, BigDecimal> e : datos.porMes().entrySet()) {
-                series.getData().add(new XYChart.Data<>(e.getKey(), e.getValue().doubleValue()));
+                series.getData().add(ChartDataAdapter.xyPoint(e.getKey(), e.getValue()));
             }
             areaChartMermas.getData().clear();
             areaChartMermas.getData().add(series);

@@ -111,9 +111,9 @@ class ReportesAvanzadosCoordinatorTest {
         assertEquals("0.00", presenter.fmt2(null));
         assertEquals("1.3", presenter.fmt1(new BigDecimal("1.25")));
         assertEquals("0.0", presenter.fmt1(null));
-        assertEquals(12.5, presenter.parsePctSeguro(" 12.5% "));
-        assertEquals(0.0, presenter.parsePctSeguro("inválido"));
-        assertEquals(0.0, presenter.parsePctSeguro(null));
+        assertEquals(new BigDecimal("12.50"), presenter.parsePctSeguro(" 12.5% "));
+        assertEquals(new BigDecimal("0.00"), presenter.parsePctSeguro("inválido"));
+        assertEquals(new BigDecimal("0.00"), presenter.parsePctSeguro(null));
         assertEquals("-fx-text-fill: #A39D94; -fx-font-weight: normal;", presenter.resolverEstiloHeatmap("-"));
         assertEquals("-fx-background-color: #ECFDF5; -fx-text-fill: #059669; -fx-font-weight: bold;",
                 presenter.resolverEstiloHeatmap("50%"));

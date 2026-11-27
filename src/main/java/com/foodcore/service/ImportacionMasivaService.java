@@ -14,6 +14,7 @@ import com.foodcore.model.Producto;
 import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.foodcore.util.UnidadMedidaFormatter;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -434,7 +435,9 @@ public class ImportacionMasivaService {
                 for (int c = 0; c < vals.size(); c++) {
                     Object val = vals.get(c);
                     Cell cell = dataRow.createCell(c);
-                    if (val instanceof Number num) {
+                    if (val instanceof BigDecimal bd) {
+                        ExcelMoneyCellWriter.writeScaled(cell, bd, Math.max(2, Math.min(4, bd.scale())));
+                    } else if (val instanceof Number num) {
                         cell.setCellValue(num.doubleValue());
                     } else {
                         cell.setCellValue(val != null ? val.toString() : "");

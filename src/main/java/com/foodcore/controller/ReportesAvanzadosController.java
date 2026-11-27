@@ -15,6 +15,7 @@ import com.foodcore.controller.reportes.ReporteChartUiRenderer;
 import com.foodcore.controller.reportes.ReporteExportCoordinator;
 import com.foodcore.controller.reportes.ReportesAvanzadosPresenter;
 import com.foodcore.controller.reportes.ReportesAvanzadosViewPort;
+import com.foodcore.util.ChartDataAdapter;
 import com.foodcore.util.ExportFileChooserHelper;
 import com.foodcore.util.FormatoBiUiHelper;
 import com.foodcore.util.UiAsyncExecutor;
@@ -309,7 +310,7 @@ public class ReportesAvanzadosController implements ReportesAvanzadosViewPort {
         } else {
             ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
             for (ReportesAvanzadosPresenter.PieSlice s : res.slices()) {
-                pieData.add(new PieChart.Data(s.label(), s.value().doubleValue()));
+                pieData.add(ChartDataAdapter.pieSlice(s.label(), s.value()));
             }
             if (pieChartDistribucion != null) {
                 pieChartDistribucion.setData(pieData);

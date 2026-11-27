@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foodcore.model.Producto;
 import com.foodcore.service.api.ApiOperacionException;
 import com.foodcore.service.api.ApiOperacionesPort;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import io.javalin.http.Context;
 
 import java.math.BigDecimal;
@@ -190,7 +191,7 @@ public class SalonApiController {
             mesaNode.put("capacidad", (idx % 3 == 0) ? 6 : ((idx % 2 == 0) ? 4 : 2));
             mesaNode.put("zona", idx <= 8 ? "Salón Principal" : "Terraza Lounge");
             mesaNode.put("estado", estado);
-            mesaNode.put("total_actual", totalActual.doubleValue());
+            mesaNode.put("total_actual", ExcelMoneyCellWriter.normalizarMoneda(totalActual));
             array.add(mesaNode);
             idx++;
         }

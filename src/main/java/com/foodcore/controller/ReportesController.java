@@ -2,6 +2,7 @@ package com.foodcore.controller;
 
 import com.foodcore.model.ResumenKpi;
 import com.foodcore.service.ReporteService;
+import com.foodcore.util.ChartDataAdapter;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXML;
 import javafx.geometry.Side;
@@ -162,7 +163,7 @@ public class ReportesController {
                     pieChartMetodosPago.getData().add(new PieChart.Data("Sin pagos", 1));
                 } else {
                     datos.metodosPago().forEach((metodo, monto) ->
-                        pieChartMetodosPago.getData().add(new PieChart.Data(metodo + " (S/ " + monto + ")", monto.doubleValue()))
+                        pieChartMetodosPago.getData().add(ChartDataAdapter.pieSlice(metodo + " (S/ " + monto + ")", monto))
                     );
                 }
                 aplicarColoresDonut(pieChartMetodosPago);

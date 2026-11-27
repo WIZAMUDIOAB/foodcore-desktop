@@ -9,6 +9,7 @@ import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.impl.PedidoServiceImpl;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.foodcore.util.JsonMapperProvider;
 import com.foodcore.net.ServidorSockets;
 import io.javalin.http.Context;
@@ -80,7 +81,7 @@ public class KdsController {
                     pNode.put("id_usuario", p.getIdUsuario());
                     pNode.put("id_usuario_creador", p.getIdUsuarioCreador() != null ? p.getIdUsuarioCreador() : p.getIdUsuario());
                     pNode.put("estado", p.getEstado());
-                    pNode.put("total", p.getTotal() != null ? p.getTotal().doubleValue() : 0.0);
+                    pNode.put("total", ExcelMoneyCellWriter.normalizarMoneda(p.getTotal()));
                     pNode.put("creado_en", p.getFechaHora() != null ? p.getFechaHora().toString() : Instant.now().toString());
 
                     ArrayNode itemsArr = pNode.putArray("items");
@@ -99,7 +100,7 @@ public class KdsController {
                             itemNode.put("modificadores", mods);
                         }
                         itemNode.put("cantidad", dp.getCantidad());
-                        itemNode.put("precio_unitario", dp.getPrecioUnitario() != null ? dp.getPrecioUnitario().doubleValue() : 0.0);
+                        itemNode.put("precio_unitario", ExcelMoneyCellWriter.normalizarMoneda(dp.getPrecioUnitario()));
                         itemNode.put("notas", dp.getNotasPreparacion() != null ? dp.getNotasPreparacion() : "");
                         itemNode.put("estado_cocina", dp.getEstadoCocina() != null ? dp.getEstadoCocina() : "PENDIENTE");
                         itemNode.put("enviado_en", dp.getEnviadoEn() != null ? dp.getEnviadoEn().toString() : Instant.now().toString());
