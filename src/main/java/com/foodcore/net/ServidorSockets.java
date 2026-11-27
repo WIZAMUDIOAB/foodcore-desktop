@@ -179,8 +179,8 @@ public class ServidorSockets {
                 if (ss != null && serverSocket.get() != ss && !ss.isClosed()) {
                     try {
                         ss.close();
-                    } catch (IOException ignored) {
-                        // Ignore close failure during failed bind cleanup
+                    } catch (IOException closeEx) {
+                        LOGGER.log(Level.FINE, "Error cerrando ServerSocket tras fallo de enlace.", closeEx);
                     }
                 }
                 if (corriendo) {

@@ -259,7 +259,8 @@ public final class TunnelService {
                 }
                 try {
                     Thread.sleep(POLL_INTERVAL_MS);
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException ex) {
+                    LOGGER.log(Level.FINE, "Hilo monitor de túnel Cloudflare interrumpido.", ex);
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -282,13 +283,14 @@ public final class TunnelService {
             process.toHandle().descendants().forEach(desc -> {
                 try {
                     desc.destroyForcibly();
-                } catch (Exception ignored) {
-                    // Mejor esfuerzo al cerrar procesos descendientes
+                } catch (Exception ex) {
+                    LOGGER.log(Level.FINE, "No se pudo terminar proceso descendiente PID=" + desc.pid(), ex);
                 }
             });
             process.destroyForcibly();
             process.waitFor(2, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
+        } catch (InterruptedException ex) {
+            LOGGER.log(Level.FINE, "Espera interrumpida al detener proceso de túnel Cloudflare.", ex);
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             LOGGER.log(Level.FINE, "Error al detener proceso de túnel Cloudflare: " + e.getMessage());

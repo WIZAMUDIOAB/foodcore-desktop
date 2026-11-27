@@ -17,11 +17,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Implementación JDBC de RolDAO para persistencia y consulta dinámica de roles y matriz de permisos (§2.1).
  */
 public class RolDAOImpl implements RolDAO {
+
+    private static final Logger LOGGER = Logger.getLogger(RolDAOImpl.class.getName());
 
     @Override
     public List<Rol> listarTodos(Connection conn) throws SQLException {
@@ -99,8 +103,9 @@ public class RolDAOImpl implements RolDAO {
                     String cod = rs.getString("codigo_permiso");
                     try {
                         permisos.add(Permiso.valueOf(cod));
-                    } catch (IllegalArgumentException ignored) {
-                        // Permiso no mapeado en enum actual
+                    } catch (IllegalArgumentException ex) {
+                        LOGGER.log(Level.WARNING,
+                                "Permiso desconocido '" + cod + "' ignorado para rol " + codigoRol, ex);
                     }
                 }
             }

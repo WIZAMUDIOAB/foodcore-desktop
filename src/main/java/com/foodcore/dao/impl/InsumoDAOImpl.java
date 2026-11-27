@@ -88,11 +88,8 @@ public class InsumoDAOImpl implements InsumoDAO {
     private Insumo mapearInsumo(ResultSet rs) throws SQLException {
         Insumo i = new Insumo();
         i.setIdInsumo(rs.getLong("id_insumo"));
-        try {
-            i.setCodigo(rs.getString("codigo"));
-        } catch (SQLException ignored) {
-            i.setCodigo("INS-" + i.getIdInsumo());
-        }
+        String codigoCol = ResultSetColumnHelper.getStringIfPresent(rs, "codigo");
+        i.setCodigo(codigoCol != null && !codigoCol.isBlank() ? codigoCol : "INS-" + i.getIdInsumo());
         i.setNombre(rs.getString("nombre"));
         i.setUnidadMedida(rs.getString("unidad_medida"));
         i.setStockActualDisponible(rs.getBigDecimal("stock_actual_disponible"));

@@ -285,8 +285,8 @@ public class App extends Application {
                 if (is != null) {
                     Font.loadFont(is, 15);
                 }
-            } catch (IOException ignored) {
-                // Fallback a Segoe UI / Consolas configurado en foodcore.css
+            } catch (IOException ex) {
+                LOGGER.log(Level.WARNING, "No se pudo cargar fuente local " + path + "; usando respaldo CSS.", ex);
             }
         }
     }

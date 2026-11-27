@@ -27,11 +27,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Implementación de {@link ExpedienteEmpleadoService}.
  */
 public class ExpedienteEmpleadoServiceImpl implements ExpedienteEmpleadoService {
+
+    private static final Logger LOGGER = Logger.getLogger(ExpedienteEmpleadoServiceImpl.class.getName());
 
     private static final long MAX_PDF_BYTES = 15L * 1024L * 1024L;
     private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
@@ -282,8 +286,8 @@ public class ExpedienteEmpleadoServiceImpl implements ExpedienteEmpleadoService 
     private void eliminarArchivoSilencioso(Path ruta) {
         try {
             Files.deleteIfExists(ruta);
-        } catch (IOException ignored) {
-            // Limpieza best-effort en disco
+        } catch (IOException ex) {
+            LOGGER.log(Level.WARNING, "No se pudo eliminar archivo físico de expediente: " + ruta, ex);
         }
     }
 }

@@ -597,8 +597,9 @@ public final class AlertaService {
                     dest.load(reader);
                 }
             }
-        } catch (IOException ignored) {
-            // Se usan valores por defecto si el recurso opcional no está presente
+        } catch (IOException ex) {
+            LOGGER.log(Level.WARNING,
+                    "No se pudo leer recurso de configuración SMTP opcional: " + resourcePath, ex);
         }
     }
 
@@ -649,7 +650,8 @@ public final class AlertaService {
     private static int parseIntSeguro(String val, int fallback) {
         try {
             return Integer.parseInt(val);
-        } catch (NumberFormatException ignored) {
+        } catch (NumberFormatException ex) {
+            LOGGER.log(Level.FINE, "Valor entero inválido '" + val + "'; usando respaldo " + fallback, ex);
             return fallback;
         }
     }

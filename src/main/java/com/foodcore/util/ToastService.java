@@ -27,12 +27,16 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.lang.ref.WeakReference;
 import java.net.URL;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Servicio centralizado de notificaciones Toast animadas (Sub-Fase F - F6)
  * con contenedor {@link HBox}, borde izquierdo semántico, icono Feather y botón de cierre.
  */
 public final class ToastService {
+
+    private static final Logger LOGGER = Logger.getLogger(ToastService.class.getName());
 
     /** Tipos semánticos soportados para notificaciones Toast. */
     public enum TipoToast {
@@ -209,8 +213,8 @@ public final class ToastService {
         if (!Platform.isFxApplicationThread()) {
             try {
                 UiAsyncExecutor.runOnFx(() -> mostrarToast(hostPane, mensaje, tipoEfectivo));
-            } catch (IllegalStateException ignored) {
-                // Entorno unitario sin toolkit JavaFX inicializado
+            } catch (IllegalStateException ex) {
+                LOGGER.log(Level.FINEST, "Toolkit JavaFX no inicializado para desplegar Toast.", ex);
             }
             return;
         }
