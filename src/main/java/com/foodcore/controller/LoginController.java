@@ -48,6 +48,7 @@ import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Controlador de la pantalla de inicio de sesión (§3 y §4 de UI-REDESIGN-SPEC-FOODCORE-v1.1).
@@ -86,6 +87,7 @@ public class LoginController implements LifecycleAwareController {
     private Timeline auroraTimeline;
     private double auroraPhase = 0.0;
     private boolean autenticating = false;
+    private final AtomicBoolean navegacionEnCurso = new AtomicBoolean(false);
 
     public LoginController() {
         this(AppContainer.getDefault());
@@ -350,13 +352,19 @@ public class LoginController implements LifecycleAwareController {
         }
         String codigo = txtTotpCodigo != null ? txtTotpCodigo.getText() : "";
         if (!totpService.verificarCodigo(usuarioPendiente2FA.getTotpSecret(), codigo)) {
-            auditoriaService.registrarEventoBestEffort(
-                    usuarioPendiente2FA.getIdUsuario(),
-                    "2FA_FALLIDO",
-                    "USUARIO",
-                    null,
-                    "Código TOTP desktop inválido para " + usuarioPendiente2FA.getUsername());
+            final int idUsr = usuarioPendiente2FA.getIdUsuario();
+            final String detalle = "Código TOTP desktop inválido para " + usuarioPendiente2FA.getUsername();
             mostrarErrorTotp("Código 2FA inválido o expirado. Verifique los 6 dígitos e intente de nuevo.");
+            UiAsyncExecutor.ejecutarVoidAsync(
+                    () -> auditoriaService.registrarEventoBestEffort(
+                            idUsr,
+                            "2FA_FALLIDO",
+                            "USUARIO",
+                            null,
+                            detalle),
+                    null,
+                    ex -> LOGGER.warn("No se pudo registrar auditoría 2FA_FALLIDO", ex)
+            );
             return;
         }
         Usuario verificado = usuarioPendiente2FA;
@@ -526,8 +534,25 @@ public class LoginController implements LifecycleAwareController {
     }
 
     private void irAlDashboard() {
+        if (!navegacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         detenerAnimacionAurora();
-        boolean requiereOnboarding = onboardingService.necesitaOnboarding();
+        UiAsyncExecutor.ejecutarAsync(
+            onboardingService::necesitaOnboarding,
+            requiereOnboarding -> {
+                navegacionEnCurso.set(false);
+                navegarTrasLogin(Boolean.TRUE.equals(requiereOnboarding));
+            },
+            error -> {
+                LOGGER.warn("Error consultando estado de onboarding; continuando al Panel Principal", error);
+                navegacionEnCurso.set(false);
+                navegarTrasLogin(false);
+            }
+        );
+    }
+
+    private void navegarTrasLogin(boolean requiereOnboarding) {
         String vistaObjetivo = requiereOnboarding
                 ? "/com/foodcore/view/OnboardingWizardView.fxml"
                 : "/com/foodcore/view/MainLayout.fxml";

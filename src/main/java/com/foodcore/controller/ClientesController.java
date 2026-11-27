@@ -38,6 +38,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -131,6 +132,8 @@ public class ClientesController {
     private final ObservableList<CompraClienteResumen> historialCompras = FXCollections.observableArrayList();
     private PaginadorTablaHelper<Cliente> paginadorCorporativos;
     private PaginadorTablaHelper<Cliente> paginadorMinoristas;
+    private final AtomicBoolean guardandoCliente = new AtomicBoolean(false);
+    private final AtomicBoolean cambiandoEstado = new AtomicBoolean(false);
     private Cliente clienteSeleccionado = null;
     private boolean modoEdicion = false;
 
@@ -623,6 +626,9 @@ public class ClientesController {
 
     @FXML
     public void handleGuardarCliente() {
+        if (!guardandoCliente.compareAndSet(false, true)) {
+            return;
+        }
         String num = txtModalNumeroDoc.getText().trim();
         String razon = txtModalRazonSocial.getText().trim();
         String segmento = cbModalTipoCliente != null && cbModalTipoCliente.getValue() != null
@@ -631,14 +637,17 @@ public class ClientesController {
         String tipoDoc = cbModalTipoDoc.getValue() != null ? cbModalTipoDoc.getValue() : ("MINORISTA".equals(segmento) ? "DNI" : "RUC");
 
         if (num.isEmpty()) {
+            guardandoCliente.set(false);
             lblModalError.setText("El número de documento es obligatorio");
             return;
         }
         if ("DNI".equalsIgnoreCase(tipoDoc) && !num.matches("\\d{8}")) {
+            guardandoCliente.set(false);
             lblModalError.setText("El DNI debe contener exactamente 8 dígitos numéricos");
             return;
         }
         if (razon.isEmpty()) {
+            guardandoCliente.set(false);
             lblModalError.setText("La razón social o nombre completo es obligatorio");
             return;
         }
@@ -695,10 +704,14 @@ public class ClientesController {
                 }
             },
             () -> {
+                guardandoCliente.set(false);
                 modalCliente.setVisible(false);
                 cargarClientesAsync();
             },
-            ex -> lblModalError.setText("Error al guardar: " + (ex != null ? ex.getMessage() : "desconocido"))
+            ex -> {
+                guardandoCliente.set(false);
+                lblModalError.setText("Error al guardar: " + (ex != null ? ex.getMessage() : "desconocido"));
+            }
         );
     }
 
@@ -720,15 +733,30 @@ public class ClientesController {
 
     @FXML
     public void handleCambiarEstado() {
-        if (clienteSeleccionado == null) {
+        if (clienteSeleccionado == null || !cambiandoEstado.compareAndSet(false, true)) {
             return;
         }
         final int idCli = clienteSeleccionado.getIdCliente();
         final boolean nuevoEstado = !clienteSeleccionado.isActivo();
+        if (btnCambiarEstado != null) {
+            btnCambiarEstado.setDisable(true);
+        }
         UiAsyncExecutor.ejecutarVoidAsync(
             () -> clienteGestionService.cambiarEstado(idCli, nuevoEstado),
-            this::cargarClientesAsync,
-            ex -> LOGGER.log(Level.WARNING, "Error al cambiar estado", ex)
+            () -> {
+                cambiandoEstado.set(false);
+                if (btnCambiarEstado != null) {
+                    btnCambiarEstado.setDisable(false);
+                }
+                cargarClientesAsync();
+            },
+            ex -> {
+                cambiandoEstado.set(false);
+                if (btnCambiarEstado != null) {
+                    btnCambiarEstado.setDisable(false);
+                }
+                LOGGER.log(Level.WARNING, "Error al cambiar estado", ex);
+            }
         );
     }
 

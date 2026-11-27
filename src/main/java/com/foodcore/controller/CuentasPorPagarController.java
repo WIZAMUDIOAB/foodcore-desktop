@@ -32,6 +32,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 
 public class CuentasPorPagarController {
@@ -71,6 +72,7 @@ public class CuentasPorPagarController {
     private final ExportacionContableService exportacionService;
 
     private final ObservableList<CuentaPorPagar> listaCxp = FXCollections.observableArrayList();
+    private final AtomicBoolean pagoEnCurso = new AtomicBoolean(false);
     private CuentaPorPagar cuentaSeleccionada = null;
 
     public CuentasPorPagarController() {
@@ -184,7 +186,7 @@ public class CuentasPorPagarController {
 
     @FXML
     public void handleConfirmarPago() {
-        if (cuentaSeleccionada == null) {
+        if (cuentaSeleccionada == null || !pagoEnCurso.compareAndSet(false, true)) {
             return;
         }
         BigDecimal monto;
@@ -194,6 +196,7 @@ public class CuentasPorPagarController {
                     : "";
             monto = new BigDecimal(textoMonto).setScale(2, RoundingMode.HALF_UP);
         } catch (NumberFormatException ex) {
+            pagoEnCurso.set(false);
             lblModalPagoError.setText("Ingrese un importe numérico válido");
             return;
         }
@@ -214,10 +217,14 @@ public class CuentasPorPagarController {
                 finanzasService.registrarPagoProveedor(idCuenta, montoFinal, metodoFinal, idCaja, idUsrFinal, notaFinal);
             },
             () -> {
+                pagoEnCurso.set(false);
                 modalPago.setVisible(false);
                 cargarCuentasAsync();
             },
-            ex -> lblModalPagoError.setText("Error al abonar: " + (ex != null ? ex.getMessage() : "desconocido"))
+            ex -> {
+                pagoEnCurso.set(false);
+                lblModalPagoError.setText("Error al abonar: " + (ex != null ? ex.getMessage() : "desconocido"));
+            }
         );
     }
 

@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CuentasPorCobrarController {
 
@@ -68,6 +69,7 @@ public class CuentasPorCobrarController {
     private final ExportacionContableService exportacionService;
 
     private final ObservableList<CuentaPorCobrar> listaCxc = FXCollections.observableArrayList();
+    private final AtomicBoolean cobroEnCurso = new AtomicBoolean(false);
     private CuentaPorCobrar cuentaSeleccionada = null;
 
     public CuentasPorCobrarController() {
@@ -179,7 +181,7 @@ public class CuentasPorCobrarController {
 
     @FXML
     public void handleConfirmarCobro() {
-        if (cuentaSeleccionada == null) {
+        if (cuentaSeleccionada == null || !cobroEnCurso.compareAndSet(false, true)) {
             return;
         }
         BigDecimal monto;
@@ -189,6 +191,7 @@ public class CuentasPorCobrarController {
                     : "";
             monto = new BigDecimal(textoMonto).setScale(2, RoundingMode.HALF_UP);
         } catch (NumberFormatException ex) {
+            cobroEnCurso.set(false);
             lblModalCobroError.setText("Ingrese un importe numérico válido");
             return;
         }
@@ -209,10 +212,14 @@ public class CuentasPorCobrarController {
                 finanzasService.registrarCobroCliente(idCuenta, montoFinal, metodoFinal, idCaja, idUsrFinal, notaFinal);
             },
             () -> {
+                cobroEnCurso.set(false);
                 modalCobro.setVisible(false);
                 cargarCuentasAsync();
             },
-            ex -> lblModalCobroError.setText("Error al cobrar: " + (ex != null ? ex.getMessage() : "desconocido"))
+            ex -> {
+                cobroEnCurso.set(false);
+                lblModalCobroError.setText("Error al cobrar: " + (ex != null ? ex.getMessage() : "desconocido"));
+            }
         );
     }
 
