@@ -119,6 +119,10 @@ class SpecFoodcoreV12Test {
         Path archivoUploadCreado = null;
 
         try {
+        Usuario actorV12 = new Usuario();
+        actorV12.setIdUsuario(1);
+        actorV12.setUsername("admin");
+        AuthService.setUsuarioSesionActual(actorV12);
         // Abrir turno de caja con S/ 100.00
         int idCaja = cajaService.abrirTurnoCaja(1, "Caja Principal 01", new BigDecimal("100.00"));
 
@@ -390,6 +394,7 @@ class SpecFoodcoreV12Test {
             assertEquals(new BigDecimal("0.00"), rs.getBigDecimal("diferencia"));
         }
         } finally {
+            AuthService.logout();
             if (archivoUploadCreado != null) {
                 Files.deleteIfExists(archivoUploadCreado);
             }
