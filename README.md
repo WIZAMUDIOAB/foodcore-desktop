@@ -6,7 +6,7 @@ Sistema ERP de escritorio, POS LAN/PWA, KDS, Finanzas BI, RRHH y CRM Minorista b
 ## Instalación en PC Nueva (Desarrollador / Servidor)
 
 ### Requisitos previos
-- Java 17 o 21 (JDK)
+- Java 21 (JDK 21 obligatorio)
 - MySQL 8.0+ corriendo en puerto `3306`
 - Maven Wrapper incluido (`mvnw.cmd` / `./mvnw`)
 

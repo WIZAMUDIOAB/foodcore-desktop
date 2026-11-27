@@ -31,6 +31,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -43,6 +49,7 @@ public class App extends Application {
 
     private static final Logger LOGGER = Logger.getLogger(App.class.getName());
     private static final String PREF_KEY_DARK_MODE = "foodcore.ui.darkMode";
+    private static final java.time.Duration BOOTSTRAP_TIMEOUT_DEFAULT = java.time.Duration.ofSeconds(60);
     private static final AtomicBoolean SHUTDOWN_HOOK_REGISTRADO = new AtomicBoolean(false);
     private static Stage primaryStage;
     private static volatile boolean darkModeActivo = leerPreferenciaModoOscuro();
@@ -128,15 +135,30 @@ public class App extends Application {
             UiAsyncExecutor.ThrowingRunnable migratorTask,
             UiAsyncExecutor.ThrowingRunnable socketStarter,
             UiAsyncExecutor.ThrowingRunnable apiStarter) {
+        return crearBootstrapTask(migratorTask, socketStarter, apiStarter, BOOTSTRAP_TIMEOUT_DEFAULT);
+    }
+
+    /**
+     * Construye la tarea de arranque en segundo plano aplicando un límite máximo (watchdog)
+     * sobre la fase de validación y migración de base de datos.
+     */
+    public static Task<Void> crearBootstrapTask(
+            UiAsyncExecutor.ThrowingRunnable migratorTask,
+            UiAsyncExecutor.ThrowingRunnable socketStarter,
+            UiAsyncExecutor.ThrowingRunnable apiStarter,
+            java.time.Duration timeout) {
         Objects.requireNonNull(migratorTask, "La tarea de migración no puede ser nula.");
         Objects.requireNonNull(socketStarter, "La tarea de sockets no puede ser nula.");
         Objects.requireNonNull(apiStarter, "La tarea de API REST no puede ser nula.");
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("El timeout de bootstrap debe ser positivo.");
+        }
         return new Task<>() {
             @Override
             protected Void call() throws Exception {
                 updateMessage("Migrando base de datos…");
                 updateProgress(0.25, 1.0);
-                migratorTask.run();
+                ejecutarMigracionConWatchdog(migratorTask, timeout);
 
                 updateMessage("Iniciando servicios locales…");
                 updateProgress(0.65, 1.0);
@@ -157,6 +179,46 @@ public class App extends Application {
                 return null;
             }
         };
+    }
+
+    static void ejecutarMigracionConWatchdog(
+            UiAsyncExecutor.ThrowingRunnable tarea, java.time.Duration timeout) throws Exception {
+        Objects.requireNonNull(tarea, "La tarea de migración no puede ser nula.");
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("El timeout de bootstrap debe ser positivo.");
+        }
+        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread worker = new Thread(runnable, "foodcore-bootstrap-watchdog");
+            worker.setDaemon(true);
+            return worker;
+        });
+        Future<Void> future = executor.submit(() -> {
+            tarea.run();
+            return null;
+        });
+        try {
+            future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            throw new IllegalStateException(
+                    "Tiempo de espera agotado (" + timeout.toMillis() + " ms) durante la inicialización de base de datos.",
+                    ex);
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof Exception exception) {
+                throw exception;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Error inesperado durante la inicialización de base de datos.", cause);
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw ex;
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private BootstrapSplash crearPantallaSplashBootstrap() {
