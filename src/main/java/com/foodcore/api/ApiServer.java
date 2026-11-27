@@ -156,6 +156,15 @@ public class ApiServer implements LocalApiEndpointPort {
         return instance;
     }
 
+    /**
+     * Detiene la instancia singleton del servidor API únicamente si ya fue inicializada.
+     */
+    public static synchronized void detenerSiActivo() {
+        if (instance != null) {
+            instance.detener();
+        }
+    }
+
     public static int leerPuertoConfigurado() {
         Properties props = new Properties();
         try (InputStream is = ApiServer.class.getResourceAsStream("/application.properties")) {

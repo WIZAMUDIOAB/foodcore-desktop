@@ -1,5 +1,7 @@
 package com.foodcore.config;
 
+import com.foodcore.api.ApiServer;
+import com.foodcore.api.security.TokenBlacklistService;
 import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.dao.CajaDAO;
 import com.foodcore.dao.CategoriaDAO;
@@ -68,8 +70,10 @@ import com.foodcore.dao.impl.TurnoProgramadoDAOImpl;
 import com.foodcore.dao.impl.UsuarioDAOImpl;
 import com.foodcore.dao.impl.VacacionesDAOImpl;
 import com.foodcore.dao.impl.VentaDAOImpl;
+import com.foodcore.offline.SyncWorker;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.EncriptadorPassword;
+import com.foodcore.security.TerminalAuthService;
 import com.foodcore.security.TotpService;
 import com.foodcore.service.ActaEntregaTurnoService;
 import com.foodcore.service.AsistenciaService;
@@ -122,6 +126,8 @@ import com.foodcore.service.impl.PlanillaServiceImpl;
 import com.foodcore.service.impl.VentaServiceImpl;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
+import com.foodcore.util.ServidorSockets;
+import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXMLLoader;
 import javafx.util.Callback;
 
@@ -136,19 +142,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
- * Composition Root central de FoodCore ERP (F-ARCH-006):
- * cablea infraestructura transaccional, DAOs y servicios por interfaz/contrato y expone un
- * {@link Callback} {@link #controllerFactory()} para {@link FXMLLoader}.
+ * Composition Root central de FoodCore ERP (F-ARCH-006 / F-ARCH-039):
+ * cablea infraestructura transaccional, DAOs y servicios por interfaz/contrato, expone un
+ * {@link Callback} {@link #controllerFactory()} para {@link FXMLLoader} y gestiona el cierre
+ * ordenado de componentes runtime vía {@link AutoCloseable}.
  */
-public final class AppContainer {
+public final class AppContainer implements AutoCloseable {
+
+    private static final Logger LOGGER = Logger.getLogger(AppContainer.class.getName());
 
     private static final class DefaultHolder {
         private static final AppContainer INSTANCE = new AppContainer();
     }
 
     private final Function<Class<?>, Supplier<?>> resolver;
+    private final Map<Class<?>, Object> customOverrides;
 
     public AppContainer() {
         this(Map.of());
@@ -157,15 +169,20 @@ public final class AppContainer {
     private AppContainer(Map<Class<?>, Object> overrides) {
         Map<Class<?>, Object> registry = new HashMap<>();
         registrarGrafoBase(registry);
-        if (overrides != null && !overrides.isEmpty()) {
-            registry.putAll(overrides);
-            reconstruirServiciosDependientesSiAplica(registry, overrides);
+        this.customOverrides = overrides != null && !overrides.isEmpty() ? Map.copyOf(overrides) : Map.of();
+        if (!this.customOverrides.isEmpty()) {
+            registry.putAll(this.customOverrides);
+            reconstruirServiciosDependientesSiAplica(registry, this.customOverrides);
         }
         Map<Class<?>, Supplier<?>> providers = new HashMap<>();
         for (Map.Entry<Class<?>, Object> entry : registry.entrySet()) {
             Object instance = entry.getValue();
             providers.put(entry.getKey(), () -> instance);
         }
+        providers.putIfAbsent(TokenBlacklistService.class, TokenBlacklistService::getInstance);
+        providers.putIfAbsent(ApiServer.class, ApiServer::getInstance);
+        providers.putIfAbsent(ServidorSockets.class, ServidorSockets::getInstance);
+        providers.putIfAbsent(SyncWorker.class, SyncWorker::getInstancia);
         Map<Class<?>, Supplier<?>> frozen = Map.copyOf(providers);
         this.resolver = frozen::get;
     }
@@ -259,6 +276,7 @@ public final class AppContainer {
         reg.put(EncriptadorPassword.class, encriptador);
         reg.put(AutorizacionService.class, autorizacionService);
         reg.put(TotpService.class, totpService);
+        reg.put(TerminalAuthService.class, new TerminalAuthService());
         reg.put(ImpresoraTermicaService.class, new ImpresoraTermicaService(
                 autorizacionService, Paths.get("logs", "tickets_emitidos.log"), configImpresoraDAO));
 
@@ -482,5 +500,70 @@ public final class AppContainer {
 
     public AusenciasVacacionesService ausenciasVacacionesService() {
         return resolve(AusenciasVacacionesService.class);
+    }
+
+    public TokenBlacklistService tokenBlacklistService() {
+        return resolve(TokenBlacklistService.class);
+    }
+
+    public TerminalAuthService terminalAuthService() {
+        return resolve(TerminalAuthService.class);
+    }
+
+    public ApiServer apiServer() {
+        return resolve(ApiServer.class);
+    }
+
+    public ServidorSockets servidorSockets() {
+        return resolve(ServidorSockets.class);
+    }
+
+    public SyncWorker syncWorker() {
+        return resolve(SyncWorker.class);
+    }
+
+    /**
+     * Cierra de manera ordenada e idempotente los componentes de runtime gestionados
+     * (SyncWorker, TunnelService, ApiServer, ServidorSockets y pool asíncrono UI).
+     */
+    @Override
+    public void close() {
+        try {
+            if (customOverrides.containsKey(SyncWorker.class)) {
+                ((SyncWorker) customOverrides.get(SyncWorker.class)).detenerServicioSyncPeriodico();
+            } else {
+                SyncWorker.getInstancia().detenerServicioSyncPeriodico();
+            }
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener SyncWorker durante el cierre del contenedor", e);
+        }
+        try {
+            com.foodcore.service.TunnelService.detener();
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener TunnelService durante el cierre del contenedor", e);
+        }
+        try {
+            if (customOverrides.containsKey(ApiServer.class)) {
+                ((ApiServer) customOverrides.get(ApiServer.class)).detener();
+            } else {
+                ApiServer.detenerSiActivo();
+            }
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener ApiServer durante el cierre del contenedor", e);
+        }
+        try {
+            if (customOverrides.containsKey(ServidorSockets.class)) {
+                ((ServidorSockets) customOverrides.get(ServidorSockets.class)).detener();
+            } else {
+                ServidorSockets.detenerSiActivo();
+            }
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener ServidorSockets durante el cierre del contenedor", e);
+        }
+        try {
+            UiAsyncExecutor.shutdown();
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener UiAsyncExecutor durante el cierre del contenedor", e);
+        }
     }
 }

@@ -6,7 +6,6 @@ import com.foodcore.config.AppContainer;
 import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
 import com.foodcore.controller.SplashController;
-import com.foodcore.offline.SyncWorker;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
@@ -424,31 +423,7 @@ public class App extends Application {
      * el servidor TCP KDS (9090), el pool asíncrono UI y el pool HikariCP al cerrar la aplicación.
      */
     public static void detenerServiciosAplicacion() {
-        try {
-            SyncWorker.getInstancia().detenerServicioSyncPeriodico();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener SyncWorker durante el cierre", e);
-        }
-        try {
-            com.foodcore.service.TunnelService.detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener TunnelService durante el cierre", e);
-        }
-        try {
-            ApiServer.getInstance().detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener ApiServer durante el cierre", e);
-        }
-        try {
-            ServidorSockets.getInstance().detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener ServidorSockets durante el cierre", e);
-        }
-        try {
-            UiAsyncExecutor.shutdown();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener UiAsyncExecutor durante el cierre", e);
-        }
+        AppContainer.getDefault().close();
         try {
             ConexionBD.closePool();
         } catch (Exception e) {

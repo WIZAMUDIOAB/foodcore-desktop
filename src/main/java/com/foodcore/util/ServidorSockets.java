@@ -111,6 +111,15 @@ public class ServidorSockets {
         return instance;
     }
 
+    /**
+     * Detiene la instancia singleton del servidor TCP únicamente si ya fue inicializada.
+     */
+    public static synchronized void detenerSiActivo() {
+        if (instance != null) {
+            instance.detener();
+        }
+    }
+
     public synchronized void iniciar() {
         iniciar(PUERTO_TCP);
     }

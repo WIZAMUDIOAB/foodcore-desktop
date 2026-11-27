@@ -1,5 +1,10 @@
 package com.foodcore.config;
 
+import com.foodcore.api.ApiServer;
+import com.foodcore.api.security.AuthRateLimiter;
+import com.foodcore.api.security.CorsPolicy;
+import com.foodcore.api.security.JwtService;
+import com.foodcore.api.security.TokenBlacklistService;
 import com.foodcore.controller.ArqueoCajaController;
 import com.foodcore.controller.ClientesController;
 import com.foodcore.controller.CobroModalController;
@@ -29,6 +34,7 @@ import com.foodcore.service.PersonalizacionProductoService;
 import com.foodcore.service.PlanillaService;
 import com.foodcore.service.VentaService;
 import com.foodcore.tx.TransactionManager;
+import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXMLLoader;
 import javafx.util.Callback;
 import org.junit.jupiter.api.Test;
@@ -146,5 +152,31 @@ class AppContainerTest {
         }
         assertTrue(loginLlamado.get());
         assertEquals(fakeAuth, custom.authService());
+    }
+
+    @Test
+    void closeDetieneServiciosDeRuntimeEIdempotentemente() throws Exception {
+        assertTrue(AppContainer.getDefault().canResolve(TokenBlacklistService.class));
+        assertTrue(AppContainer.getDefault().canResolve(ApiServer.class));
+
+        int puertoLibre;
+        try (java.net.ServerSocket ss = new java.net.ServerSocket(0)) {
+            puertoLibre = ss.getLocalPort();
+        }
+        ApiServer aislado = ApiServer.crearServidorAislado(
+                new JwtService("FoodCore-Container-Close-Test-32Bytes!!".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new CorsPolicy(java.util.Set.of()),
+                new AuthRateLimiter());
+        aislado.iniciar(puertoLibre, -1);
+        assertTrue(aislado.isRunning());
+
+        try (AppContainer container = AppContainer.withOverrides(Map.of(ApiServer.class, aislado))) {
+            assertSame(aislado, container.apiServer());
+            container.close();
+        }
+
+        org.junit.jupiter.api.Assertions.assertFalse(
+                aislado.isRunning(), "AppContainer.close() debe detener ApiServer administrado");
+        assertTrue(UiAsyncExecutor.isShutdown(), "AppContainer.close() debe cerrar UiAsyncExecutor");
     }
 }
