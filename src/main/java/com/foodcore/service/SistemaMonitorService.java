@@ -1,5 +1,6 @@
 package com.foodcore.service;
 
+import com.foodcore.model.dto.SystemHealthSnapshot;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ServidorSockets;
 
@@ -50,7 +51,7 @@ public class SistemaMonitorService {
             double ramPorcentaje,
             long discoLibreBytes,
             long discoTotalBytes,
-            double discoUsadoPorcentaje) {
+            double discoUsadoPorcentaje) implements SystemHealthSnapshot {
 
         public String uptimeFormateado() {
             return formatearDuracion(uptimeMillis);

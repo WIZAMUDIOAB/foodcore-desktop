@@ -1,5 +1,7 @@
 package com.foodcore.service;
 
+import com.foodcore.model.dto.SystemHealthSnapshot;
+
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -132,7 +134,7 @@ public final class AlertaService {
         GLOBAL.actualizarConfiguracion(nuevaConfig, persistirEnDisco);
     }
 
-    public static List<AlertaEmitida> evaluarGlobalSnapshot(SistemaMonitorService.EstadoSistemaSnapshot snapshot) {
+    public static List<AlertaEmitida> evaluarGlobalSnapshot(SystemHealthSnapshot snapshot) {
         return GLOBAL.evaluarSnapshot(snapshot);
     }
 
@@ -309,9 +311,9 @@ public final class AlertaService {
     }
 
     /**
-     * Evalúa una instantánea del sistema capturada por {@link SistemaMonitorService}.
+     * Evalúa una instantánea desacoplada de salud del sistema ({@link SystemHealthSnapshot}).
      */
-    public List<AlertaEmitida> evaluarSnapshot(SistemaMonitorService.EstadoSistemaSnapshot snapshot) {
+    public List<AlertaEmitida> evaluarSnapshot(SystemHealthSnapshot snapshot) {
         if (snapshot == null) {
             return List.of();
         }
