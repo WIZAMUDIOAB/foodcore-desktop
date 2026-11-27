@@ -12,6 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -228,8 +232,33 @@ class JdbcTransactionManagerUnitTest {
 
         ConnectionTracker connFallaAutoCommitFinally = crearConexionMock(true, false, true);
         JdbcTransactionManager txFinally = new JdbcTransactionManager(() -> connFallaAutoCommitFinally.proxy);
-        assertEquals("ok", txFinally.execute(conn -> "ok"));
-        assertEquals(1, connFallaAutoCommitFinally.commits.get());
+        Logger txLogger = Logger.getLogger(JdbcTransactionManager.class.getName());
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler captureHandler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record != null && record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        txLogger.addHandler(captureHandler);
+        try {
+            assertEquals("ok", txFinally.execute(conn -> "ok"));
+            assertEquals(1, connFallaAutoCommitFinally.commits.get());
+            assertTrue(warnings.stream().anyMatch(r -> r.getMessage() != null
+                    && r.getMessage().contains("No se pudo restaurar autoCommit previo")));
+        } finally {
+            txLogger.removeHandler(captureHandler);
+        }
     }
 
     @Test

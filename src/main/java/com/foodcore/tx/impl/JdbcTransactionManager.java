@@ -133,8 +133,11 @@ public class JdbcTransactionManager implements TransactionManager {
             } finally {
                 try {
                     conn.setAutoCommit(prevAutoCommit);
-                } catch (SQLException ignored) {
-                    // La conexión se cierra en el bloque try-with-resources
+                } catch (SQLException autoCommitEx) {
+                    LOGGER.log(Level.WARNING, String.format(
+                            "[idOperacion=%s] [intento=%d] No se pudo restaurar autoCommit previo (%s).",
+                            idOperacion, intento, prevAutoCommit
+                    ), autoCommitEx);
                 }
             }
         }
