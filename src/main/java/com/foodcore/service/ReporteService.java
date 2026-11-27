@@ -1,7 +1,7 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.ReporteDAO;
-import com.foodcore.dao.ReporteDAOImpl;
+import com.foodcore.dao.impl.ReporteDAOImpl;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
 import com.foodcore.dao.impl.FinanzasBiDAOImpl;
 import com.foodcore.model.AlertaVencimiento;

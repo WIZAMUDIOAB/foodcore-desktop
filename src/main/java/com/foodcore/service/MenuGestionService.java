@@ -1,9 +1,9 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.CategoriaDAO;
-import com.foodcore.dao.CategoriaDAOImpl;
+import com.foodcore.dao.impl.CategoriaDAOImpl;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
 import com.foodcore.util.ConexionBD;

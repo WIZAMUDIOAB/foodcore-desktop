@@ -1,12 +1,12 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.CategoriaDAO;
-import com.foodcore.dao.CategoriaDAOImpl;
+import com.foodcore.dao.impl.CategoriaDAOImpl;
 import com.foodcore.dao.InsumoDAO;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.RecetaDAO;
-import com.foodcore.dao.RecetaDAOImpl;
+import com.foodcore.dao.impl.RecetaDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.exception.InsumoNoEncontradoException;
 import com.foodcore.exception.NegocioException;

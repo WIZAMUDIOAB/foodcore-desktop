@@ -10,7 +10,7 @@ import com.foodcore.dao.HealthCheckDAO;
 import com.foodcore.dao.MesaDAO;
 import com.foodcore.dao.PedidoDAO;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.UsuarioDAO;
 import com.foodcore.dao.impl.UsuarioDAOImpl;
 import com.foodcore.dao.impl.HealthCheckDAOImpl;

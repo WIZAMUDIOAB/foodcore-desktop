@@ -3,7 +3,7 @@ package com.foodcore.service;
 import com.foodcore.dao.HistorialPrecioDAO;
 import com.foodcore.dao.InsumoDAO;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.HistorialPrecioDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.model.HistorialPrecio;

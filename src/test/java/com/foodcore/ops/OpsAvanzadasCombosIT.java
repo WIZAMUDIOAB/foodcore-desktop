@@ -9,7 +9,7 @@ import com.foodcore.controller.MenuController;
 import com.foodcore.controller.VentaController;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.exception.StockInsuficienteException;
 import com.foodcore.model.Categoria;

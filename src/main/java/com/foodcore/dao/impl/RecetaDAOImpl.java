@@ -1,4 +1,6 @@
-package com.foodcore.dao;
+package com.foodcore.dao.impl;
+
+import com.foodcore.dao.RecetaDAO;
 
 import com.foodcore.model.Receta;
 

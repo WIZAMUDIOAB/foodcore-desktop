@@ -232,6 +232,16 @@ class ServiceSolidArchitectureTest {
             assertFalse(Files.exists(source("dao").resolve(duplicado)),
                     "No debe existir DAO duplicado pasamanos en com.foodcore.dao: " + duplicado);
         }
+        try (var daoEntries = Files.list(source("dao"))) {
+            List<String> implsEnDao = daoEntries
+                    .filter(Files::isRegularFile)
+                    .map(p -> p.getFileName().toString())
+                    .filter(n -> n.endsWith("DAOImpl.java"))
+                    .toList();
+            assertTrue(implsEnDao.isEmpty(),
+                    "No deben existir *DAOImpl en com.foodcore.dao (reubicar en com.foodcore.dao.impl): "
+                            + implsEnDao);
+        }
 
         assertTrue(AuthService.class.isInterface(), "AuthService debe ser interfaz");
         assertTrue(VentaService.class.isInterface(), "VentaService debe ser interfaz");

@@ -3,7 +3,7 @@ package com.foodcore.ops;
 import com.foodcore.dao.impl.CajaDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.UsuarioDAOImpl;
 import com.foodcore.dao.impl.AsistenciaDAOImpl;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;

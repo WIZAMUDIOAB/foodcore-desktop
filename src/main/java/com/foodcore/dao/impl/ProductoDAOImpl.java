@@ -1,4 +1,6 @@
-package com.foodcore.dao;
+package com.foodcore.dao.impl;
+
+import com.foodcore.dao.ProductoDAO;
 
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Producto;
@@ -234,26 +236,13 @@ public class ProductoDAOImpl implements ProductoDAO {
             rs.getBigDecimal("costo_estimado"),
             rs.getBoolean("disponible")
         );
-        // Reemplazar con ResultSetColumnHelper al reubicar ProductoDAOImpl en com.foodcore.dao.impl (PR-24)
-        p.setImagenUrl(hasColumn(rs, "imagen_url") ? rs.getString("imagen_url") : null);
-        p.setEsMenuDelDia(hasColumn(rs, "es_menu_del_dia") && rs.getBoolean("es_menu_del_dia"));
-        Date fDisp = hasColumn(rs, "fecha_disponibilidad") ? rs.getDate("fecha_disponibilidad") : null;
+        p.setImagenUrl(ResultSetColumnHelper.getStringIfPresent(rs, "imagen_url"));
+        p.setEsMenuDelDia(ResultSetColumnHelper.getBooleanIfPresent(rs, "es_menu_del_dia", false));
+        Date fDisp = ResultSetColumnHelper.getDateIfPresent(rs, "fecha_disponibilidad");
         p.setFechaDisponibilidad(fDisp != null ? fDisp.toLocalDate() : null);
-        p.setEsCombo(hasColumn(rs, "es_combo") && rs.getBoolean("es_combo"));
+        p.setEsCombo(ResultSetColumnHelper.getBooleanIfPresent(rs, "es_combo", false));
         p.setNombreCategoria(rs.getString("nombre_cat"));
         return p;
-    }
-
-    private static boolean hasColumn(ResultSet rs, String columnName) throws SQLException {
-        java.sql.ResultSetMetaData meta = rs.getMetaData();
-        int count = meta.getColumnCount();
-        for (int i = 1; i <= count; i++) {
-            if (columnName.equalsIgnoreCase(meta.getColumnLabel(i))
-                    || columnName.equalsIgnoreCase(meta.getColumnName(i))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override

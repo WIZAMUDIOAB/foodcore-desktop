@@ -11,7 +11,7 @@ import com.foodcore.controller.VentaController;
 import com.foodcore.controller.KitchenDisplayController;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.ProductoPersonalizacionDAOImpl;
 import com.foodcore.dao.impl.VentaDAOImpl;
 import com.foodcore.exception.NegocioException;

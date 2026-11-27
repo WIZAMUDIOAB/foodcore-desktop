@@ -12,7 +12,7 @@ import com.foodcore.dao.HistorialPrecioDAO;
 import com.foodcore.dao.InsumoDAO;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.ProveedorDAO;
 import com.foodcore.dao.VentaDAO;
 import com.foodcore.dao.impl.ClienteDAOImpl;

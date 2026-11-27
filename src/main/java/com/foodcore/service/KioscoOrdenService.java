@@ -2,7 +2,7 @@ package com.foodcore.service;
 
 import com.foodcore.dao.PedidoDAO;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.DetallePedido;

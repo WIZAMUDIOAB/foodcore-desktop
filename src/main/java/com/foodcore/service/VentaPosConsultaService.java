@@ -9,7 +9,7 @@ import com.foodcore.dao.impl.ClienteDAOImpl;
 import com.foodcore.dao.impl.ComboDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.impl.ProductoPersonalizacionDAOImpl;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Cliente;
 import com.foodcore.model.DetallePedido;

@@ -8,7 +8,7 @@ import com.foodcore.controller.EstadoResultadosController;
 import com.foodcore.controller.ReportesAvanzadosController;
 import com.foodcore.controller.reportes.FilaReporteAvanzado;
 import com.foodcore.dao.impl.InsumoDAOImpl;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.CajaDAOImpl;
 import com.foodcore.dao.impl.ClienteDAOImpl;
 import com.foodcore.model.MovimientoCaja;

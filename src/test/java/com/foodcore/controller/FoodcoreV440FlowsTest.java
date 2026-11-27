@@ -6,7 +6,7 @@ import com.foodcore.api.ApiServer;
 import com.foodcore.dao.PedidoDAO;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.SolicitudAusenciaDAO;
 import com.foodcore.dao.impl.SolicitudAusenciaDAOImpl;
 import com.foodcore.exception.CodigoError;

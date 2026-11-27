@@ -8,7 +8,7 @@ import com.foodcore.api.security.CorsPolicy;
 import com.foodcore.api.security.JwtService;
 import com.foodcore.api.security.TokenBlacklistService;
 import com.foodcore.dao.impl.PedidoDAOImpl;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.MesaDAOImpl;
 import com.foodcore.model.Caja;
 import com.foodcore.model.DetallePedido;

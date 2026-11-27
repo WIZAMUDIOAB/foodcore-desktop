@@ -21,7 +21,7 @@ import com.foodcore.dao.impl.MesaDAOImpl;
 import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.impl.RolDAOImpl;
 import com.foodcore.dao.impl.UsuarioDAOImpl;
-import com.foodcore.dao.ReporteDAOImpl;
+import com.foodcore.dao.impl.ReporteDAOImpl;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.exception.PeriodoCerradoException;
