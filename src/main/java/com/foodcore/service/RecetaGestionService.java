@@ -25,9 +25,32 @@ import java.util.List;
  */
 public class RecetaGestionService {
 
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final InsumoDAO insumoDAO = new InsumoDAOImpl();
-    private final RecetaDAO recetaDAO = new RecetaDAOImpl();
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final ProductoDAO productoDAO;
+    private final InsumoDAO insumoDAO;
+    private final RecetaDAO recetaDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public RecetaGestionService() {
+        this(new ProductoDAOImpl(), new InsumoDAOImpl(), new RecetaDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public RecetaGestionService(ProductoDAO productoDAO,
+                                InsumoDAO insumoDAO,
+                                RecetaDAO recetaDAO,
+                                ConexionSupplier conexionSupplier) {
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.recetaDAO = recetaDAO != null ? recetaDAO : new RecetaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     /**
      * Catálogo necesario para la pantalla de recetas: platillos e insumos.
@@ -40,7 +63,7 @@ public class RecetaGestionService {
     }
 
     public CatalogoRecetaData listarCatalogosReceta() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             List<Producto> productos = productoDAO.listarTodos(conn);
             List<Insumo> insumos = insumoDAO.listarTodos(conn);
             return new CatalogoRecetaData(productos, insumos);
@@ -48,19 +71,19 @@ public class RecetaGestionService {
     }
 
     public List<Receta> listarPorProducto(int idProducto) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return recetaDAO.listarPorProducto(conn, idProducto);
         }
     }
 
     public void asociarInsumo(int idProducto, long idInsumo, BigDecimal cantidad) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             recetaDAO.asociarInsumo(conn, idProducto, idInsumo, cantidad);
         }
     }
 
     public void eliminarComponente(int idReceta) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             recetaDAO.eliminarComponente(conn, idReceta);
         }
     }

@@ -11,10 +11,29 @@ import java.util.List;
 
 public class SolicitudAusenciaConsultaService {
 
-    private final SolicitudAusenciaDAO solicitudDAO = new SolicitudAusenciaDAOImpl();
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final SolicitudAusenciaDAO solicitudDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public SolicitudAusenciaConsultaService() {
+        this(new SolicitudAusenciaDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public SolicitudAusenciaConsultaService(SolicitudAusenciaDAO solicitudDAO,
+                                            ConexionSupplier conexionSupplier) {
+        this.solicitudDAO = solicitudDAO != null ? solicitudDAO : new SolicitudAusenciaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     public List<SolicitudAusencia> listarSolicitudes(boolean esGerente, int idUsuario) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return esGerente ? solicitudDAO.listarTodas(conn) : solicitudDAO.listarPorUsuario(conn, idUsuario);
         }
     }

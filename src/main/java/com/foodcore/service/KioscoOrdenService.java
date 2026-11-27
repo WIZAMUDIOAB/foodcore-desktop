@@ -18,24 +18,44 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class KioscoOrdenService {
+
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private static final Logger LOGGER = Logger.getLogger(KioscoOrdenService.class.getName());
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final PedidoDAO pedidoDAO = new PedidoDAOImpl();
+    private final ProductoDAO productoDAO;
+    private final PedidoDAO pedidoDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public KioscoOrdenService() {
+        this(new ProductoDAOImpl(), new PedidoDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public KioscoOrdenService(ProductoDAO productoDAO, PedidoDAO pedidoDAO, ConexionSupplier conexionSupplier) {
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.pedidoDAO = pedidoDAO != null ? pedidoDAO : new PedidoDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     public List<Categoria> listarCategorias() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return productoDAO.listarCategorias(conn);
         }
     }
 
     public List<Producto> listarProductosDisponibles() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return productoDAO.listarProductosDisponibles(conn);
         }
     }
 
     public void registrarPedidoKiosco(Pedido ordenKiosco, List<DetallePedido> detalles) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             if (ordenKiosco.getIdUsuario() <= 0) {
                 ordenKiosco.setIdUsuario(ActorContext.resolveSystemActorId(conn));
             }

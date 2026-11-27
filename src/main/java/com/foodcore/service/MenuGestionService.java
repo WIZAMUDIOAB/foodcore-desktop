@@ -20,8 +20,29 @@ import java.util.List;
  */
 public class MenuGestionService {
 
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final CategoriaDAO categoriaDAO = new CategoriaDAOImpl();
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final ProductoDAO productoDAO;
+    private final CategoriaDAO categoriaDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public MenuGestionService() {
+        this(new ProductoDAOImpl(), new CategoriaDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public MenuGestionService(ProductoDAO productoDAO,
+                              CategoriaDAO categoriaDAO,
+                              ConexionSupplier conexionSupplier) {
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.categoriaDAO = categoriaDAO != null ? categoriaDAO : new CategoriaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     /**
      * Resultado de resolver una categoría por nombre: su identificador y, cuando
@@ -31,19 +52,19 @@ public class MenuGestionService {
     }
 
     public List<Categoria> listarCategoriasProductos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return productoDAO.listarCategorias(conn);
         }
     }
 
     public void actualizarProducto(Producto p) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             productoDAO.actualizar(conn, p);
         }
     }
 
     public void crearProducto(Producto p) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             productoDAO.crear(conn, p);
         }
     }
@@ -53,7 +74,7 @@ public class MenuGestionService {
      * si no existe la crea y devuelve tanto su ID como la instancia creada.
      */
     public CategoriaResultado resolverOCrearCategoria(String nombreCategoria) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             Categoria existente = null;
             List<Categoria> enBD = categoriaDAO.listarTodas(conn);
             for (Categoria c : enBD) {

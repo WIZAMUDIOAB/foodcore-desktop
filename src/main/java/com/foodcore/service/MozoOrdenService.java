@@ -21,11 +21,35 @@ import java.util.logging.Logger;
  */
 public class MozoOrdenService {
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private static final Logger LOGGER = Logger.getLogger(MozoOrdenService.class.getName());
 
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final ProductoPersonalizacionDAO personalizacionDAO = new ProductoPersonalizacionDAOImpl();
-    private final ComboDAO comboDAO = new ComboDAOImpl();
+    private final ProductoDAO productoDAO;
+    private final ProductoPersonalizacionDAO personalizacionDAO;
+    private final ComboDAO comboDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public MozoOrdenService() {
+        this(new ProductoDAOImpl(), new ProductoPersonalizacionDAOImpl(),
+                new ComboDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public MozoOrdenService(ProductoDAO productoDAO,
+                            ProductoPersonalizacionDAO personalizacionDAO,
+                            ComboDAO comboDAO,
+                            ConexionSupplier conexionSupplier) {
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.personalizacionDAO = personalizacionDAO != null ? personalizacionDAO : new ProductoPersonalizacionDAOImpl();
+        this.comboDAO = comboDAO != null ? comboDAO : new ComboDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     /**
      * Lista los productos disponibles con sus opciones de personalización.
@@ -33,7 +57,7 @@ public class MozoOrdenService {
      * para que la vista pueda aplicar su catálogo de respaldo.
      */
     public List<Producto> listarProductosDisponiblesConOpciones() {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             if (conn == null) {
                 return List.of();
             }

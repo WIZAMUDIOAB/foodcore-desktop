@@ -22,29 +22,50 @@ import java.util.stream.Collectors;
  */
 public class ProveedorGestionService {
 
-    private final ProveedorDAO proveedorDAO = new ProveedorDAOImpl();
-    private final InsumoDAO insumoDAO = new InsumoDAOImpl();
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final ProveedorDAO proveedorDAO;
+    private final InsumoDAO insumoDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public ProveedorGestionService() {
+        this(new ProveedorDAOImpl(), new InsumoDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public ProveedorGestionService(ProveedorDAO proveedorDAO,
+                                   InsumoDAO insumoDAO,
+                                   ConexionSupplier conexionSupplier) {
+        this.proveedorDAO = proveedorDAO != null ? proveedorDAO : new ProveedorDAOImpl();
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     public List<Proveedor> listarTodos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return proveedorDAO.listarTodos(conn);
         }
     }
 
     public void actualizar(Proveedor p) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             proveedorDAO.actualizar(conn, p);
         }
     }
 
     public void insertar(Proveedor p) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             proveedorDAO.insertar(conn, p);
         }
     }
 
     public void cambiarEstado(int idProveedor, boolean nuevoEstado) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             proveedorDAO.cambiarEstado(conn, idProveedor, nuevoEstado);
         }
     }
@@ -55,7 +76,7 @@ public class ProveedorGestionService {
      * insumos como respaldo para la orden de compra.
      */
     public List<Insumo> listarInsumosStockBajo(int limiteFallback) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             List<Insumo> todos = insumoDAO.listarTodos(conn);
             List<Insumo> stockBajo = todos.stream()
                     .filter(i -> i.getStockActualDisponible() != null && i.getStockMinimo() != null
