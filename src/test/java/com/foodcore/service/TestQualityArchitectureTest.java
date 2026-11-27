@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -57,6 +58,50 @@ class TestQualityArchitectureTest {
         assertTrue(
                 violaciones.isEmpty(),
                 () -> "Se encontraron patrones prohibidos en pruebas:\n" + String.join("\n", violaciones)
+        );
+    }
+
+    private static final Pattern PATRON_NOW_NO_DETERMINISTA =
+            Pattern.compile("\\bLocalDate(?:Time)?\\s*\\.\\s*now\\s*\\(");
+    private static final java.util.Set<String> SUITES_UNITARIAS_SIN_NOW = java.util.Set.of(
+            "AppBootstrapTimeoutTest.java",
+            "AutorizacionServiceTest.java",
+            "CrmFidelizacionReglasTest.java",
+            "HardeningAuthApiSecurityTest.java"
+    );
+
+    @Test
+    @DisplayName("PR-47 (§7.5): Los tests unitarios no usan LocalDate.now() ni LocalDateTime.now()")
+    void ceroRelojNoDeterministaEnUnitTests() throws IOException {
+        assertTrue(Files.isDirectory(TEST_ROOT), "Debe existir src/test/java");
+
+        List<String> violaciones = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(TEST_ROOT)) {
+            List<Path> archivosUnitarios = walk
+                    .filter(Files::isRegularFile)
+                    .filter(p -> {
+                        String nombre = p.getFileName().toString();
+                        return nombre.endsWith("UnitTest.java") || SUITES_UNITARIAS_SIN_NOW.contains(nombre);
+                    })
+                    .sorted()
+                    .toList();
+
+            assertFalse(archivosUnitarios.isEmpty(), "Deben existir suites unitarias verificables");
+            for (Path archivo : archivosUnitarios) {
+                String codigoLimpio = limpiarComentariosYLiterales(Files.readString(archivo, StandardCharsets.UTF_8));
+                Matcher matcher = PATRON_NOW_NO_DETERMINISTA.matcher(codigoLimpio);
+                String rutaNormalizada = archivo.toString().replace('\\', '/');
+                while (matcher.find()) {
+                    int linea = calcularNumeroLinea(codigoLimpio, matcher.start());
+                    violaciones.add(rutaNormalizada + ":" + linea + " -> " + matcher.group().trim());
+                }
+            }
+        }
+
+        assertTrue(
+                violaciones.isEmpty(),
+                () -> "Tests unitarios deben inyectar Clock/fechas fijas en vez de *.now():\n"
+                        + String.join("\n", violaciones)
         );
     }
 

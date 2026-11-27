@@ -1,8 +1,10 @@
 # ==============================================================================
-# FoodCore ERP v5.7.1 - Ejemplo de configuracion segura para MySQL 8.0
+# FoodCore ERP v5.8.0 - Ejemplo de configuracion segura para MySQL 8.0
 # Copiar a my.ini / /etc/mysql/mysql.conf.d/foodcore.cnf en el servidor anfitrion.
 # Aislar el puerto 3306 exclusivamente a loopback local (127.0.0.1);
 # en topologias LAN restringir por firewall y exigir TLS (require_secure_transport=ON).
+# Formula recomendada de conexiones:
+#   max_connections >= (hikari.maximumPoolSize * terminales) + 20
 # ==============================================================================
 [mysqld]
 port=3306
@@ -13,4 +15,6 @@ character-set-server=utf8mb4
 collation-server=utf8mb4_0900_ai_ci
 default-time-zone=-05:00
 innodb_lock_wait_timeout=10
+innodb_buffer_pool_size=512M
+max_connections=150
 transaction-isolation=REPEATABLE-READ
