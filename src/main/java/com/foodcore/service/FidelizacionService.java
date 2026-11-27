@@ -47,19 +47,28 @@ public class FidelizacionService {
     private final FidelizacionDAO fidelizacionDAO;
     private final ClienteDAO clienteDAO;
     private final TransactionManager tx;
+    private final JdbcTransactionManager.ConnectionSupplier connectionSupplier;
 
     public FidelizacionService() {
         this(new FidelizacionDAOImpl(), new ClienteDAOImpl());
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO) {
-        this(fidelizacionDAO, clienteDAO, new JdbcTransactionManager());
+        this(fidelizacionDAO, clienteDAO, new JdbcTransactionManager(), ConexionBD::getConnection);
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO, TransactionManager tx) {
+        this(fidelizacionDAO, clienteDAO, tx, ConexionBD::getConnection);
+    }
+
+    public FidelizacionService(FidelizacionDAO fidelizacionDAO,
+                               ClienteDAO clienteDAO,
+                               TransactionManager tx,
+                               JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
         this.fidelizacionDAO = fidelizacionDAO;
         this.clienteDAO = clienteDAO;
         this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.connectionSupplier = connectionSupplier != null ? connectionSupplier : ConexionBD::getConnection;
     }
 
     /**
@@ -69,7 +78,7 @@ public class FidelizacionService {
         if (idCliente <= 0 || totalVenta == null || totalVenta.compareTo(BigDecimal.ZERO) <= 0) {
             return 0;
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return acumularPuntosPorVenta(conn, idCliente, idVenta, totalVenta);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al acumular puntos para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});
@@ -319,7 +328,7 @@ public class FidelizacionService {
             return Optional.empty();
         }
 
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             Optional<Cliente> optCliente = clienteDAO.buscarPorId(conn, idCliente);
             if (optCliente.isEmpty()) {
                 return Optional.empty();
@@ -369,7 +378,7 @@ public class FidelizacionService {
     }
 
     public boolean marcarCuponUsado(String codigoCupon) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.marcarCuponUsado(conn, codigoCupon);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al marcar cupon como usado: {0}", e.getMessage());
@@ -378,7 +387,7 @@ public class FidelizacionService {
     }
 
     public boolean marcarCuponUsado(String codigoCupon, int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.marcarCuponUsado(conn, codigoCupon, idCliente);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al marcar cupon como usado para cliente {0}: {1}",
@@ -388,26 +397,29 @@ public class FidelizacionService {
     }
 
     public Optional<CuponCumpleanos> buscarCuponPorCodigo(String codigo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.buscarCuponPorCodigo(conn, codigo);
-        } catch (SQLException e) {
-            return Optional.empty();
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error buscando cupón por código", ex);
+            throw new IllegalStateException("Error buscando cupón por código: " + ex.getMessage(), ex);
         }
     }
 
     public List<FidelizacionMovimiento> listarHistorialCliente(int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarPorCliente(conn, idCliente);
-        } catch (SQLException e) {
-            return List.of();
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error listando historial de fidelización para cliente " + idCliente, ex);
+            throw new IllegalStateException("Error listando historial de fidelización: " + ex.getMessage(), ex);
         }
     }
 
     public int obtenerPuntosCliente(int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.obtenerPuntosActuales(conn, idCliente);
-        } catch (SQLException e) {
-            return 0;
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error consultando puntos para cliente " + idCliente, ex);
+            throw new IllegalStateException("Error consultando puntos del cliente: " + ex.getMessage(), ex);
         }
     }
 
@@ -415,7 +427,7 @@ public class FidelizacionService {
         if (idCliente <= 0) {
             return List.of();
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarUltimasComprasCliente(conn, idCliente, limite);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error listando últimas compras para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});
@@ -427,7 +439,7 @@ public class FidelizacionService {
         if (idCliente <= 0) {
             return List.of();
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarHistorialPuntos(conn, idCliente);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error listando historial de puntos para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});

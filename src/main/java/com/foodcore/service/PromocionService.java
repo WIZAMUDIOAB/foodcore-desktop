@@ -1,9 +1,13 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.ProductoDAO;
+import com.foodcore.dao.ProductoDAOImpl;
 import com.foodcore.dao.PromocionDAO;
 import com.foodcore.dao.impl.PromocionDAOImpl;
 import com.foodcore.model.DetalleVenta;
+import com.foodcore.model.Producto;
 import com.foodcore.model.Promocion;
+import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
 
 import java.math.BigDecimal;
@@ -14,7 +18,10 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -23,17 +30,27 @@ public class PromocionService {
 
     private static final Logger LOGGER = Logger.getLogger(PromocionService.class.getName());
     private final PromocionDAO promocionDAO;
+    private final ProductoDAO productoDAO;
+    private final JdbcTransactionManager.ConnectionSupplier connectionSupplier;
 
     public PromocionService() {
-        this(new PromocionDAOImpl());
+        this(new PromocionDAOImpl(), new ProductoDAOImpl(), ConexionBD::getConnection);
     }
 
     public PromocionService(PromocionDAO promocionDAO) {
+        this(promocionDAO, new ProductoDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public PromocionService(PromocionDAO promocionDAO,
+                            ProductoDAO productoDAO,
+                            JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
         this.promocionDAO = promocionDAO;
+        this.productoDAO = Objects.requireNonNull(productoDAO, "productoDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "connectionSupplier requerido");
     }
 
     public List<Promocion> listarTodas() {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.listarTodas(conn);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al listar promociones: {0}", e.getMessage());
@@ -42,7 +59,7 @@ public class PromocionService {
     }
 
     public List<Promocion> listarActivas() {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.listarActivas(conn);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al listar promociones activas: {0}", e.getMessage());
@@ -51,7 +68,7 @@ public class PromocionService {
     }
 
     public int crearPromocion(Promocion promo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.crear(conn, promo);
         } catch (SQLException e) {
             throw new RuntimeException("Error al crear promocion: " + e.getMessage(), e);
@@ -59,7 +76,7 @@ public class PromocionService {
     }
 
     public boolean actualizarPromocion(Promocion promo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.actualizar(conn, promo);
         } catch (SQLException e) {
             throw new RuntimeException("Error al actualizar promocion: " + e.getMessage(), e);
@@ -67,7 +84,7 @@ public class PromocionService {
     }
 
     public boolean cambiarEstado(int idPromocion, boolean activo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.cambiarEstado(conn, idPromocion, activo);
         } catch (SQLException e) {
             throw new RuntimeException("Error al cambiar estado de promocion: " + e.getMessage(), e);
@@ -75,10 +92,11 @@ public class PromocionService {
     }
 
     public Optional<Promocion> buscarPorCodigo(String codigo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.buscarPorCodigo(conn, codigo);
-        } catch (SQLException e) {
-            return Optional.empty();
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error al buscar promoción por código: " + codigo, ex);
+            throw new IllegalStateException("Error al buscar promoción por código: " + ex.getMessage(), ex);
         }
     }
 
@@ -254,19 +272,22 @@ public class PromocionService {
         }
     }
 
-    private java.util.Map<Integer, Integer> obtenerMapaProductoCategoria() {
-        java.util.Map<Integer, Integer> map = new java.util.HashMap<>();
-        // Valores base por defecto
-        map.put(1, 1); // Hamburguesa Clásica -> Cat 1
-        map.put(2, 2); // Alitas BBQ -> Cat 2
-        map.put(3, 3); // Gaseosa -> Cat 3
-        try (Connection conn = ConexionBD.getConnection()) {
-            com.foodcore.dao.ProductoDAO dao = new com.foodcore.dao.ProductoDAOImpl();
-            for (com.foodcore.model.Producto p : dao.listarTodos(conn)) {
+    private Map<Integer, Integer> obtenerMapaProductoCategoria() {
+        Map<Integer, Integer> map = new HashMap<>();
+        if (Boolean.getBoolean("foodcore.demoFallback")) {
+            map.put(1, 1);
+            map.put(2, 2);
+            map.put(3, 3);
+        }
+        try (Connection conn = connectionSupplier.getConnection()) {
+            for (Producto p : productoDAO.listarTodos(conn)) {
                 map.put(p.getIdProducto(), p.getIdCategoria());
             }
         } catch (SQLException | RuntimeException ex) {
-            LOGGER.log(Level.WARNING, "Usando categorías base de respaldo al cargar mapa producto-categoría", ex);
+            LOGGER.log(Level.WARNING, "Error cargando mapa producto-categoría para promociones", ex);
+            if (!Boolean.getBoolean("foodcore.demoFallback")) {
+                throw new IllegalStateException("Error cargando categorías de productos: " + ex.getMessage(), ex);
+            }
         }
         return map;
     }

@@ -284,14 +284,15 @@ public final class AppContainer {
         reg.put(AusenciasVacacionesService.class, ausenciasService);
 
         // Servicios de soporte a controladores
-        reg.put(PromocionService.class, new PromocionService(promocionDAO));
+        reg.put(PromocionService.class, new PromocionService(promocionDAO, productoDAO,
+                com.foodcore.util.ConexionBD::getConnection));
         reg.put(VentaPosConsultaService.class, new VentaPosConsultaService());
         reg.put(MozoOrdenService.class, new MozoOrdenService());
         reg.put(OnboardingService.class, new OnboardingService());
         reg.put(ClienteGestionService.class, new ClienteGestionService(clienteDAO));
         reg.put(ProveedorGestionService.class, new ProveedorGestionService());
         reg.put(CuentasPorCobrarService.class, new CuentasPorCobrarService(cuentaPorCobrarDAO, cajaDAO));
-        reg.put(CuentasPorPagarService.class, new CuentasPorPagarService());
+        reg.put(CuentasPorPagarService.class, new CuentasPorPagarService(cuentaPorPagarDAO, cajaDAO));
         reg.put(HistorialPreciosService.class, new HistorialPreciosService());
         reg.put(FinanzasBiService.class, new FinanzasBiService(finanzasBiDAO));
         reg.put(ExportacionContableService.class,
