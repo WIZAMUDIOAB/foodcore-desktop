@@ -41,25 +41,27 @@ Estados permitidos: `PENDIENTE`, `EN ANÁLISIS`, `EN IMPLEMENTACIÓN`, `IMPLEMEN
 | ID | Prioridad | Hallazgo | Estado | Solución | Tests | Evidencia | Riesgo residual |
 |---|---|---|---|---|---|---|---|
 | F-FIN-005 | P1 | KPIs financieros API en `.doubleValue()` (`api/ReportesController`) | PENDIENTE | — | — | `api/ReportesController.java:154,156,205,236,285` | Medio |
-| F-FIN-013 | P1 | 12 `.doubleValue()` en `ExportacionContableService` | PENDIENTE | — | — | `ExportacionContableService.java:134-136,150-151` | Medio |
-| F-ERR-003..006,008..009,011,019..024,026..028 | P1/P2 | `catch (SQLException ignored)` en DAOs (`Combo`, `Pedido`, `Usuario`, `Producto`, `Cliente`) | PENDIENTE | — | — | Ver Anexo B del checklist forense | Medio |
-| F-ERR-016 | P1 | `catch (SQLException ignored)` restaurando `autoCommit` en `JdbcTransactionManager` | PENDIENTE | — | — | `JdbcTransactionManager.java:136` | Medio |
-| F-ERR-035..039,041 | P1 | `catch` silenciosos en `CuentasPorPagarService`, `FidelizacionService`, `PromocionService`, `RolGestionService` | PENDIENTE | — | — | Ver Anexo B | Medio |
+| F-FIN-013 | P1 | 12 `.doubleValue()` en `ExportacionContableService` | VALIDADO | PR-15 (`2f8f460`): migrado a `ExcelMoneyCellWriter.writeMoney` + extraído `ExportacionContableDAO` | `ExportacionContablePrecisionTest`, `PrecisionMonetariaBigDecimalTest`, `SpecFoodcoreV20Subfase4ATest` | `ExportacionContableService.java`, `ExportacionContableDAOImpl.java` | Bajo |
+| F-ERR-003..006,008..009,011,019..024,026..028 | P1/P2 | `catch (SQLException ignored)` en DAOs (`Combo`, `Pedido`, `Usuario`, `Producto`, `Cliente`) | VALIDADO | PR-16 (`5e19ae2`): reemplazados con `ResultSetColumnHelper` y propagación real de errores SQL | `ResultSetColumnHelperTest`, 5 suites Failsafe IT (`27/27`), `ServiceSolidArchitectureTest` | `ComboDAOImpl`, `PedidoDAOImpl`, `UsuarioDAOImpl`, `ProductoDAOImpl`, `ClienteDAOImpl` | Bajo |
+| F-ERR-016 | P1 | `catch (SQLException ignored)` restaurando `autoCommit` en `JdbcTransactionManager` | VALIDADO | PR-17 (`1d9e9ae`): registro explícito `Level.WARNING` con `idOperacion` e intento | `JdbcTransactionManagerUnitTest` (`7/7`) | `JdbcTransactionManager.java:134-141` | Bajo |
+| F-ERR-035..039,041 | P1 | `catch` silenciosos en `CuentasPorPagarService`, `FidelizacionService`, `PromocionService`, `RolGestionService` | VALIDADO | PR-18 (`c4b0fb1`): logging `WARNING`, propagación explícita `IllegalStateException`, inyección DAO/Supplier y gating `demoFallback` | `CuentasPorPagarServiceUnitTest`, `RolGestionServiceUnitTest`, `FidelizacionServiceUnitTest`, `PromocionServiceUnitTest`, `SpecFoodcoreV20Subfase4DTest` | 4 servicios en `com.foodcore.service` + `AppContainer.java` | Bajo |
 | F-ARCH-001..012 | P1 | 12 ciclos elementales de clases en 3 SCCs (`api`, `KDS`, `Alerta/Monitor`) | PENDIENTE | — | — | §6.1 del checklist forense | Medio |
 | F-ARCH-013 | P1 | SCC masivo de 25 paquetes (12 pares bidireccionales directos) | PENDIENTE | — | — | §6.2 del checklist forense | Alto |
 | F-ARCH-016..032 | P1/P2 | 17 servicios en `service/**` con `PreparedStatement` directo | PENDIENTE | — | — | §5.3 del checklist forense | Medio |
 | F-ARCH-033,034,037,038 | P1/P2 | SQL crudo en `api/ReportesController`, `TokenBlacklistService`, `OutboxRepository`, `TerminalAuthService` | PENDIENTE | — | — | §5.3 del checklist forense | Medio |
 | F-ARCH-039 | P1 | Campos estáticos mutables / singletons globales en 10 clases | PENDIENTE | — | — | §5.3 del checklist forense | Medio |
 | F-ARCH-040 | P1 | 4 `*DAOImpl` mal ubicadas en `com.foodcore.dao` | PENDIENTE | — | — | `CategoriaDAOImpl`, `ProductoDAOImpl`, `RecetaDAOImpl`, `ReporteDAOImpl` | Medio |
-| F-CONC-004..005 | P1 | `setAutoCommit(false)` manual en `DemoDataService` y `AusenciasVacacionesServiceImpl` | PENDIENTE | — | — | `DemoDataService.java:84,129`, `AusenciasVacacionesServiceImpl.java:131` | Medio |
+| F-CONC-004 | P1 | `setAutoCommit(false)` manual en `DemoDataService` | PENDIENTE | — | — | `DemoDataService.java:84,129` | Medio |
+| F-CONC-005, F-FIN-012 | P1/P2 | `setAutoCommit(false)` manual y `double DIAS_POR_MES` en `AusenciasVacacionesServiceImpl` | VALIDADO | PR-32 (`2b81238`): centralizado en `TransactionManager` y cálculo `BigDecimal("2.50")` | `AusenciasVacacionesServiceUnitTest`, `AusenciasVacacionesServiceTest`, `AppContainerTest` | `AusenciasVacacionesServiceImpl.java`, `AppContainer.java` | Bajo |
 | F-CONC-010..014,018..023 | P1 | Rutas síncronas en controladores secundarios y guardrail superficial | PENDIENTE | — | — | `ControllerThreadingArchitectureTest.java:181` y 22 controladores | Medio |
-| F-TEST-002,008 | P1 | Gate `tx.impl` bajo (`0.54`) y guardrail method-level pendiente | PENDIENTE | — | — | `pom.xml:342`, `ControllerThreadingArchitectureTest.java:181` | Medio |
+| F-TEST-002 | P1 | Gate `tx.impl` bajo (`0.54`) en `pom.xml` | VALIDADO | PR-17 (`1d9e9ae`): umbral `LINE` elevado a `0.85` (cobertura medida `85.87% LINE / 95.00% BRANCH`) | `JdbcTransactionManagerUnitTest` + `jacoco:check` | `pom.xml:342` | Bajo |
+| F-TEST-008 | P1 | Guardrail method-level de hilos en controladores pendiente | PENDIENTE | — | — | `ControllerThreadingArchitectureTest.java:181` | Medio |
 
 ## Ola 5 — Cobertura, Reloj Determinista, Gates y Controles P2
 
 | ID | Prioridad | Hallazgo | Estado | Solución | Tests | Evidencia | Riesgo residual |
 |---|---|---|---|---|---|---|---|
-| F-FIN-004,006,012,014..020 | P2 | Usos menores/secundarios de `double`/`.doubleValue()` en API/POI/Charts | PENDIENTE | — | — | §5.1 del checklist forense | Bajo |
+| F-FIN-004,006,014..020 | P2 | Usos menores/secundarios de `double`/`.doubleValue()` en API/POI/Charts (`F-FIN-012` cerrado en PR-32) | PENDIENTE | — | — | §5.1 del checklist forense | Bajo |
 | F-ERR-001,010,012..015,017..018,025,040 | P2 | `catch` vacíos/silenciosos menores | PENDIENTE | — | — | §5.2 del checklist forense | Bajo |
 | F-ARCH-035,042 | P2 | Migración versionada SQLite y eliminación hook `ForTest` en `ConfiguracionFidelizacion` | PENDIENTE | — | — | `LocalDatabaseManager.java`, `ConfiguracionFidelizacion.java:72-86` | Bajo |
 | F-ARCH-043..045, F-TEST-009,022 | P2 | Controles v1.0 (`super.*`, `AuthService`, `idCaja=1`, `Thread.sleep`, `@Order`) | NO REPRODUCIBLE | Verificados ausentes en código `v5.8.0` | `ServiceSolidArchitectureTest`, `TestQualityArchitectureTest` | 0 coincidencias en `src/` | Nulo |
