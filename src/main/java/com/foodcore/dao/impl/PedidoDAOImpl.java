@@ -126,11 +126,9 @@ public class PedidoDAOImpl implements PedidoDAO {
         p.setIdUsuario(rs.getInt("id_usuario"));
         int c = rs.getInt("id_cliente");
         p.setIdCliente(rs.wasNull() ? null : c);
-        try {
-            long idMesaVal = rs.getLong("id_mesa");
-            p.setIdMesa(rs.wasNull() ? null : (int) idMesaVal);
-        } catch (SQLException ignored) {
-            // Compatibilidad con esquemas sin columna id_mesa
+        Long idMesaVal = ResultSetColumnHelper.getLongIfPresent(rs, "id_mesa");
+        if (idMesaVal != null) {
+            p.setIdMesa(idMesaVal.intValue());
         }
         p.setNumeroMesa(rs.getString("numero_mesa"));
         Timestamp fa = rs.getTimestamp("fecha_hora");
@@ -139,23 +137,31 @@ public class PedidoDAOImpl implements PedidoDAO {
         }
         p.setEstado(rs.getString("estado"));
         p.setTotal(rs.getBigDecimal("total"));
-        try {
-            p.setIdempotencyKey(rs.getString("idempotency_key"));
-        } catch (SQLException ignored) {
-            // Compatibilidad
-        }
-        try {
+        p.setIdempotencyKey(ResultSetColumnHelper.getStringIfPresent(rs, "idempotency_key"));
+        if (ResultSetColumnHelper.hasColumn(rs, "tipo_pedido")) {
             p.setTipoPedido(rs.getString("tipo_pedido"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "cliente_nombre")) {
             p.setClienteNombre(rs.getString("cliente_nombre"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "cliente_telefono")) {
             p.setClienteTelefono(rs.getString("cliente_telefono"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "cliente_direccion")) {
             p.setClienteDireccion(rs.getString("cliente_direccion"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "cliente_referencia")) {
             p.setClienteReferencia(rs.getString("cliente_referencia"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "costo_envio")) {
             p.setCostoEnvio(rs.getBigDecimal("costo_envio"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "repartidor")) {
             p.setRepartidor(rs.getString("repartidor"));
-            int idCreador = rs.getInt("id_usuario_creador");
-            p.setIdUsuarioCreador(rs.wasNull() ? p.getIdUsuario() : idCreador);
-        } catch (SQLException ignored) {
-            // Columnas extendidas opcionales
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "id_usuario_creador")) {
+            Integer idCreador = ResultSetColumnHelper.getIntIfPresent(rs, "id_usuario_creador");
+            p.setIdUsuarioCreador(idCreador != null ? idCreador : p.getIdUsuario());
         }
         return p;
     }
@@ -701,8 +707,6 @@ public class PedidoDAOImpl implements PedidoDAO {
                     return Optional.ofNullable(rs.getString("numero"));
                 }
             }
-        } catch (SQLException ignored) {
-            // Compatibilidad si la tabla mesa aún no existe en esquema reducido
         }
         return Optional.empty();
     }
@@ -722,7 +726,7 @@ public class PedidoDAOImpl implements PedidoDAO {
         }
     }
 
-    private Optional<Integer> buscarIdMesaPorNumero(Connection conn, String numeroMesa) {
+    private Optional<Integer> buscarIdMesaPorNumero(Connection conn, String numeroMesa) throws SQLException {
         String sql = "SELECT id_mesa FROM mesa WHERE numero = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, numeroMesa);
@@ -731,8 +735,6 @@ public class PedidoDAOImpl implements PedidoDAO {
                     return Optional.of(rs.getInt("id_mesa"));
                 }
             }
-        } catch (SQLException ignored) {
-            // Si el número de mesa no corresponde a una fila en mesa (e.g. M01, DELIVERY), queda null
         }
         return Optional.empty();
     }

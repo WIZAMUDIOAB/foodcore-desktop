@@ -237,11 +237,10 @@ public class ComboDAOImpl implements ComboDAO {
         if (ts != null) {
             c.setCreadoEn(ts.toLocalDateTime());
         }
-        try {
-            c.setCodigo(rs.getString("codigo_prod"));
-            c.setIdCategoria(rs.getInt("id_categoria"));
-        } catch (SQLException ignored) {
-            // Columnas opcionales si no hay JOIN
+        c.setCodigo(ResultSetColumnHelper.getStringIfPresent(rs, "codigo_prod"));
+        Integer idCat = ResultSetColumnHelper.getIntIfPresent(rs, "id_categoria");
+        if (idCat != null) {
+            c.setIdCategoria(idCat);
         }
         return c;
     }

@@ -234,31 +234,26 @@ public class ProductoDAOImpl implements ProductoDAO {
             rs.getBigDecimal("costo_estimado"),
             rs.getBoolean("disponible")
         );
-        try {
-            p.setImagenUrl(rs.getString("imagen_url"));
-        } catch (SQLException ignored) {
-            p.setImagenUrl(null);
-        }
-        try {
-            p.setEsMenuDelDia(rs.getBoolean("es_menu_del_dia"));
-        } catch (SQLException ignored) {
-            p.setEsMenuDelDia(false);
-        }
-        try {
-            Date fDisp = rs.getDate("fecha_disponibilidad");
-            if (fDisp != null) {
-                p.setFechaDisponibilidad(fDisp.toLocalDate());
-            }
-        } catch (SQLException ignored) {
-            p.setFechaDisponibilidad(null);
-        }
-        try {
-            p.setEsCombo(rs.getBoolean("es_combo"));
-        } catch (SQLException ignored) {
-            p.setEsCombo(false);
-        }
+        // Reemplazar con ResultSetColumnHelper al reubicar ProductoDAOImpl en com.foodcore.dao.impl (PR-24)
+        p.setImagenUrl(hasColumn(rs, "imagen_url") ? rs.getString("imagen_url") : null);
+        p.setEsMenuDelDia(hasColumn(rs, "es_menu_del_dia") && rs.getBoolean("es_menu_del_dia"));
+        Date fDisp = hasColumn(rs, "fecha_disponibilidad") ? rs.getDate("fecha_disponibilidad") : null;
+        p.setFechaDisponibilidad(fDisp != null ? fDisp.toLocalDate() : null);
+        p.setEsCombo(hasColumn(rs, "es_combo") && rs.getBoolean("es_combo"));
         p.setNombreCategoria(rs.getString("nombre_cat"));
         return p;
+    }
+
+    private static boolean hasColumn(ResultSet rs, String columnName) throws SQLException {
+        java.sql.ResultSetMetaData meta = rs.getMetaData();
+        int count = meta.getColumnCount();
+        for (int i = 1; i <= count; i++) {
+            if (columnName.equalsIgnoreCase(meta.getColumnLabel(i))
+                    || columnName.equalsIgnoreCase(meta.getColumnName(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

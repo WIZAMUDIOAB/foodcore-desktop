@@ -359,35 +359,37 @@ public class UsuarioDAOImpl implements UsuarioDAO {
         u.setNombreEmpleado(rs.getString("empleado_nombre"));
 
         mapearCamposBloqueoYLogin(rs, u);
-        try {
-            mapearCamposPinYSeguridad(rs, u);
+        mapearCamposPinYSeguridad(rs, u);
+        if (ResultSetColumnHelper.hasColumn(rs, "sueldo_base")) {
             BigDecimal sueldo = rs.getBigDecimal("sueldo_base");
             u.setSueldoBase(sueldo != null
                     ? sueldo.setScale(2, RoundingMode.HALF_UP)
                     : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "horario_laboral")) {
             u.setHorarioLaboral(rs.getString("horario_laboral"));
-            Time te = rs.getTime("hora_entrada_programada");
-            if (te != null) {
-                u.setHoraEntradaProgramada(te.toLocalTime());
-            }
-            Time ts = rs.getTime("hora_salida_programada");
-            if (ts != null) {
-                u.setHoraSalidaProgramada(ts.toLocalTime());
-            }
-        } catch (SQLException ignored) {
-            // Compatibilidad con esquemas sin columnas extendidas de RRHH
+        }
+        Time te = ResultSetColumnHelper.getTimeIfPresent(rs, "hora_entrada_programada");
+        if (te != null) {
+            u.setHoraEntradaProgramada(te.toLocalTime());
+        }
+        Time ts = ResultSetColumnHelper.getTimeIfPresent(rs, "hora_salida_programada");
+        if (ts != null) {
+            u.setHoraSalidaProgramada(ts.toLocalTime());
         }
         return u;
     }
 
-    private void mapearCamposBloqueoYLogin(ResultSet rs, Usuario u) {
-        try {
-            u.setIntentosFallidos(rs.getInt("intentos_fallidos"));
+    private void mapearCamposBloqueoYLogin(ResultSet rs, Usuario u) throws SQLException {
+        Integer intentos = ResultSetColumnHelper.getIntIfPresent(rs, "intentos_fallidos");
+        u.setIntentosFallidos(intentos != null ? intentos : 0);
+        if (ResultSetColumnHelper.hasColumn(rs, "bloqueado_hasta")) {
             u.setBloqueadoHasta(leerFechaLima(rs, "bloqueado_hasta"));
-            u.setCambioPasswordRequerido(rs.getBoolean("cambio_password_requerido"));
+        }
+        u.setCambioPasswordRequerido(
+                ResultSetColumnHelper.getBooleanIfPresent(rs, "cambio_password_requerido", false));
+        if (ResultSetColumnHelper.hasColumn(rs, "ultimo_login")) {
             u.setUltimoLogin(leerFechaLima(rs, "ultimo_login"));
-        } catch (SQLException ignored) {
-            u.setIntentosFallidos(0);
         }
     }
 
@@ -451,20 +453,21 @@ public class UsuarioDAOImpl implements UsuarioDAO {
         return Optional.empty();
     }
 
-    private void mapearCamposPinYSeguridad(ResultSet rs, Usuario u) {
-        try {
+    private void mapearCamposPinYSeguridad(ResultSet rs, Usuario u) throws SQLException {
+        if (ResultSetColumnHelper.hasColumn(rs, "dni")) {
             u.setDni(rs.getString("dni"));
-            u.setPin(null);
-            u.setPinHash(rs.getString("pin_hash"));
-        } catch (SQLException ignored) {
-            u.setPin(null);
         }
-        try {
+        u.setPin(null);
+        if (ResultSetColumnHelper.hasColumn(rs, "pin_hash")) {
+            u.setPinHash(rs.getString("pin_hash"));
+        }
+        if (ResultSetColumnHelper.hasColumn(rs, "totp_secret")) {
             u.setTotpSecret(rs.getString("totp_secret"));
-            u.setTotpHabilitado(rs.getBoolean("totp_habilitado"));
-            u.setTokensInvalidadosAntes(rs.getLong("tokens_invalidados_antes"));
-        } catch (SQLException ignored) {
-            u.setTotpHabilitado(false);
+        }
+        u.setTotpHabilitado(ResultSetColumnHelper.getBooleanIfPresent(rs, "totp_habilitado", false));
+        Long invAntes = ResultSetColumnHelper.getLongIfPresent(rs, "tokens_invalidados_antes");
+        if (invAntes != null) {
+            u.setTokensInvalidadosAntes(invAntes);
         }
     }
 }

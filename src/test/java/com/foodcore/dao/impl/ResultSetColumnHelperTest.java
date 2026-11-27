@@ -5,11 +5,15 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,5 +97,48 @@ class ResultSetColumnHelperTest {
         SQLException ex = assertThrows(SQLException.class,
                 () -> ResultSetColumnHelper.getBigDecimalIfPresent(brokenRs, "descuento"));
         assertEquals("08006", ex.getSQLState());
+    }
+
+    @Test
+    @DisplayName("Lee Long, boolean, Date/LocalDate y Time/LocalTime presentes o aplica fallback si faltan")
+    void leeTiposExtendidosYSusFallbacks() throws SQLException {
+        Date sqlDate = Date.valueOf(LocalDate.of(2026, 11, 26));
+        Time sqlTime = Time.valueOf(LocalTime.of(9, 15));
+        ResultSetMetaData meta = (ResultSetMetaData) Proxy.newProxyInstance(
+                ResultSetMetaData.class.getClassLoader(),
+                new Class<?>[]{ResultSetMetaData.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getColumnCount" -> 4;
+                    case "getColumnLabel", "getColumnName" -> switch ((int) args[0]) {
+                        case 1 -> "id_mesa";
+                        case 2 -> "es_combo";
+                        case 3 -> "fecha_nacimiento";
+                        case 4 -> "hora_entrada_programada";
+                        default -> "";
+                    };
+                    default -> null;
+                });
+
+        ResultSet rs = (ResultSet) Proxy.newProxyInstance(
+                ResultSet.class.getClassLoader(),
+                new Class<?>[]{ResultSet.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMetaData" -> meta;
+                    case "getLong" -> 42L;
+                    case "getBoolean" -> true;
+                    case "getDate" -> sqlDate;
+                    case "getTime" -> sqlTime;
+                    case "wasNull" -> false;
+                    default -> null;
+                });
+
+        assertEquals(42L, ResultSetColumnHelper.getLongIfPresent(rs, "id_mesa"));
+        assertNull(ResultSetColumnHelper.getLongIfPresent(rs, "ausente_long"));
+        assertTrue(ResultSetColumnHelper.getBooleanIfPresent(rs, "es_combo", false));
+        assertFalse(ResultSetColumnHelper.getBooleanIfPresent(rs, "ausente_bool", false));
+        assertEquals(LocalDate.of(2026, 11, 26), ResultSetColumnHelper.getLocalDateIfPresent(rs, "fecha_nacimiento"));
+        assertNull(ResultSetColumnHelper.getLocalDateIfPresent(rs, "ausente_fecha"));
+        assertEquals(LocalTime.of(9, 15), ResultSetColumnHelper.getLocalTimeIfPresent(rs, "hora_entrada_programada"));
+        assertNull(ResultSetColumnHelper.getLocalTimeIfPresent(rs, "ausente_hora"));
     }
 }

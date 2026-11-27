@@ -1,11 +1,15 @@
 package com.foodcore.dao.impl;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /**
  * Utilidad para leer columnas opcionales de un {@link ResultSet} inspeccionando su {@link ResultSetMetaData}
@@ -50,6 +54,45 @@ public final class ResultSetColumnHelper {
     public static BigDecimal getBigDecimalIfPresent(ResultSet rs, String columnName) throws SQLException {
         int idx = findColumnIndex(rs, columnName);
         return idx > 0 ? rs.getBigDecimal(idx) : null;
+    }
+
+    public static Long getLongIfPresent(ResultSet rs, String columnName) throws SQLException {
+        int idx = findColumnIndex(rs, columnName);
+        if (idx <= 0) {
+            return null;
+        }
+        long val = rs.getLong(idx);
+        return rs.wasNull() ? null : val;
+    }
+
+    public static boolean getBooleanIfPresent(ResultSet rs, String columnName, boolean defaultValue)
+            throws SQLException {
+        int idx = findColumnIndex(rs, columnName);
+        if (idx <= 0) {
+            return defaultValue;
+        }
+        boolean val = rs.getBoolean(idx);
+        return rs.wasNull() ? defaultValue : val;
+    }
+
+    public static Date getDateIfPresent(ResultSet rs, String columnName) throws SQLException {
+        int idx = findColumnIndex(rs, columnName);
+        return idx > 0 ? rs.getDate(idx) : null;
+    }
+
+    public static LocalDate getLocalDateIfPresent(ResultSet rs, String columnName) throws SQLException {
+        Date date = getDateIfPresent(rs, columnName);
+        return date != null ? date.toLocalDate() : null;
+    }
+
+    public static Time getTimeIfPresent(ResultSet rs, String columnName) throws SQLException {
+        int idx = findColumnIndex(rs, columnName);
+        return idx > 0 ? rs.getTime(idx) : null;
+    }
+
+    public static LocalTime getLocalTimeIfPresent(ResultSet rs, String columnName) throws SQLException {
+        Time time = getTimeIfPresent(rs, columnName);
+        return time != null ? time.toLocalTime() : null;
     }
 
     private static int findColumnIndex(ResultSet rs, String columnName) throws SQLException {

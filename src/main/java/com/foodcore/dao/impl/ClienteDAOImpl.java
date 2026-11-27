@@ -13,12 +13,8 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 public class ClienteDAOImpl implements ClienteDAO {
-
-    private static final Logger LOGGER = Logger.getLogger(ClienteDAOImpl.class.getName());
 
     @Override
     public List<Cliente> listarTodos(Connection conn) throws SQLException {
@@ -222,11 +218,9 @@ public class ClienteDAOImpl implements ClienteDAO {
         Cliente c = new Cliente();
         c.setIdCliente(rs.getInt("id_cliente"));
         c.setTipoDocumento(rs.getString("tipo_documento"));
-        try {
-            c.setTipoCliente(rs.getString("tipo_cliente"));
-        } catch (SQLException ignored) {
-            c.setTipoCliente("DNI".equalsIgnoreCase(c.getTipoDocumento()) ? "MINORISTA" : "CORPORATIVO");
-        }
+        c.setTipoCliente(ResultSetColumnHelper.hasColumn(rs, "tipo_cliente")
+                ? rs.getString("tipo_cliente")
+                : ("DNI".equalsIgnoreCase(c.getTipoDocumento()) ? "MINORISTA" : "CORPORATIVO"));
         c.setNumeroDocumento(rs.getString("numero_documento"));
         c.setRazonSocial(rs.getString("razon_social"));
         c.setContacto(rs.getString("contacto"));
@@ -236,19 +230,15 @@ public class ClienteDAOImpl implements ClienteDAO {
         c.setDiasCredito(rs.getInt("dias_credito"));
         int pf = rs.getInt("puntos_fidelidad");
         c.setPuntosFidelidad(pf);
-        try {
+        if (ResultSetColumnHelper.hasColumn(rs, "puntos_acumulados")) {
             int pa = rs.getInt("puntos_acumulados");
             c.setPuntosAcumulados(pa > 0 ? pa : pf);
-        } catch (SQLException ignored) {
+        } else {
             c.setPuntosAcumulados(pf);
         }
-        try {
-            java.sql.Date fn = rs.getDate("fecha_nacimiento");
-            if (fn != null) {
-                c.setFechaNacimiento(fn.toLocalDate());
-            }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.FINE, "Columna opcional fecha_nacimiento no disponible en ResultSet", ex);
+        java.sql.Date fn = ResultSetColumnHelper.getDateIfPresent(rs, "fecha_nacimiento");
+        if (fn != null) {
+            c.setFechaNacimiento(fn.toLocalDate());
         }
         c.setEstado(rs.getString("estado"));
         c.setActivo(rs.getBoolean("activo"));
