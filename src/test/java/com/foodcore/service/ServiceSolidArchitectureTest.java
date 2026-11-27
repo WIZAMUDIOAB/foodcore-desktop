@@ -481,6 +481,22 @@ class ServiceSolidArchitectureTest {
         }
     }
 
+    @Test
+    void ceroMetodosForTestEnCodigoProduccion() throws IOException {
+        Path mainRoot = Path.of("src", "main", "java");
+        List<String> hallazgos = new ArrayList<>();
+        try (var stream = Files.walk(mainRoot)) {
+            for (Path file : stream.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String cleaned = limpiarComentariosYLiterales(read(file));
+                if (cleaned.contains("ForTest(")) {
+                    hallazgos.add(mainRoot.relativize(file).toString());
+                }
+            }
+        }
+        assertTrue(hallazgos.isEmpty(),
+                "Métodos *ForTest prohibidos en producción (F-ARCH-042): " + hallazgos);
+    }
+
     private void cargarDependenciasEstaticas(Map<String, Set<String>> classDeps,
                                              Map<String, Set<String>> pkgDeps) throws IOException {
         Pattern pkgPat = Pattern.compile("(?m)^package\\s+([^;]+);");

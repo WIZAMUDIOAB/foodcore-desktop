@@ -22,18 +22,24 @@ class CrmFidelizacionReglasTest {
 
     @AfterEach
     void limpiarOverrides() {
-        ConfiguracionFidelizacion.clearOverridesForTest();
+        System.clearProperty("fidelizacion.puntosPorSol");
+        System.clearProperty("fidelizacion.puntosPorCanje");
+        System.clearProperty("fidelizacion.descuentoPorCanjeSoles");
+        System.clearProperty("fidelizacion.cumpleanosDescuentoPorcentaje");
     }
 
     @Test
-    @DisplayName("v5.0.0 (1/3): Lee parámetros configurables de fidelización desde application.properties y overrides")
+    @DisplayName("v5.0.0 (1/3): Lee parámetros configurables de fidelización desde application.properties y System properties")
     void debeLeerConfiguracionFidelizacionPorDefectoYPersonalizada() {
         assertEquals(1, ConfiguracionFidelizacion.getPuntosPorSol());
         assertEquals(100, ConfiguracionFidelizacion.getPuntosPorCanje());
         assertEquals(new BigDecimal("5.00"), ConfiguracionFidelizacion.getDescuentoPorCanjeSoles());
         assertEquals(new BigDecimal("10.00"), ConfiguracionFidelizacion.getCumpleanosDescuentoPorcentaje());
 
-        ConfiguracionFidelizacion.setOverridesForTest(2, 50, new BigDecimal("4.00"), new BigDecimal("15.00"));
+        System.setProperty("fidelizacion.puntosPorSol", "2");
+        System.setProperty("fidelizacion.puntosPorCanje", "50");
+        System.setProperty("fidelizacion.descuentoPorCanjeSoles", "4.00");
+        System.setProperty("fidelizacion.cumpleanosDescuentoPorcentaje", "15.00");
         assertEquals(2, ConfiguracionFidelizacion.getPuntosPorSol());
         assertEquals(50, ConfiguracionFidelizacion.getPuntosPorCanje());
         assertEquals(new BigDecimal("4.00"), ConfiguracionFidelizacion.getDescuentoPorCanjeSoles());

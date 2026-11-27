@@ -15,11 +15,6 @@ public final class ConfiguracionFidelizacion {
 
     private static final Logger LOGGER = Logger.getLogger(ConfiguracionFidelizacion.class.getName());
 
-    private static volatile Integer overridePuntosPorSol;
-    private static volatile Integer overridePuntosPorCanje;
-    private static volatile BigDecimal overrideDescuentoPorCanjeSoles;
-    private static volatile BigDecimal overrideCumpleanosDescuentoPct;
-
     private ConfiguracionFidelizacion() {
     }
 
@@ -27,9 +22,6 @@ public final class ConfiguracionFidelizacion {
      * Puntos otorgados por cada S/ 1.00 gastado ({@code fidelizacion.puntosPorSol}, defecto {@code 1}).
      */
     public static int getPuntosPorSol() {
-        if (overridePuntosPorSol != null) {
-            return Math.max(1, overridePuntosPorSol);
-        }
         return parseIntPositivo(obtenerPropiedad("fidelizacion.puntosPorSol", "FOODCORE_LOYALTY_POINTS_PER_SOL"), 1);
     }
 
@@ -37,9 +29,6 @@ public final class ConfiguracionFidelizacion {
      * Cantidad de puntos requerida por bloque de canje ({@code fidelizacion.puntosPorCanje}, defecto {@code 100}).
      */
     public static int getPuntosPorCanje() {
-        if (overridePuntosPorCanje != null) {
-            return Math.max(1, overridePuntosPorCanje);
-        }
         return parseIntPositivo(obtenerPropiedad("fidelizacion.puntosPorCanje", "FOODCORE_LOYALTY_REDEEM_POINTS"), 100);
     }
 
@@ -47,9 +36,6 @@ public final class ConfiguracionFidelizacion {
      * Descuento en soles otorgado por cada bloque de canje ({@code fidelizacion.descuentoPorCanjeSoles}, defecto {@code 5.00}).
      */
     public static BigDecimal getDescuentoPorCanjeSoles() {
-        if (overrideDescuentoPorCanjeSoles != null) {
-            return overrideDescuentoPorCanjeSoles.setScale(2, RoundingMode.HALF_UP);
-        }
         return parseDecimalPositivo(
                 obtenerPropiedad("fidelizacion.descuentoPorCanjeSoles", "FOODCORE_LOYALTY_REDEEM_SOLES"),
                 new BigDecimal("5.00")
@@ -60,30 +46,10 @@ public final class ConfiguracionFidelizacion {
      * Porcentaje de descuento por cumpleaños en el POS ({@code fidelizacion.cumpleanosDescuentoPorcentaje}, defecto {@code 10.00}).
      */
     public static BigDecimal getCumpleanosDescuentoPorcentaje() {
-        if (overrideCumpleanosDescuentoPct != null) {
-            return overrideCumpleanosDescuentoPct.setScale(2, RoundingMode.HALF_UP);
-        }
         return parseDecimalPositivo(
                 obtenerPropiedad("fidelizacion.cumpleanosDescuentoPorcentaje", "FOODCORE_LOYALTY_BIRTHDAY_PCT"),
                 new BigDecimal("10.00")
         );
-    }
-
-    public static void setOverridesForTest(Integer puntosPorSol,
-                                           Integer puntosPorCanje,
-                                           BigDecimal descuentoPorCanjeSoles,
-                                           BigDecimal cumpleanosDescuentoPct) {
-        overridePuntosPorSol = puntosPorSol;
-        overridePuntosPorCanje = puntosPorCanje;
-        overrideDescuentoPorCanjeSoles = descuentoPorCanjeSoles;
-        overrideCumpleanosDescuentoPct = cumpleanosDescuentoPct;
-    }
-
-    public static void clearOverridesForTest() {
-        overridePuntosPorSol = null;
-        overridePuntosPorCanje = null;
-        overrideDescuentoPorCanjeSoles = null;
-        overrideCumpleanosDescuentoPct = null;
     }
 
     private static String obtenerPropiedad(String propKey, String envKey) {
