@@ -92,7 +92,7 @@ public class ComandaCardController implements LifecycleAwareController {
         if (btnDespachar != null && (btnDespachar.getId() == null || btnDespachar.getId().isBlank())) {
             btnDespachar.setId("btnListo");
         }
-        aplicarEstiloCronometro(KitchenDisplayController.TIMER_FONT_FAMILY, KitchenDisplayController.TIMER_FONT_SIZE);
+        aplicarEstiloCronometro(KdsUiConstants.TIMER_FONT_FAMILY, KdsUiConstants.TIMER_FONT_SIZE);
         configurarDragAndDrop();
         iniciarTemporizador();
     }

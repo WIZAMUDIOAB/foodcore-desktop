@@ -47,8 +47,8 @@ public class KitchenDisplayController implements LifecycleAwareController {
 
     private static final Logger LOGGER = Logger.getLogger(KitchenDisplayController.class.getName());
     public static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    public static final String TIMER_FONT_FAMILY = "JetBrains Mono";
-    public static final double TIMER_FONT_SIZE = 28.0;
+    public static final String TIMER_FONT_FAMILY = KdsUiConstants.TIMER_FONT_FAMILY;
+    public static final double TIMER_FONT_SIZE = KdsUiConstants.TIMER_FONT_SIZE;
 
     @FXML private VBox vboxColPendiente;
     @FXML private VBox vboxColEnPreparacion;
