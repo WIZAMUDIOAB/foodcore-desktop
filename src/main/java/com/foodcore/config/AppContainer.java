@@ -11,6 +11,7 @@ import com.foodcore.dao.CuentaPorCobrarDAO;
 import com.foodcore.dao.CuentaPorPagarDAO;
 import com.foodcore.dao.DocumentoEmpleadoDAO;
 import com.foodcore.dao.ExpedienteUsuarioDAO;
+import com.foodcore.dao.ExportacionContableDAO;
 import com.foodcore.dao.FidelizacionDAO;
 import com.foodcore.dao.FinanzasBiDAO;
 import com.foodcore.dao.HistorialPrecioDAO;
@@ -40,6 +41,7 @@ import com.foodcore.dao.impl.CuentaPorCobrarDAOImpl;
 import com.foodcore.dao.impl.CuentaPorPagarDAOImpl;
 import com.foodcore.dao.impl.DocumentoEmpleadoDAOImpl;
 import com.foodcore.dao.impl.ExpedienteUsuarioDAOImpl;
+import com.foodcore.dao.impl.ExportacionContableDAOImpl;
 import com.foodcore.dao.impl.FidelizacionDAOImpl;
 import com.foodcore.dao.impl.FinanzasBiDAOImpl;
 import com.foodcore.dao.impl.HistorialPrecioDAOImpl;
@@ -190,6 +192,7 @@ public final class AppContainer {
         MesaDAO mesaDAO = new MesaDAOImpl();
         ReservaDAO reservaDAO = new ReservaDAOImpl();
         ExpedienteUsuarioDAO expedienteUsuarioDAO = new ExpedienteUsuarioDAOImpl();
+        ExportacionContableDAO exportacionContableDAO = new ExportacionContableDAOImpl();
         DocumentoEmpleadoDAO documentoEmpleadoDAO = new DocumentoEmpleadoDAOImpl();
         MovimientoPagoDAO movimientoPagoDAO = new MovimientoPagoDAOImpl();
         SolicitudAusenciaDAO solicitudAusenciaDAO = new SolicitudAusenciaDAOImpl();
@@ -218,6 +221,7 @@ public final class AppContainer {
         reg.put(MesaDAO.class, mesaDAO);
         reg.put(ReservaDAO.class, reservaDAO);
         reg.put(ExpedienteUsuarioDAO.class, expedienteUsuarioDAO);
+        reg.put(ExportacionContableDAO.class, exportacionContableDAO);
         reg.put(DocumentoEmpleadoDAO.class, documentoEmpleadoDAO);
         reg.put(MovimientoPagoDAO.class, movimientoPagoDAO);
         reg.put(SolicitudAusenciaDAO.class, solicitudAusenciaDAO);
@@ -291,7 +295,7 @@ public final class AppContainer {
         reg.put(HistorialPreciosService.class, new HistorialPreciosService());
         reg.put(FinanzasBiService.class, new FinanzasBiService(finanzasBiDAO));
         reg.put(ExportacionContableService.class,
-                new ExportacionContableService(ventaDAO, new CompraDAOImpl(), cajaDAO));
+                new ExportacionContableService(ventaDAO, new CompraDAOImpl(), cajaDAO, exportacionContableDAO));
         reg.put(ReporteService.class, new ReporteService());
         reg.put(SalonService.class, new SalonService(mesaDAO));
         reg.put(ReservasService.class, new ReservasService(reservaDAO));

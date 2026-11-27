@@ -1,13 +1,19 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.CajaDAO;
-import com.foodcore.dao.impl.CajaDAOImpl;
 import com.foodcore.dao.CompraDAO;
+import com.foodcore.dao.ExportacionContableDAO;
 import com.foodcore.dao.VentaDAO;
+import com.foodcore.dao.impl.CajaDAOImpl;
 import com.foodcore.dao.impl.CompraDAOImpl;
+import com.foodcore.dao.impl.ExportacionContableDAOImpl;
 import com.foodcore.dao.impl.VentaDAOImpl;
 import com.foodcore.model.Compra;
+import com.foodcore.model.dto.TurnoZResumenDTO;
+import com.foodcore.model.dto.VentaSunatRowDTO;
+import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
@@ -36,17 +42,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -57,17 +60,35 @@ public class ExportacionContableService {
     private final VentaDAO ventaDAO;
     private final CompraDAO compraDAO;
     private final CajaDAO cajaDAO;
+    private final ExportacionContableDAO exportacionContableDAO;
+    private final JdbcTransactionManager.ConnectionSupplier connectionSupplier;
 
     public ExportacionContableService() {
-        this.ventaDAO = new VentaDAOImpl();
-        this.compraDAO = new CompraDAOImpl();
-        this.cajaDAO = new CajaDAOImpl();
+        this(new VentaDAOImpl(), new CompraDAOImpl(), new CajaDAOImpl(),
+                new ExportacionContableDAOImpl(), ConexionBD::getConnection);
     }
 
     public ExportacionContableService(VentaDAO ventaDAO, CompraDAO compraDAO, CajaDAO cajaDAO) {
+        this(ventaDAO, compraDAO, cajaDAO, new ExportacionContableDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public ExportacionContableService(VentaDAO ventaDAO,
+                                      CompraDAO compraDAO,
+                                      CajaDAO cajaDAO,
+                                      ExportacionContableDAO exportacionContableDAO) {
+        this(ventaDAO, compraDAO, cajaDAO, exportacionContableDAO, ConexionBD::getConnection);
+    }
+
+    ExportacionContableService(VentaDAO ventaDAO,
+                               CompraDAO compraDAO,
+                               CajaDAO cajaDAO,
+                               ExportacionContableDAO exportacionContableDAO,
+                               JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
         this.ventaDAO = ventaDAO;
-        this.compraDAO = compraDAO;
+        this.compraDAO = Objects.requireNonNull(compraDAO, "compraDAO requerido");
         this.cajaDAO = cajaDAO;
+        this.exportacionContableDAO = Objects.requireNonNull(exportacionContableDAO, "exportacionContableDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "connectionSupplier requerido");
     }
 
     public void exportarVentasSunat14_1_Excel(LocalDate inicio, LocalDate fin, File archivoDestino) throws Exception {
@@ -131,9 +152,9 @@ public class ExportacionContableService {
                 row.createCell(7).setCellValue(sanitizarFormulaCelda(r.tipoDocCliente));
                 row.createCell(8).setCellValue(sanitizarFormulaCelda(r.docCliente));
                 row.createCell(9).setCellValue(sanitizarFormulaCelda(r.nombreCliente));
-                row.createCell(10).setCellValue(subFila.doubleValue());
-                row.createCell(11).setCellValue(igvFila.doubleValue());
-                row.createCell(12).setCellValue(totFila.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(10), subFila);
+                ExcelMoneyCellWriter.writeMoney(row.createCell(11), igvFila);
+                ExcelMoneyCellWriter.writeMoney(row.createCell(12), totFila);
                 row.createCell(13).setCellValue(sanitizarFormulaCelda(r.medioPago));
                 row.createCell(14).setCellValue(sanitizarFormulaCelda(r.estado));
 
@@ -147,9 +168,9 @@ public class ExportacionContableService {
             // Fila de totales (excluyendo ventas ANULADAS, acumulado en BigDecimal)
             Row totRow = sheet.createRow(rowIdx);
             totRow.createCell(9).setCellValue("TOTALES ACUMULADOS:");
-            totRow.createCell(10).setCellValue(normalizarMoneda(totalBase).doubleValue());
-            totRow.createCell(11).setCellValue(normalizarMoneda(totalIgv).doubleValue());
-            totRow.createCell(12).setCellValue(normalizarMoneda(totalVenta).doubleValue());
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(10), totalBase);
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(11), totalIgv);
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(12), totalVenta);
 
             for (int i = 0; i < headers.length; i++) {
                 sheet.autoSizeColumn(i);
@@ -163,7 +184,7 @@ public class ExportacionContableService {
 
     public void exportarComprasSunat8_1_Excel(LocalDate inicio, LocalDate fin, File archivoDestino) throws Exception {
         List<Compra> compras;
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             compras = compraDAO.listarPorRangoFecha(conn, inicio, fin);
         }
 
@@ -218,9 +239,9 @@ public class ExportacionContableService {
                 row.createCell(6).setCellValue("6"); // RUC
                 row.createCell(7).setCellValue(sanitizarFormulaCelda(c.getRucProveedor()));
                 row.createCell(8).setCellValue(sanitizarFormulaCelda(c.getRazonSocialProveedor()));
-                row.createCell(9).setCellValue(baseBd.doubleValue());
-                row.createCell(10).setCellValue(igvBd.doubleValue());
-                row.createCell(11).setCellValue(totBd.doubleValue());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(9), baseBd);
+                ExcelMoneyCellWriter.writeMoney(row.createCell(10), igvBd);
+                ExcelMoneyCellWriter.writeMoney(row.createCell(11), totBd);
                 row.createCell(12).setCellValue(sanitizarFormulaCelda(c.getEstado()));
 
                 if (!anulada) {
@@ -232,9 +253,9 @@ public class ExportacionContableService {
 
             Row totRow = sheet.createRow(rowIdx);
             totRow.createCell(8).setCellValue("TOTAL COMPRAS:");
-            totRow.createCell(9).setCellValue(normalizarMoneda(totBase).doubleValue());
-            totRow.createCell(10).setCellValue(normalizarMoneda(totIgv).doubleValue());
-            totRow.createCell(11).setCellValue(normalizarMoneda(totCompra).doubleValue());
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(9), totBase);
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(10), totIgv);
+            ExcelMoneyCellWriter.writeMoney(totRow.createCell(11), totCompra);
 
             for (int i = 0; i < headers.length; i++) {
                 sheet.autoSizeColumn(i);
@@ -248,51 +269,9 @@ public class ExportacionContableService {
 
     public void exportarResumenCajaMensualPdf(LocalDate inicio, LocalDate fin, File archivoDestino) throws Exception {
         List<TurnoZResumen> turnos = new ArrayList<>();
-        String sql = "SELECT c.*, "
-                + "COALESCE((SELECT SUM(CASE "
-                + "  WHEN m.tipo_movimiento = 'VENTA' THEN m.monto "
-                + "  WHEN m.tipo_movimiento IN ('ANULACION', 'DEVOLUCION') THEN -ABS(m.monto) "
-                + "  ELSE 0.00 END) FROM movimiento_caja m "
-                + "  WHERE m.id_caja = c.id_caja AND COALESCE(m.medio_pago, 'EFECTIVO') = 'EFECTIVO'), 0.00) AS total_ventas_efectivo, "
-                + "COALESCE((SELECT SUM(CASE "
-                + "  WHEN m.tipo_movimiento = 'VENTA' THEN m.monto "
-                + "  WHEN m.tipo_movimiento IN ('ANULACION', 'DEVOLUCION') THEN -ABS(m.monto) "
-                + "  ELSE 0.00 END) FROM movimiento_caja m "
-                + "  WHERE m.id_caja = c.id_caja AND m.medio_pago = 'TARJETA'), 0.00) AS total_ventas_tarjeta, "
-                + "COALESCE((SELECT SUM(CASE "
-                + "  WHEN m.tipo_movimiento = 'VENTA' THEN m.monto "
-                + "  WHEN m.tipo_movimiento IN ('ANULACION', 'DEVOLUCION') THEN -ABS(m.monto) "
-                + "  ELSE 0.00 END) FROM movimiento_caja m "
-                + "  WHERE m.id_caja = c.id_caja AND m.medio_pago NOT IN ('EFECTIVO', 'TARJETA')), 0.00) AS total_otros_medios, "
-                + "COALESCE((SELECT SUM(ABS(m.monto)) FROM movimiento_caja m "
-                + "  WHERE m.id_caja = c.id_caja "
-                + "    AND m.tipo_movimiento IN ('EGRESO', 'ANULACION', 'DEVOLUCION') "
-                + "    AND m.tipo_movimiento <> 'CIERRE_Z' "
-                + "    AND COALESCE(m.concepto, '') NOT LIKE 'Cierre Z de turno%'), 0.00) AS total_egresos "
-                + "FROM caja c "
-                + "WHERE c.fecha_apertura >= ? AND c.fecha_apertura < ? "
-                + "ORDER BY c.fecha_apertura DESC";
-
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setTimestamp(1, Timestamp.valueOf(inicio.atStartOfDay()));
-            ps.setTimestamp(2, Timestamp.valueOf(fin.plusDays(1).atStartOfDay()));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    TurnoZResumen t = new TurnoZResumen();
-                    t.idTurno = rs.getInt("id_caja");
-                    t.saldoInicialBd = normalizarMoneda(rs.getBigDecimal("monto_apertura"));
-                    t.totalVentasEfectivoBd = normalizarMoneda(rs.getBigDecimal("total_ventas_efectivo"));
-                    t.totalVentasTarjetaBd = normalizarMoneda(rs.getBigDecimal("total_ventas_tarjeta"));
-                    t.totalOtrosMediosBd = normalizarMoneda(rs.getBigDecimal("total_otros_medios"));
-                    t.totalEgresosBd = normalizarMoneda(rs.getBigDecimal("total_egresos"));
-                    t.saldoRealBd = normalizarMoneda(rs.getBigDecimal("monto_cierre"));
-                    t.diferenciaBd = normalizarMoneda(rs.getBigDecimal("diferencia"));
-                    if (rs.getTimestamp("fecha_apertura") != null) {
-                        t.fechaApertura = rs.getTimestamp("fecha_apertura").toLocalDateTime();
-                    }
-                    turnos.add(t);
-                }
+        try (Connection conn = connectionSupplier.getConnection()) {
+            for (TurnoZResumenDTO dto : exportacionContableDAO.listarTurnosZCaja(conn, inicio, fin)) {
+                turnos.add(mapearTurnoZ(dto));
             }
         }
 
@@ -476,7 +455,7 @@ public class ExportacionContableService {
     }
 
     private static BigDecimal normalizarMoneda(BigDecimal valor) {
-        return valor != null ? valor.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        return ExcelMoneyCellWriter.normalizarMoneda(valor);
     }
 
     private List<String> sanitizarCamposCsv(List<String> valores) {
@@ -494,69 +473,9 @@ public class ExportacionContableService {
 
     private List<VentaRegistroSunat> obtenerVentasParaSunat(LocalDate inicio, LocalDate fin) throws Exception {
         List<VentaRegistroSunat> lista = new ArrayList<>();
-        String sql = "SELECT v.id_venta, v.fecha_hora, v.subtotal, v.igv, v.total, v.metodo_pago, v.estado, "
-                + "cp.tipo_comprobante, cp.serie AS comp_serie, cp.numero AS comp_numero, "
-                + "cli.tipo_documento AS cli_tipo_doc, cli.numero_documento AS cli_num_doc, "
-                + "COALESCE(NULLIF(cli.razon_social, ''), NULLIF(cli.nombre_razon_social, ''), "
-                + "         NULLIF(p.cliente_nombre, ''), 'CLIENTE VARIOS') AS nombre_cliente_final "
-                + "FROM venta v "
-                + "LEFT JOIN pedido p ON v.id_pedido = p.id_pedido "
-                + "LEFT JOIN cliente cli ON COALESCE(v.id_cliente, p.id_cliente) = cli.id_cliente "
-                + "LEFT JOIN comprobante_pago cp ON cp.id_comprobante = ("
-                + "  SELECT MAX(cp2.id_comprobante) FROM comprobante_pago cp2 WHERE cp2.id_venta = v.id_venta"
-                + ") "
-                + "WHERE v.fecha_hora >= ? AND v.fecha_hora < ? "
-                + "ORDER BY v.fecha_hora ASC, v.id_venta ASC";
-
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setTimestamp(1, Timestamp.valueOf(inicio.atStartOfDay()));
-            ps.setTimestamp(2, Timestamp.valueOf(fin.plusDays(1).atStartOfDay()));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    VentaRegistroSunat r = new VentaRegistroSunat();
-                    r.idVenta = rs.getInt("id_venta");
-                    LocalDate f = rs.getTimestamp("fecha_hora").toLocalDateTime().toLocalDate();
-                    r.periodo = f.format(DateTimeFormatter.ofPattern("yyyyMM"));
-                    r.fechaEmision = f.toString();
-                    r.fechaVencimiento = f.toString();
-
-                    String tipoCompRaw = rs.getString("tipo_comprobante");
-                    if ("FACTURA".equalsIgnoreCase(tipoCompRaw)) {
-                        r.tipoComprobante = "01";
-                    } else if ("BOLETA".equalsIgnoreCase(tipoCompRaw)) {
-                        r.tipoComprobante = "03";
-                    } else if ("TICKET".equalsIgnoreCase(tipoCompRaw)) {
-                        r.tipoComprobante = "12";
-                    } else {
-                        r.tipoComprobante = "03";
-                    }
-
-                    String serieRaw = rs.getString("comp_serie");
-                    r.serie = (serieRaw != null && !serieRaw.isBlank()) ? serieRaw.trim() : "B001";
-                    String numRaw = rs.getString("comp_numero");
-                    r.numero = (numRaw != null && !numRaw.isBlank())
-                            ? numRaw.trim() : String.format(Locale.US, "%08d", r.idVenta);
-
-                    String tipoDocRaw = rs.getString("cli_tipo_doc");
-                    String numDocRaw = rs.getString("cli_num_doc");
-                    if ("RUC".equalsIgnoreCase(tipoDocRaw) || (numDocRaw != null && numDocRaw.trim().length() == 11)) {
-                        r.tipoDocCliente = "6";
-                    } else if ("DNI".equalsIgnoreCase(tipoDocRaw) || (numDocRaw != null && numDocRaw.trim().length() == 8)) {
-                        r.tipoDocCliente = "1";
-                    } else {
-                        r.tipoDocCliente = "0";
-                    }
-                    r.docCliente = (numDocRaw != null && !numDocRaw.isBlank()) ? numDocRaw.trim() : "00000000";
-                    r.nombreCliente = rs.getString("nombre_cliente_final");
-
-                    r.subtotal = normalizarMoneda(rs.getBigDecimal("subtotal"));
-                    r.igv = normalizarMoneda(rs.getBigDecimal("igv"));
-                    r.total = normalizarMoneda(rs.getBigDecimal("total"));
-                    r.medioPago = rs.getString("metodo_pago");
-                    r.estado = "COMPLETADA".equalsIgnoreCase(rs.getString("estado")) ? "1" : "2";
-                    lista.add(r);
-                }
+        try (Connection conn = connectionSupplier.getConnection()) {
+            for (VentaSunatRowDTO dto : exportacionContableDAO.listarVentasParaSunat(conn, inicio, fin)) {
+                lista.add(mapearVentaSunat(dto));
             }
         }
         return lista;
@@ -577,36 +496,13 @@ public class ExportacionContableService {
         BigDecimal sumIgv = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal sumCompras = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
-        try (Connection conn = ConexionBD.getConnection()) {
-            String sqlVentas = "SELECT v.*, p.cliente_nombre "
-                    + "FROM venta v "
-                    + "LEFT JOIN pedido p ON v.id_pedido = p.id_pedido "
-                    + "WHERE DATE(v.fecha_hora) BETWEEN ? AND ? "
-                    + "ORDER BY v.fecha_hora DESC";
-
-            try (PreparedStatement ps = conn.prepareStatement(sqlVentas)) {
-                ps.setDate(1, Date.valueOf(ini));
-                ps.setDate(2, Date.valueOf(fin));
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        VentaRegistroSunat r = new VentaRegistroSunat();
-                        r.idVenta = rs.getInt("id_venta");
-                        r.fechaEmision = rs.getTimestamp("fecha_hora").toLocalDateTime().toLocalDate().toString();
-                        r.serie = "B001";
-                        String cli = rs.getString("cliente_nombre");
-                        r.nombreCliente = (cli != null && !cli.isBlank()) ? cli : "CLIENTES VARIOS";
-                        r.subtotal = normalizarMoneda(rs.getBigDecimal("subtotal"));
-                        r.igv = normalizarMoneda(rs.getBigDecimal("igv"));
-                        r.total = normalizarMoneda(rs.getBigDecimal("total"));
-                        r.medioPago = rs.getString("metodo_pago");
-                        r.estado = "COMPLETADA".equalsIgnoreCase(rs.getString("estado")) ? "1" : "2";
-
-                        ventas.add(r);
-                        sumTotal = sumTotal.add(r.total).setScale(2, RoundingMode.HALF_UP);
-                        sumBase = sumBase.add(r.subtotal).setScale(2, RoundingMode.HALF_UP);
-                        sumIgv = sumIgv.add(r.igv).setScale(2, RoundingMode.HALF_UP);
-                    }
-                }
+        try (Connection conn = connectionSupplier.getConnection()) {
+            for (VentaSunatRowDTO dto : exportacionContableDAO.listarVentasResumenPeriodo(conn, ini, fin)) {
+                VentaRegistroSunat r = mapearVentaSunat(dto);
+                ventas.add(r);
+                sumTotal = sumTotal.add(r.total).setScale(2, RoundingMode.HALF_UP);
+                sumBase = sumBase.add(r.subtotal).setScale(2, RoundingMode.HALF_UP);
+                sumIgv = sumIgv.add(r.igv).setScale(2, RoundingMode.HALF_UP);
             }
 
             List<Compra> compras = compraDAO.listarPorRangoFecha(conn, ini, fin);
@@ -618,6 +514,40 @@ public class ExportacionContableService {
         }
 
         return new PeriodoContableResumen(ventas, sumTotal, sumBase, sumIgv, sumCompras);
+    }
+
+    private static VentaRegistroSunat mapearVentaSunat(VentaSunatRowDTO dto) {
+        VentaRegistroSunat r = new VentaRegistroSunat();
+        r.idVenta = dto.idVenta();
+        r.periodo = dto.periodo();
+        r.fechaEmision = dto.fechaEmision();
+        r.fechaVencimiento = dto.fechaVencimiento();
+        r.tipoComprobante = dto.tipoComprobante();
+        r.serie = dto.serie();
+        r.numero = dto.numero();
+        r.tipoDocCliente = dto.tipoDocCliente();
+        r.docCliente = dto.docCliente();
+        r.nombreCliente = dto.nombreCliente();
+        r.subtotal = normalizarMoneda(dto.subtotal());
+        r.igv = normalizarMoneda(dto.igv());
+        r.total = normalizarMoneda(dto.total());
+        r.medioPago = dto.medioPago();
+        r.estado = dto.estado();
+        return r;
+    }
+
+    private static TurnoZResumen mapearTurnoZ(TurnoZResumenDTO dto) {
+        TurnoZResumen t = new TurnoZResumen();
+        t.idTurno = dto.idTurno();
+        t.saldoInicialBd = normalizarMoneda(dto.saldoInicial());
+        t.totalVentasEfectivoBd = normalizarMoneda(dto.totalVentasEfectivo());
+        t.totalVentasTarjetaBd = normalizarMoneda(dto.totalVentasTarjeta());
+        t.totalOtrosMediosBd = normalizarMoneda(dto.totalOtrosMedios());
+        t.totalEgresosBd = normalizarMoneda(dto.totalEgresos());
+        t.saldoRealBd = normalizarMoneda(dto.saldoReal());
+        t.diferenciaBd = normalizarMoneda(dto.diferencia());
+        t.fechaApertura = dto.fechaApertura();
+        return t;
     }
 
     /**
