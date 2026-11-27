@@ -371,4 +371,63 @@ public class VentaDAOImpl implements VentaDAO {
         }
         return 1;
     }
+
+    @Override
+    public Optional<Venta> bloquearVentaParaAnulacion(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_caja, id_cliente, total, metodo_pago, estado, fecha_hora "
+                + "FROM venta WHERE id_venta = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                Venta venta = new Venta();
+                venta.setIdVenta(idVenta);
+                venta.setIdCaja(rs.getInt("id_caja"));
+                int rawCliente = rs.getInt("id_cliente");
+                venta.setIdCliente(rs.wasNull() || rawCliente <= 0 ? null : rawCliente);
+                BigDecimal total = rs.getBigDecimal("total");
+                venta.setTotal(total != null ? total : BigDecimal.ZERO);
+                venta.setMetodoPago(rs.getString("metodo_pago"));
+                venta.setEstado(rs.getString("estado"));
+                Timestamp ts = rs.getTimestamp("fecha_hora");
+                if (ts != null) {
+                    venta.setFechaHora(ts.toLocalDateTime());
+                }
+                return Optional.of(venta);
+            }
+        }
+    }
+
+    @Override
+    public int marcarVentaAnulada(Connection conn, int idVenta) throws SQLException {
+        String sql = "UPDATE venta SET estado = 'ANULADA' WHERE id_venta = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            return ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<DetalleVenta> listarDetallesNoDevueltos(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_producto, id_combo, cantidad FROM detalle_venta "
+                + "WHERE id_venta = ? AND COALESCE(estado, 'COMPLETADO') <> 'DEVUELTO'";
+        List<DetalleVenta> lista = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    DetalleVenta dv = new DetalleVenta();
+                    dv.setIdVenta(idVenta);
+                    dv.setIdProducto(rs.getInt("id_producto"));
+                    int rawCombo = rs.getInt("id_combo");
+                    dv.setIdCombo(rs.wasNull() || rawCombo <= 0 ? null : rawCombo);
+                    dv.setCantidad(rs.getInt("cantidad"));
+                    lista.add(dv);
+                }
+            }
+        }
+        return lista;
+    }
 }

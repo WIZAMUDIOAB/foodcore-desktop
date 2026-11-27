@@ -24,4 +24,7 @@ public interface VentaDAO {
     void actualizarTotalesVentaPorDevolucion(Connection conn, int idVenta, BigDecimal nuevoSubtotal,
                                              BigDecimal nuevoIgv, BigDecimal nuevoTotal, String nuevoEstado) throws SQLException;
     int obtenerSiguienteCorrelativoComprobante(Connection conn) throws SQLException;
+    Optional<Venta> bloquearVentaParaAnulacion(Connection conn, int idVenta) throws SQLException;
+    int marcarVentaAnulada(Connection conn, int idVenta) throws SQLException;
+    List<DetalleVenta> listarDetallesNoDevueltos(Connection conn, int idVenta) throws SQLException;
 }

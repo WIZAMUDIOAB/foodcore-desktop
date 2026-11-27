@@ -23,4 +23,6 @@ public interface MesaDAO {
 
     boolean actualizarEstadoMesaPorNumero(Connection conn, String numeroMesa, String estado,
             Integer idPedidoActual) throws SQLException;
+
+    void upsertMesaInicial(Connection conn, String numeroMesa, int capacidad) throws SQLException;
 }

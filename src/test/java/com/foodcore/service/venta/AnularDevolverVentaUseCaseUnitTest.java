@@ -8,6 +8,7 @@ import com.foodcore.exception.NegocioException;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.MovimientoCaja;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.Venta;
 import com.foodcore.model.dto.ResultadoDevolucionParcial;
 import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
@@ -155,6 +156,19 @@ class AnularDevolverVentaUseCaseUnitTest {
                 case "listarDetallesPorVenta" -> this.detalles;
                 case "marcarDetalleDevuelto" -> { this.detalles.stream().filter(d -> d.getIdDetalleVenta() == (int) a[1]).findFirst().ifPresent(d -> d.setEstado("DEVUELTO")); yield 1; }
                 case "actualizarTotalesVentaPorDevolucion" -> null;
+                case "bloquearVentaParaAnulacion" -> {
+                    Venta v = new Venta();
+                    v.setIdVenta((int) a[1]);
+                    v.setIdCaja(3);
+                    v.setIdCliente(db.idCliente > 0 ? db.idCliente : null);
+                    v.setTotal(new BigDecimal("80.00"));
+                    v.setMetodoPago("EFECTIVO");
+                    v.setEstado(db.estado);
+                    v.setFechaHora(LocalDateTime.now());
+                    yield Optional.of(v);
+                }
+                case "marcarVentaAnulada" -> { db.estado = "ANULADA"; yield 1; }
+                case "listarDetallesNoDevueltos" -> List.<DetalleVenta>of();
                 default -> defaultValue(m.getReturnType());
             });
             CajaDAO cajaDAO = proxy(CajaDAO.class, (p, m, a) -> {

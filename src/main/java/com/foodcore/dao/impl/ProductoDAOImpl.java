@@ -286,4 +286,41 @@ public class ProductoDAOImpl implements ProductoDAO {
             ps.executeUpdate();
         }
     }
+
+    @Override
+    public boolean actualizarPlatilloOnboarding(Connection conn, int idProducto, int idCategoria,
+            String nombre, BigDecimal precioVenta, BigDecimal costoEstimado) throws SQLException {
+        String sql = "UPDATE producto SET id_categoria = ?, nombre = ?, precio_venta = ?, "
+                + "costo_estimado = ?, disponible = 1, activo = 1 WHERE id_producto = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCategoria);
+            ps.setString(2, nombre);
+            ps.setBigDecimal(3, precioVenta);
+            ps.setBigDecimal(4, costoEstimado);
+            ps.setInt(5, idProducto);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public int insertarPlatilloOnboarding(Connection conn, int idCategoria, String codigo, String nombre,
+            String descripcion, BigDecimal precioVenta, BigDecimal costoEstimado) throws SQLException {
+        String sql = "INSERT INTO producto (id_categoria, codigo, nombre, descripcion, precio_venta, "
+                + "costo_estimado, disponible, activo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setInt(1, idCategoria);
+            ps.setString(2, codigo);
+            ps.setString(3, nombre);
+            ps.setString(4, descripcion);
+            ps.setBigDecimal(5, precioVenta);
+            ps.setBigDecimal(6, costoEstimado);
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        throw new SQLException("No se pudo generar el ID del platillo en Onboarding.");
+    }
 }

@@ -3,6 +3,7 @@ package com.foodcore.dao;
 import com.foodcore.model.CobroCliente;
 import com.foodcore.model.CuentaPorCobrar;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -19,4 +20,5 @@ public interface CuentaPorCobrarDAO {
     int insertar(Connection conn, CuentaPorCobrar cxc) throws SQLException;
     boolean registrarCobro(Connection conn, CobroCliente cobro) throws SQLException;
     int contarVencidas(Connection conn) throws SQLException;
+    BigDecimal sumarDeudaPendientePorCliente(Connection conn, int idCliente) throws SQLException;
 }

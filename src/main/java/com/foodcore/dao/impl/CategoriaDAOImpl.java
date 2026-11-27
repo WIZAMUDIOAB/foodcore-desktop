@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class CategoriaDAOImpl implements CategoriaDAO {
 
@@ -70,5 +71,35 @@ public class CategoriaDAOImpl implements CategoriaDAO {
             ps.setInt(1, idCategoria);
             ps.executeUpdate();
         }
+    }
+
+    @Override
+    public Optional<Integer> buscarIdPorNombreIgnoreCase(Connection conn, String nombre) throws SQLException {
+        String sql = "SELECT id_categoria FROM categoria WHERE UPPER(nombre) = UPPER(?) LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, nombre);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(rs.getInt("id_categoria"));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public List<String> listarNombresActivos(Connection conn) throws SQLException {
+        String sql = "SELECT nombre FROM categoria WHERE activo = 1 ORDER BY nombre ASC";
+        List<String> nombres = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String n = rs.getString("nombre");
+                if (n != null && !n.isBlank()) {
+                    nombres.add(n.trim());
+                }
+            }
+        }
+        return nombres;
     }
 }

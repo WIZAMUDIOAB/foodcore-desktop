@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class ServiceSolidArchitectureTest {
@@ -55,6 +56,41 @@ class ServiceSolidArchitectureTest {
 
     private String read(Path path) throws IOException {
         return Files.readString(path);
+    }
+
+    @Test
+    void ningunServicioDebeEjecutarPreparedStatementDirecto() throws IOException {
+        List<String> infractores = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(source("service"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String codigoLimpio = limpiarComentariosYLiterales(read(file));
+                if (codigoLimpio.contains("PreparedStatement") || codigoLimpio.contains("prepareStatement(")) {
+                    infractores.add(file.toString());
+                }
+            }
+        }
+        assertTrue(infractores.isEmpty(),
+                "Ningún archivo en com.foodcore.service/** debe usar PreparedStatement directo: " + infractores);
+    }
+
+    @Test
+    void ningunaClaseFueraDeGestoresTransaccionalesDebeInvocarSetAutoCommit() throws IOException {
+        Set<String> permitidos = Set.of("JdbcTransactionManager.java", "SqliteTransactionTemplate.java");
+        List<String> infractores = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String nombre = file.getFileName().toString();
+                if (permitidos.contains(nombre)) {
+                    continue;
+                }
+                String codigoLimpio = limpiarComentariosYLiterales(read(file));
+                if (codigoLimpio.contains(".setAutoCommit(")) {
+                    infractores.add(file.toString());
+                }
+            }
+        }
+        assertTrue(infractores.isEmpty(),
+                "Solo JdbcTransactionManager y SqliteTransactionTemplate pueden invocar setAutoCommit: " + infractores);
     }
 
     @Test

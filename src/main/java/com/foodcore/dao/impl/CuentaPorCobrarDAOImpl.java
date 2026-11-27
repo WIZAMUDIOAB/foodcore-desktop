@@ -245,4 +245,19 @@ public class CuentaPorCobrarDAOImpl implements CuentaPorCobrarDAO {
     private static BigDecimal leerMoneda(ResultSet rs, String columna) throws SQLException {
         return normalizarMoneda(rs.getBigDecimal(columna));
     }
+
+    @Override
+    public BigDecimal sumarDeudaPendientePorCliente(Connection conn, int idCliente) throws SQLException {
+        String sql = "SELECT COALESCE(SUM(monto_total - monto_cobrado), 0) AS deuda FROM cuenta_por_cobrar "
+                + "WHERE id_cliente = ? AND estado <> 'COBRADA'";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next() && rs.getBigDecimal("deuda") != null) {
+                    return rs.getBigDecimal("deuda");
+                }
+            }
+        }
+        return BigDecimal.ZERO;
+    }
 }

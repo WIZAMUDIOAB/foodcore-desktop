@@ -1,29 +1,23 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.ConfiguracionImpresoraDAO;
+import com.foodcore.dao.ConfiguracionRestauranteDAO;
 import com.foodcore.dao.impl.ConfiguracionImpresoraDAOImpl;
+import com.foodcore.dao.impl.ConfiguracionRestauranteDAOImpl;
 import com.foodcore.model.ConfiguracionImpresora;
+import com.foodcore.model.dto.DatosRestauranteConfigDTO;
+import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Servicio de acceso a la configuración general del sistema. */
 public class ConfiguracionSistemaService {
-
-    private static final String SQL_CARGAR_CONFIG = "SELECT nombre_restaurante, direccion, telefono, ruc, nombre_impresora "
-            + "FROM configuracion_restaurante WHERE id_config = 1";
-    private static final String SQL_GUARDAR_CONFIG = "INSERT INTO configuracion_restaurante "
-            + "(id_config, nombre_restaurante, direccion, telefono, ruc, nombre_impresora) "
-            + "VALUES (1, ?, ?, ?, ?, ?) "
-            + "ON DUPLICATE KEY UPDATE nombre_restaurante = VALUES(nombre_restaurante), "
-            + "direccion = VALUES(direccion), telefono = VALUES(telefono), "
-            + "ruc = VALUES(ruc), nombre_impresora = VALUES(nombre_impresora)";
 
     public record RuteoImpresorasData(Map<Integer, String> categorias,
             List<ConfiguracionImpresora> asignaciones) {
@@ -37,49 +31,62 @@ public class ConfiguracionSistemaService {
             String ruc, String nombreImpresora) {
     }
 
-    private final ConfiguracionImpresoraDAO configImpresoraDAO = new ConfiguracionImpresoraDAOImpl();
+    private final ConfiguracionImpresoraDAO configImpresoraDAO;
+    private final ConfiguracionRestauranteDAO configRestauranteDAO;
+    private final ConnectionSupplier connectionSupplier;
+
+    public ConfiguracionSistemaService() {
+        this(new ConfiguracionImpresoraDAOImpl(), new ConfiguracionRestauranteDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public ConfiguracionSistemaService(ConfiguracionImpresoraDAO configImpresoraDAO,
+                                       ConfiguracionRestauranteDAO configRestauranteDAO,
+                                       ConnectionSupplier connectionSupplier) {
+        this.configImpresoraDAO = Objects.requireNonNull(configImpresoraDAO, "ConfiguracionImpresoraDAO requerido");
+        this.configRestauranteDAO = Objects.requireNonNull(configRestauranteDAO, "ConfiguracionRestauranteDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "ConnectionSupplier requerido");
+    }
 
     public RuteoImpresorasData cargarRuteoImpresoras() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return new RuteoImpresorasData(configImpresoraDAO.obtenerMapaNombreCategorias(conn),
                     configImpresoraDAO.listarTodas(conn));
         }
     }
 
     public void asignarImpresoraCategoria(int idCategoria, String nombreImpresora) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             configImpresoraDAO.guardarOActualizar(conn, idCategoria, nombreImpresora);
         }
     }
 
     public void eliminarImpresoraCategoria(int idCategoria) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             configImpresoraDAO.eliminarPorCategoria(conn, idCategoria);
         }
     }
 
     public Optional<DatosRestauranteConfig> cargarConfiguracionRestaurante() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SQL_CARGAR_CONFIG);
-             ResultSet rs = ps.executeQuery()) {
-            if (!rs.next()) {
-                return Optional.empty();
-            }
-            return Optional.of(new DatosRestauranteConfig(rs.getString("nombre_restaurante"),
-                    rs.getString("direccion"), rs.getString("telefono"), rs.getString("ruc"),
-                    rs.getString("nombre_impresora")));
+        try (Connection conn = connectionSupplier.getConnection()) {
+            return configRestauranteDAO.cargarConfiguracion(conn)
+                    .map(dto -> new DatosRestauranteConfig(
+                            dto.nombreRestaurante(),
+                            dto.direccion(),
+                            dto.telefono(),
+                            dto.ruc(),
+                            dto.nombreImpresora()));
         }
     }
 
     public void guardarConfiguracionRestaurante(DatosRestauranteConfig cfg) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SQL_GUARDAR_CONFIG)) {
-            ps.setString(1, cfg.nombreRestaurante());
-            ps.setString(2, cfg.direccion());
-            ps.setString(3, cfg.telefono());
-            ps.setString(4, cfg.ruc());
-            ps.setString(5, cfg.nombreImpresora());
-            ps.executeUpdate();
+        Objects.requireNonNull(cfg, "DatosRestauranteConfig requerido");
+        try (Connection conn = connectionSupplier.getConnection()) {
+            configRestauranteDAO.guardarConfiguracion(conn, new DatosRestauranteConfigDTO(
+                    cfg.nombreRestaurante(),
+                    cfg.direccion(),
+                    cfg.telefono(),
+                    cfg.ruc(),
+                    cfg.nombreImpresora()));
         }
     }
 }

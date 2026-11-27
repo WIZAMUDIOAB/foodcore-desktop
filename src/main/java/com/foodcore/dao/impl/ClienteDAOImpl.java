@@ -225,6 +225,27 @@ public class ClienteDAOImpl implements ClienteDAO {
         }
     }
 
+    @Override
+    public Optional<Cliente> bloquearClienteCreditoParaActualizar(Connection conn, int idCliente)
+            throws SQLException {
+        String sql = "SELECT limite_credito, dias_credito, activo FROM cliente WHERE id_cliente = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                Cliente c = new Cliente();
+                c.setIdCliente(idCliente);
+                c.setActivo(rs.getBoolean("activo"));
+                BigDecimal limite = rs.getBigDecimal("limite_credito");
+                c.setLimiteCredito(limite != null ? limite : BigDecimal.ZERO);
+                c.setDiasCredito(rs.getInt("dias_credito"));
+                return Optional.of(c);
+            }
+        }
+    }
+
     private Cliente mapearCliente(ResultSet rs) throws SQLException {
         Cliente c = new Cliente();
         c.setIdCliente(rs.getInt("id_cliente"));

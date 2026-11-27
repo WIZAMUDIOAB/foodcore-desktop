@@ -25,4 +25,10 @@ public interface ProductoDAO {
     void eliminar(Connection conn, int idProducto) throws SQLException;
     Optional<Producto> buscarPorId(Connection conn, int idProducto) throws SQLException;
     void actualizarPrecioVenta(Connection conn, int idProducto, BigDecimal precioVenta) throws SQLException;
+    boolean actualizarPlatilloOnboarding(Connection conn, int idProducto, int idCategoria,
+                                         String nombre, BigDecimal precioVenta, BigDecimal costoEstimado)
+            throws SQLException;
+    int insertarPlatilloOnboarding(Connection conn, int idCategoria, String codigo, String nombre,
+                                   String descripcion, BigDecimal precioVenta, BigDecimal costoEstimado)
+            throws SQLException;
 }

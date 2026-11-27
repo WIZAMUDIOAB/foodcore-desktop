@@ -17,4 +17,8 @@ public interface HealthCheckDAO {
     ReadinessStatus evaluarReadiness();
 
     ReadinessStatus evaluarReadiness(Connection conn);
+
+    String consultarVersionMysql(Connection conn);
+
+    String consultarUltimaMigracionFlyway(Connection conn);
 }

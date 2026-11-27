@@ -85,10 +85,26 @@ class RegistrarVentaUseCaseUnitTest {
         });
         PedidoDAO pedido = proxy(PedidoDAO.class, (p, m, a) -> { inc(e, m.getName()); return def(m.getReturnType()); });
         ClienteDAO cliente = proxy(ClienteDAO.class, (p, m, a) -> {
-            if (m.getName().equals("buscarPorId") && e.clientePresente) return Optional.of(new Cliente());
+            if (m.getName().equals("buscarPorId") && e.clientePresente) {
+                return Optional.of(new Cliente());
+            }
+            if (m.getName().equals("bloquearClienteCreditoParaActualizar") && e.clientePresente) {
+                Cliente c = new Cliente();
+                c.setIdCliente((int) a[1]);
+                c.setActivo(e.clienteActivo);
+                c.setLimiteCredito(e.limite);
+                c.setDiasCredito(30);
+                return Optional.of(c);
+            }
             return Optional.empty();
         });
-        CuentaPorCobrarDAO cxc = proxy(CuentaPorCobrarDAO.class, (p, m, a) -> { inc(e, m.getName()); return def(m.getReturnType()); });
+        CuentaPorCobrarDAO cxc = proxy(CuentaPorCobrarDAO.class, (p, m, a) -> {
+            inc(e, m.getName());
+            if (m.getName().equals("sumarDeudaPendientePorCliente")) {
+                return e.deuda;
+            }
+            return def(m.getReturnType());
+        });
         CierreContableService cierre = new CierreContableService(null, null, null) {
             @Override public void validarPeriodoAbierto(Connection c, LocalDate f) throws PeriodoCerradoException {
                 if (e.periodoCerrado) throw new PeriodoCerradoException(2026, 11);

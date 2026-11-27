@@ -10,6 +10,7 @@ import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.MovimientoCaja;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.Venta;
 import com.foodcore.model.dto.ResultadoDevolucionParcial;
 import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
@@ -20,10 +21,7 @@ import com.foodcore.service.SupervisorAutorizacionService;
 import com.foodcore.tx.TransactionManager;
 
 import java.math.BigDecimal;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -37,12 +35,6 @@ import java.util.TreeMap;
 
 public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVentaUseCase {
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final String SQL_LOCK_VENTA =
-            "SELECT id_caja, id_cliente, total, metodo_pago, estado, fecha_hora FROM venta WHERE id_venta = ? FOR UPDATE";
-    private static final String SQL_ANULAR_VENTA =
-            "UPDATE venta SET estado = 'ANULADA' WHERE id_venta = ?";
-    private static final String SQL_DETALLES_NO_DEVUELTOS =
-            "SELECT id_producto, id_combo, cantidad FROM detalle_venta WHERE id_venta = ? AND COALESCE(estado, 'COMPLETADO') <> 'DEVUELTO'";
 
     private final TransactionManager tx;
     private final VentaDAO ventaDAO;
@@ -128,38 +120,20 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
                                       String glosaMotivo, Usuario supervisorAutorizante,
                                       String usernameSolicitante) throws NegocioException, SQLException {
         tx.executeVoidChecked(conn -> {
-            int idCaja;
-            Integer idCliente;
-            BigDecimal totalVenta;
-            String metodoPago;
-            String estadoActual;
-            LocalDateTime fechaVenta = null;
-            try (PreparedStatement ps = conn.prepareStatement(SQL_LOCK_VENTA)) {
-                ps.setInt(1, idVenta);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        throw new NegocioException("No se encontró la venta #" + idVenta + " para anular.");
-                    }
-                    idCaja = rs.getInt("id_caja");
-                    int rawCliente = rs.getInt("id_cliente");
-                    idCliente = rs.wasNull() || rawCliente <= 0 ? null : rawCliente;
-                    totalVenta = rs.getBigDecimal("total");
-                    metodoPago = rs.getString("metodo_pago");
-                    estadoActual = rs.getString("estado");
-                    Timestamp timestamp = rs.getTimestamp("fecha_hora");
-                    if (timestamp != null) {
-                        fechaVenta = timestamp.toLocalDateTime();
-                    }
-                }
-            }
+            Venta venta = ventaDAO.bloquearVentaParaAnulacion(conn, idVenta)
+                    .orElseThrow(() -> new NegocioException(
+                            "No se encontró la venta #" + idVenta + " para anular."));
+            int idCaja = venta.getIdCaja();
+            Integer idCliente = venta.getIdCliente();
+            BigDecimal totalVenta = venta.getTotal();
+            String metodoPago = venta.getMetodoPago();
+            String estadoActual = venta.getEstado();
+            LocalDateTime fechaVenta = venta.getFechaHora();
             if ("ANULADA".equalsIgnoreCase(estadoActual)) {
                 throw new NegocioException("La venta #" + idVenta + " ya fue anulada previamente.");
             }
             cierreContableService.validarPeriodoAbierto(conn, fechaVenta);
-            try (PreparedStatement ps = conn.prepareStatement(SQL_ANULAR_VENTA)) {
-                ps.setInt(1, idVenta);
-                ps.executeUpdate();
-            }
+            ventaDAO.marcarVentaAnulada(conn, idVenta);
             int idUsuarioMov = (int) idUsuarioSolicitante;
             String sufijo = supervisorAutorizante != null
                     ? " [Autorizado por " + supervisorAutorizante.getUsername() + "]" : "";
@@ -180,17 +154,9 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
                                 + " (" + supervisorAutorizante.getNombreRol() + ") | Motivo=" + glosaMotivo);
             }
             Map<Long, BigDecimal> insumos = new TreeMap<>();
-            try (PreparedStatement ps = conn.prepareStatement(SQL_DETALLES_NO_DEVUELTOS)) {
-                ps.setInt(1, idVenta);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        int idProducto = rs.getInt("id_producto");
-                        int rawCombo = rs.getInt("id_combo");
-                        Integer idCombo = rs.wasNull() || rawCombo <= 0 ? null : rawCombo;
-                        inventarioKardexHandler.acumularInsumosParaLinea(
-                                conn, insumos, idCombo, idProducto, rs.getInt("cantidad"));
-                    }
-                }
+            for (DetalleVenta dv : ventaDAO.listarDetallesNoDevueltos(conn, idVenta)) {
+                inventarioKardexHandler.acumularInsumosParaLinea(
+                        conn, insumos, dv.getIdCombo(), dv.getIdProducto(), dv.getCantidad());
             }
             inventarioKardexHandler.revertirOMermarInsumosPorAnulacion(
                     conn, idVenta, platoYaPreparado, idUsuarioSolicitante, glosaMotivo, insumos);
@@ -222,32 +188,16 @@ public final class DefaultAnularDevolverVentaUseCase implements AnularDevolverVe
         }
         String glosaMotivo = motivo != null && !motivo.isBlank() ? motivo.trim() : "Devolución parcial en POS";
         return tx.executeChecked(conn -> {
-            int idCajaVenta;
-            Integer idCliente;
-            BigDecimal totalActual;
-            String metodoPago;
-            String estadoVenta;
-            LocalDateTime fechaVenta = null;
-            try (PreparedStatement ps = conn.prepareStatement(SQL_LOCK_VENTA)) {
-                ps.setInt(1, idVenta);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        throw new NegocioException(CodigoError.RECURSO_NO_ENCONTRADO,
-                                "No se encontró la venta #" + idVenta + ".");
-                    }
-                    idCajaVenta = rs.getInt("id_caja");
-                    int rawCliente = rs.getInt("id_cliente");
-                    idCliente = rs.wasNull() || rawCliente <= 0 ? null : rawCliente;
-                    BigDecimal total = rs.getBigDecimal("total");
-                    totalActual = total != null ? total : BigDecimal.ZERO;
-                    metodoPago = rs.getString("metodo_pago");
-                    estadoVenta = rs.getString("estado");
-                    Timestamp timestamp = rs.getTimestamp("fecha_hora");
-                    if (timestamp != null) {
-                        fechaVenta = timestamp.toLocalDateTime();
-                    }
-                }
-            }
+            Venta venta = ventaDAO.bloquearVentaParaAnulacion(conn, idVenta)
+                    .orElseThrow(() -> new NegocioException(
+                            CodigoError.RECURSO_NO_ENCONTRADO,
+                            "No se encontró la venta #" + idVenta + "."));
+            int idCajaVenta = venta.getIdCaja();
+            Integer idCliente = venta.getIdCliente();
+            BigDecimal totalActual = venta.getTotal() != null ? venta.getTotal() : BigDecimal.ZERO;
+            String metodoPago = venta.getMetodoPago();
+            String estadoVenta = venta.getEstado();
+            LocalDateTime fechaVenta = venta.getFechaHora();
             if ("ANULADA".equalsIgnoreCase(estadoVenta)) {
                 throw new NegocioException("La venta #" + idVenta + " está ANULADA; no admite devoluciones parciales.");
             }

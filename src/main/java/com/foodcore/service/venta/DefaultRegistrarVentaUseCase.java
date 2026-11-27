@@ -27,8 +27,6 @@ import com.foodcore.tx.TransactionManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -42,11 +40,6 @@ import java.util.logging.Logger;
 public final class DefaultRegistrarVentaUseCase implements RegistrarVentaUseCase {
     private static final Logger LOGGER = Logger.getLogger(DefaultRegistrarVentaUseCase.class.getName());
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    private static final String SQL_LOCK_CLIENTE_CREDITO =
-            "SELECT limite_credito, dias_credito, activo FROM cliente WHERE id_cliente = ? FOR UPDATE";
-    private static final String SQL_DEUDA_PENDIENTE_CLIENTE =
-            "SELECT COALESCE(SUM(monto_total - monto_cobrado), 0) AS deuda FROM cuenta_por_cobrar "
-                    + "WHERE id_cliente = ? AND estado <> 'COBRADA'";
 
     private final TransactionManager tx;
     private final VentaDAO ventaDAO;
@@ -117,34 +110,20 @@ public final class DefaultRegistrarVentaUseCase implements RegistrarVentaUseCase
             }
             venta.setIdCliente(clienteCredito.getIdCliente());
 
-            BigDecimal limiteCredito = BigDecimal.ZERO;
-            int diasCredito = 30;
-            try (PreparedStatement psLock = conn.prepareStatement(SQL_LOCK_CLIENTE_CREDITO)) {
-                psLock.setInt(1, clienteCredito.getIdCliente());
-                try (ResultSet rs = psLock.executeQuery()) {
-                    if (!rs.next() || !rs.getBoolean("activo")) {
-                        throw new NegocioException("El cliente corporativo no existe o se encuentra inactivo.");
-                    }
-                    BigDecimal limite = rs.getBigDecimal("limite_credito");
-                    if (limite != null) {
-                        limiteCredito = limite;
-                    }
-                    int dias = rs.getInt("dias_credito");
-                    if (dias > 0) {
-                        diasCredito = dias;
-                    }
-                }
-            }
+            Cliente clienteLock = clienteDAO.bloquearClienteCreditoParaActualizar(
+                            conn, clienteCredito.getIdCliente())
+                    .filter(Cliente::isActivo)
+                    .orElseThrow(() -> new NegocioException(
+                            "El cliente corporativo no existe o se encuentra inactivo."));
+            BigDecimal limiteCredito = clienteLock.getLimiteCredito() != null
+                    ? clienteLock.getLimiteCredito() : BigDecimal.ZERO;
+            int diasCredito = clienteLock.getDiasCredito() > 0 ? clienteLock.getDiasCredito() : 30;
 
             if (limiteCredito.compareTo(BigDecimal.ZERO) > 0) {
-                BigDecimal deudaPendiente = BigDecimal.ZERO;
-                try (PreparedStatement psDeuda = conn.prepareStatement(SQL_DEUDA_PENDIENTE_CLIENTE)) {
-                    psDeuda.setInt(1, clienteCredito.getIdCliente());
-                    try (ResultSet rsDeuda = psDeuda.executeQuery()) {
-                        if (rsDeuda.next() && rsDeuda.getBigDecimal("deuda") != null) {
-                            deudaPendiente = rsDeuda.getBigDecimal("deuda");
-                        }
-                    }
+                BigDecimal deudaPendiente = cuentaPorCobrarDAO.sumarDeudaPendientePorCliente(
+                        conn, clienteCredito.getIdCliente());
+                if (deudaPendiente == null) {
+                    deudaPendiente = BigDecimal.ZERO;
                 }
                 if (deudaPendiente.add(venta.getTotal()).compareTo(limiteCredito) > 0) {
                     throw new NegocioException(String.format(Locale.US,

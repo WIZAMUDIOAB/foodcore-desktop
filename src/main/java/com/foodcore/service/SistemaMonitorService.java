@@ -1,6 +1,9 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.HealthCheckDAO;
+import com.foodcore.dao.impl.HealthCheckDAOImpl;
 import com.foodcore.model.dto.SystemHealthSnapshot;
+import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ServidorSockets;
 
@@ -12,9 +15,8 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -26,6 +28,18 @@ public class SistemaMonitorService {
 
     private static final Logger LOGGER = Logger.getLogger(SistemaMonitorService.class.getName());
     private static final int PORT_PROBE_TIMEOUT_MS = 250;
+
+    private final HealthCheckDAO healthCheckDAO;
+    private final ConnectionSupplier connectionSupplier;
+
+    public SistemaMonitorService() {
+        this(new HealthCheckDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public SistemaMonitorService(HealthCheckDAO healthCheckDAO, ConnectionSupplier connectionSupplier) {
+        this.healthCheckDAO = Objects.requireNonNull(healthCheckDAO, "HealthCheckDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "ConnectionSupplier requerido");
+    }
 
     /**
      * Instantánea inmutable de salud de servicios y recursos del sistema.
@@ -69,12 +83,12 @@ public class SistemaMonitorService {
         String flywayVersion = "N/D";
 
         long t0 = System.nanoTime();
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             if (conn != null && conn.isValid(2)) {
                 mysqlLatenciaMs = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
                 mysqlUp = true;
-                mysqlVersion = consultarMysqlVersion(conn);
-                flywayVersion = consultarFlywayVersion(conn);
+                mysqlVersion = healthCheckDAO.consultarVersionMysql(conn);
+                flywayVersion = healthCheckDAO.consultarUltimaMigracionFlyway(conn);
             }
         } catch (Exception ex) {
             LOGGER.log(Level.FINE, "MySQL no disponible durante sondeo de monitoreo: " + ex.getMessage(), ex);
@@ -121,34 +135,6 @@ public class SistemaMonitorService {
 
         AlertaService.evaluarGlobalSnapshot(snapshot);
         return snapshot;
-    }
-
-    private String consultarMysqlVersion(Connection conn) {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT VERSION()");
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                return rs.getString(1);
-            }
-        } catch (Exception ignored) {
-            return "N/D";
-        }
-        return "N/D";
-    }
-
-    private String consultarFlywayVersion(Connection conn) {
-        String sql = "SELECT version, description FROM flyway_schema_history "
-                + "WHERE success = 1 ORDER BY installed_rank DESC LIMIT 1";
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                String ver = rs.getString("version");
-                String desc = rs.getString("description");
-                return "V" + ver + (desc != null && !desc.isBlank() ? " (" + desc + ")" : "");
-            }
-        } catch (Exception ignored) {
-            return "N/D";
-        }
-        return "N/D";
     }
 
     static boolean puertoLocalAbierto(int puerto) {

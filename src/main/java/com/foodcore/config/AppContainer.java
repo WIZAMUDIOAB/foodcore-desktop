@@ -7,6 +7,8 @@ import com.foodcore.dao.impl.CategoriaDAOImpl;
 import com.foodcore.dao.CierreContableDAO;
 import com.foodcore.dao.ClienteDAO;
 import com.foodcore.dao.ComboDAO;
+import com.foodcore.dao.ConfiguracionImpresoraDAO;
+import com.foodcore.dao.ConfiguracionRestauranteDAO;
 import com.foodcore.dao.CuentaPorCobrarDAO;
 import com.foodcore.dao.CuentaPorPagarDAO;
 import com.foodcore.dao.DemoDataDAO;
@@ -15,6 +17,7 @@ import com.foodcore.dao.ExpedienteUsuarioDAO;
 import com.foodcore.dao.ExportacionContableDAO;
 import com.foodcore.dao.FidelizacionDAO;
 import com.foodcore.dao.FinanzasBiDAO;
+import com.foodcore.dao.HealthCheckDAO;
 import com.foodcore.dao.HistorialPrecioDAO;
 import com.foodcore.dao.InsumoDAO;
 import com.foodcore.dao.MesaDAO;
@@ -39,6 +42,8 @@ import com.foodcore.dao.impl.CierreContableDAOImpl;
 import com.foodcore.dao.impl.ClienteDAOImpl;
 import com.foodcore.dao.impl.ComboDAOImpl;
 import com.foodcore.dao.impl.CompraDAOImpl;
+import com.foodcore.dao.impl.ConfiguracionImpresoraDAOImpl;
+import com.foodcore.dao.impl.ConfiguracionRestauranteDAOImpl;
 import com.foodcore.dao.impl.CuentaPorCobrarDAOImpl;
 import com.foodcore.dao.impl.CuentaPorPagarDAOImpl;
 import com.foodcore.dao.impl.DemoDataDAOImpl;
@@ -47,6 +52,7 @@ import com.foodcore.dao.impl.ExpedienteUsuarioDAOImpl;
 import com.foodcore.dao.impl.ExportacionContableDAOImpl;
 import com.foodcore.dao.impl.FidelizacionDAOImpl;
 import com.foodcore.dao.impl.FinanzasBiDAOImpl;
+import com.foodcore.dao.impl.HealthCheckDAOImpl;
 import com.foodcore.dao.impl.HistorialPrecioDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.impl.MesaDAOImpl;
@@ -74,6 +80,7 @@ import com.foodcore.service.CajaService;
 import com.foodcore.service.CierreContableService;
 import com.foodcore.service.ClienteGestionService;
 import com.foodcore.service.ComboService;
+import com.foodcore.service.ConfiguracionSistemaService;
 import com.foodcore.service.CuentasPorCobrarService;
 import com.foodcore.service.CuentasPorPagarService;
 import com.foodcore.service.DemoDataService;
@@ -97,6 +104,7 @@ import com.foodcore.service.ProveedorGestionService;
 import com.foodcore.service.ReporteService;
 import com.foodcore.service.ReservasService;
 import com.foodcore.service.SalonService;
+import com.foodcore.service.SistemaMonitorService;
 import com.foodcore.service.SolicitudAusenciaConsultaService;
 import com.foodcore.service.SupervisorAutorizacionService;
 import com.foodcore.service.UsuarioGestionService;
@@ -206,6 +214,9 @@ public final class AppContainer {
         TurnoProgramadoDAO turnoProgramadoDAO = new TurnoProgramadoDAOImpl();
         DemoDataDAO demoDataDAO = new DemoDataDAOImpl();
         ReporteDAO reporteDAO = new ReporteDAOImpl();
+        ConfiguracionImpresoraDAO configImpresoraDAO = new ConfiguracionImpresoraDAOImpl();
+        ConfiguracionRestauranteDAO configRestauranteDAO = new ConfiguracionRestauranteDAOImpl();
+        HealthCheckDAO healthCheckDAO = new HealthCheckDAOImpl();
 
         reg.put(UsuarioDAO.class, usuarioDAO);
         reg.put(CajaDAO.class, cajaDAO);
@@ -237,6 +248,9 @@ public final class AppContainer {
         reg.put(TurnoProgramadoDAO.class, turnoProgramadoDAO);
         reg.put(DemoDataDAO.class, demoDataDAO);
         reg.put(ReporteDAO.class, reporteDAO);
+        reg.put(ConfiguracionImpresoraDAO.class, configImpresoraDAO);
+        reg.put(ConfiguracionRestauranteDAO.class, configRestauranteDAO);
+        reg.put(HealthCheckDAO.class, healthCheckDAO);
 
         // Seguridad e infraestructura sin estado BD en construcción
         EncriptadorPassword encriptador = new EncriptadorPassword();
@@ -298,7 +312,13 @@ public final class AppContainer {
                 com.foodcore.util.ConexionBD::getConnection));
         reg.put(VentaPosConsultaService.class, new VentaPosConsultaService());
         reg.put(MozoOrdenService.class, new MozoOrdenService());
-        reg.put(OnboardingService.class, new OnboardingService());
+        reg.put(OnboardingService.class, new OnboardingService(
+                configRestauranteDAO, categoriaDAO, productoDAO, mesaDAO,
+                com.foodcore.util.ConexionBD::getConnection));
+        reg.put(ConfiguracionSistemaService.class, new ConfiguracionSistemaService(
+                configImpresoraDAO, configRestauranteDAO, com.foodcore.util.ConexionBD::getConnection));
+        reg.put(SistemaMonitorService.class, new SistemaMonitorService(
+                healthCheckDAO, com.foodcore.util.ConexionBD::getConnection));
         reg.put(ClienteGestionService.class, new ClienteGestionService(clienteDAO));
         reg.put(ProveedorGestionService.class, new ProveedorGestionService());
         reg.put(CuentasPorCobrarService.class, new CuentasPorCobrarService(cuentaPorCobrarDAO, cajaDAO));

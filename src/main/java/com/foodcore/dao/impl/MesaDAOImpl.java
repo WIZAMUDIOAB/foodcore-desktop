@@ -311,4 +311,16 @@ public class MesaDAOImpl implements MesaDAO {
             return ps.executeUpdate() > 0;
         }
     }
+
+    @Override
+    public void upsertMesaInicial(Connection conn, String numeroMesa, int capacidad) throws SQLException {
+        String sql = "INSERT INTO mesa (numero, capacidad, estado, version, activo) "
+                + "VALUES (?, ?, 'LIBRE', 0, 1) "
+                + "ON DUPLICATE KEY UPDATE capacidad = VALUES(capacidad), activo = 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, numeroMesa);
+            ps.setInt(2, capacidad);
+            ps.executeUpdate();
+        }
+    }
 }
