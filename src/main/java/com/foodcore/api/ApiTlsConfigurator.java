@@ -37,17 +37,17 @@ final class ApiTlsConfigurator {
     }
 
     static String resolverKeystorePasswordObligatorio(Function<String, String> envReader) {
-        String configured = leerVariableOPropiedad(ApiServer.ENV_KEYSTORE_PASS, envReader);
+        String configured = leerVariableOPropiedad(ApiConstants.ENV_KEYSTORE_PASS, envReader);
         if (configured == null || configured.isBlank() || configured.startsWith("${")) {
             throw new IllegalStateException(
-                    "Variable de entorno obligatoria no configurada: " + ApiServer.ENV_KEYSTORE_PASS
-                    + " (mínimo " + ApiServer.MIN_KEYSTORE_PASS_LENGTH + " caracteres)."
+                    "Variable de entorno obligatoria no configurada: " + ApiConstants.ENV_KEYSTORE_PASS
+                    + " (mínimo " + ApiConstants.MIN_KEYSTORE_PASS_LENGTH + " caracteres)."
             );
         }
-        if (configured.length() < ApiServer.MIN_KEYSTORE_PASS_LENGTH) {
+        if (configured.length() < ApiConstants.MIN_KEYSTORE_PASS_LENGTH) {
             throw new IllegalStateException(
-                    ApiServer.ENV_KEYSTORE_PASS + " es demasiado corta; debe tener al menos "
-                    + ApiServer.MIN_KEYSTORE_PASS_LENGTH + " caracteres."
+                    ApiConstants.ENV_KEYSTORE_PASS + " es demasiado corta; debe tener al menos "
+                    + ApiConstants.MIN_KEYSTORE_PASS_LENGTH + " caracteres."
             );
         }
         return configured;

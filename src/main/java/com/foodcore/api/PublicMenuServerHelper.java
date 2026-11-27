@@ -33,7 +33,7 @@ final class PublicMenuServerHelper {
     }
 
     static int leerPuertoPublicoMenuConfigurado() {
-        String configured = ApiTlsConfigurator.leerVariableOPropiedad(ApiServer.ENV_PUBLIC_MENU_PORT);
+        String configured = ApiTlsConfigurator.leerVariableOPropiedad(ApiConstants.ENV_PUBLIC_MENU_PORT);
         if (configured != null) {
             try {
                 int parsed = Integer.parseInt(configured);
@@ -41,14 +41,14 @@ final class PublicMenuServerHelper {
                     return parsed;
                 }
             } catch (NumberFormatException e) {
-                LOGGER.log(Level.FINEST, "Puerto inválido en " + ApiServer.ENV_PUBLIC_MENU_PORT, e);
+                LOGGER.log(Level.FINEST, "Puerto inválido en " + ApiConstants.ENV_PUBLIC_MENU_PORT, e);
             }
         }
         Properties props = new Properties();
         try (InputStream is = PublicMenuServerHelper.class.getResourceAsStream("/application.properties")) {
             if (is != null) {
                 props.load(is);
-                String val = props.getProperty(ApiServer.PROP_PUBLIC_MENU_PORT);
+                String val = props.getProperty(ApiConstants.PROP_PUBLIC_MENU_PORT);
                 if (val != null && !val.isBlank()) {
                     int parsed = Integer.parseInt(val.trim());
                     if (parsed >= 0 && parsed <= 65535) {
@@ -59,7 +59,7 @@ final class PublicMenuServerHelper {
         } catch (Exception e) {
             LOGGER.log(Level.FINE, "Usando puerto de menú público por defecto 8081", e);
         }
-        return ApiServer.DEFAULT_PUBLIC_MENU_PORT;
+        return ApiConstants.DEFAULT_PUBLIC_MENU_PORT;
     }
 
     static Javalin iniciarServidorMenuPublico(int publicMenuPort, ApiState state, CorsPolicy corsPolicy,
