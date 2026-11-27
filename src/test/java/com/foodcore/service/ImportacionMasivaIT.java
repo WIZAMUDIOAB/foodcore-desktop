@@ -12,6 +12,7 @@ import com.foodcore.dao.ProductoDAOImpl;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.Producto;
+import com.foodcore.model.Usuario;
 import com.foodcore.service.ImportacionMasivaService.ResultadoImportacion;
 import com.foodcore.support.JavaFxTestSupport;
 import com.foodcore.support.MySqlIntegrationTestSupport;
@@ -73,6 +74,10 @@ class ImportacionMasivaIT {
 
     @BeforeEach
     void prepararYLimpiar() throws Exception {
+        Usuario actor = new Usuario();
+        actor.setIdUsuario(1);
+        actor.setUsername("admin");
+        AuthService.setUsuarioSesionActual(actor);
         Preferences prefs = Preferences.userNodeForPackage(ExportFileChooserHelper.class);
         prevImportDir = prefs.get(ExportFileChooserHelper.PREF_KEY_ULTIMA_CARPETA_IMPORT, null);
         ExportFileChooserHelper.clearTestSelectorOverride();
@@ -81,14 +86,18 @@ class ImportacionMasivaIT {
 
     @AfterEach
     void restaurarEstadoYLimpiar() throws Exception {
-        ExportFileChooserHelper.clearTestSelectorOverride();
-        Preferences prefs = Preferences.userNodeForPackage(ExportFileChooserHelper.class);
-        if (prevImportDir == null) {
-            prefs.remove(ExportFileChooserHelper.PREF_KEY_ULTIMA_CARPETA_IMPORT);
-        } else {
-            prefs.put(ExportFileChooserHelper.PREF_KEY_ULTIMA_CARPETA_IMPORT, prevImportDir);
+        try {
+            ExportFileChooserHelper.clearTestSelectorOverride();
+            Preferences prefs = Preferences.userNodeForPackage(ExportFileChooserHelper.class);
+            if (prevImportDir == null) {
+                prefs.remove(ExportFileChooserHelper.PREF_KEY_ULTIMA_CARPETA_IMPORT);
+            } else {
+                prefs.put(ExportFileChooserHelper.PREF_KEY_ULTIMA_CARPETA_IMPORT, prevImportDir);
+            }
+            limpiarRegistrosPrueba();
+        } finally {
+            AuthService.logout();
         }
-        limpiarRegistrosPrueba();
     }
 
     private void limpiarRegistrosPrueba() throws Exception {

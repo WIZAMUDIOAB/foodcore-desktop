@@ -7,6 +7,7 @@ import com.foodcore.exception.ConflictoEstadoException;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
+import com.foodcore.model.Usuario;
 import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
@@ -14,6 +15,7 @@ import com.foodcore.service.impl.PedidoServiceImpl;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,10 @@ class PedidoServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MySqlIntegrationTestSupport.inicializarEntornoMySql();
+        Usuario actor = new Usuario();
+        actor.setIdUsuario(1);
+        actor.setUsername("admin");
+        AuthService.setUsuarioSesionActual(actor);
         pedidoDAO = new PedidoDAOImpl();
         pedidoService = new PedidoServiceImpl(new JdbcTransactionManager(), pedidoDAO, new AutorizacionService());
 
@@ -74,6 +80,11 @@ class PedidoServiceTest {
                 }
             }
         }
+    }
+
+    @AfterEach
+    void tearDown() {
+        AuthService.logout();
     }
 
     @Test
