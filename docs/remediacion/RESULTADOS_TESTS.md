@@ -76,3 +76,18 @@
 | `com.foodcore.events` | 70.91% (`39 / 55`) | `0.68` | 56.25% (`9 / 16`) | `0.50` |
 | `com.foodcore.util` | 79.15% (`972 / 1,228`) | `0.77` | 57.14% (`384 / 672`) | `0.54` |
 | `com.foodcore.net` | 76.01% (`206 / 271`) | `0.74` | 59.56% (`81 / 136`) | `0.59` |
+
+---
+
+## Fase 4 — Concurrencia Venta+Anulación, Guardrail Reloj y Backup/Restore (`03588c6`, `2026-11-27`)
+
+1. **`.\mvnw.cmd -B test "-Dtest=TestQualityArchitectureTest,PackageDependencyArchitectureTest,ServiceSolidArchitectureTest,ControllerThreadingArchitectureTest" failsafe:integration-test failsafe:verify "-Dit.test=VentaAnulacionConcurrencyIT,AnalisisMermasConcurrencyIT,VentaServiceConcurrencyTest" checkstyle:check spotbugs:check`**
+   - Resultado: **BUILD SUCCESS** (`02:03 min`)
+   - **Surefire (Guardrails arquitectura y determinismo):** **26** ejecutadas, **0** fallos, **0** errores, **0** omitidas (`TestQualityArchitectureTest` 3, `PackageDependencyArchitectureTest` 2, `ServiceSolidArchitectureTest` 14, `ControllerThreadingArchitectureTest` 7)
+   - **Failsafe (Concurrencia ACID MySQL 8.0 InnoDB):** **5** ejecutadas, **0** fallos, **0** errores, **0** omitidas (`VentaAnulacionConcurrencyIT` 1, `AnalisisMermasConcurrencyIT` 1, `VentaServiceConcurrencyTest` 3)
+   - **Checkstyle / SpotBugs:** `0` violaciones / `0` bugs
+
+2. **Validación Operativa Backup y Restore MySQL (`foodcore_test`):**
+   - `scripts/backup-auto.ps1 -DbName foodcore_test -BackupDir <TEMP>`: PASS (exit `0`), generado `foodcore_test_20261127_101936.sql.gz` (`18,090` bytes).
+   - `scripts/restore-auto.ps1 -BackupFile <archivo.sql.gz> -DbName foodcore_test -ValidateOnly`: PASS (`[OK] Backup validado correctamente`, exit `0`).
+   - `scripts/restore-auto.ps1 -BackupFile <archivo.sql.gz> -DbName foodcore_test -SkipServiceRestart`: PASS (`[OK] Restauracion completada exitosamente`, exit `0`).
