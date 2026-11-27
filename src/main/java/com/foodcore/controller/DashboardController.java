@@ -2,6 +2,7 @@ package com.foodcore.controller;
 
 import com.foodcore.App;
 import com.foodcore.config.AppContainer;
+import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.model.ComparativaPeriodos;
 import com.foodcore.model.ResumenDashboard;
 import com.foodcore.model.ResumenSeguridadHoy;
@@ -9,7 +10,6 @@ import com.foodcore.service.ReporteService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoBiUiHelper;
 import com.foodcore.util.UiAsyncExecutor;
-import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -57,6 +57,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -65,7 +67,7 @@ import java.util.logging.Logger;
  * KPIs del día, Smooth Area Chart con curva Bézier (CubicCurveTo), rentabilidad por receta,
  * reporte por mozo/turno y widget de alertas de vencimiento de personal (próximos 30 días).
  */
-public class DashboardController {
+public class DashboardController implements LifecycleAwareController {
 
     private static final Logger LOGGER = Logger.getLogger(DashboardController.class.getName());
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
@@ -126,12 +128,28 @@ public class DashboardController {
     private final ObservableList<FilaRentabilidad> itemsRentabilidad = FXCollections.observableArrayList();
     private final ObservableList<FilaVentasMozo> itemsVentasMozo = FXCollections.observableArrayList();
     private final List<AlertaVencimiento> alertasVencimientoActuales = new ArrayList<>();
-    private final ReporteService reporteService = new ReporteService();
+    private final ReporteService reporteService;
+    private final AtomicLong cargaSeq = new AtomicLong(0);
+    private volatile boolean vistaActiva = true;
     private ComparativaPeriodos ultimaComparativa;
     private ResumenSeguridadHoy ultimoResumenSeguridad = ResumenSeguridadHoy.normal();
 
+    public DashboardController() {
+        this(new ReporteService());
+    }
+
+    public DashboardController(ReporteService reporteService) {
+        this.reporteService = Objects.requireNonNull(reporteService, "reporteService no puede ser nulo");
+    }
+
+    @Override
+    public void detenerRecursos() {
+        vistaActiva = false;
+    }
+
     @FXML
     public void initialize() {
+        vistaActiva = true;
         AnimationUtils.attachTactileFeedback(btnActualizarDashboard);
         if (btnExpandirVentana != null) {
             AnimationUtils.attachTactileFeedback(btnExpandirVentana);
@@ -347,13 +365,29 @@ public class DashboardController {
     }
 
     public void cargarMetricasDashboard() {
-        UiAsyncExecutor.ejecutarVoidAsync(this::cargarMetricasDashboardSincrono, null, null);
+        final long seq = cargaSeq.incrementAndGet();
+        UiAsyncExecutor.ejecutarAsync(
+            this::construirDashboardSnapshot,
+            snapshot -> {
+                if (!vistaActiva || cargaSeq.get() != seq) {
+                    return;
+                }
+                aplicarDashboardSnapshot(snapshot);
+            },
+            ex -> LOGGER.log(Level.WARNING, "Error cargando métricas del Dashboard", ex)
+        );
     }
 
     public void cargarMetricasDashboardSincrono() {
-        ResumenDashboard res = reporteService.consultarResumenDashboard(LocalDate.now(ZONA_LIMA));
+        DashboardSnapshot snapshot = construirDashboardSnapshot();
+        UiAsyncExecutor.runOnFxIfActive(() -> vistaActiva, () -> aplicarDashboardSnapshot(snapshot));
+    }
+
+    private DashboardSnapshot construirDashboardSnapshot() {
+        LocalDate hoy = LocalDate.now(ZONA_LIMA);
+        ResumenDashboard res = reporteService.consultarResumenDashboard(hoy);
         ComparativaPeriodos comparativa = res.comparativa() != null
-                ? res.comparativa() : comparativaSinDatos(LocalDate.now(ZONA_LIMA));
+                ? res.comparativa() : comparativaSinDatos(hoy);
         BigDecimal ventasDia = res.ventasDia() != null ? res.ventasDia() : BigDecimal.ZERO;
         BigDecimal ticketProm = res.ticketPromedio() != null ? res.ticketPromedio() : BigDecimal.ZERO;
         String platoTop = res.platoTop();
@@ -364,77 +398,77 @@ public class DashboardController {
         List<AlertaVencimiento> alertasPersonal = mapearAlertasVencimiento(res.alertasVencimiento());
         ResumenSeguridadHoy seguridadHoy = res.seguridadHoy() != null
                 ? res.seguridadHoy() : ResumenSeguridadHoy.normal();
+        return new DashboardSnapshot(
+                seguridadHoy, comparativa, ventasDia, res.numTransacciones(),
+                ticketProm, platoTop, platoTopCant, ventasPorHora, filasMozo, filasRent, alertasPersonal);
+    }
 
-        final ResumenSeguridadHoy seguridadFinal = seguridadHoy;
-        final ComparativaPeriodos compFinal = comparativa;
-        final BigDecimal vDiaFinal = ventasDia;
-        final int txFinal = res.numTransacciones();
-        final BigDecimal tPromFinal = ticketProm;
-        final String pTopFinal = platoTop;
-        final int pCantFinal = platoTopCant;
-        final Map<String, BigDecimal> horaFinal = ventasPorHora;
-        final List<FilaVentasMozo> mozoFinal = filasMozo;
-        final List<FilaRentabilidad> rentFinal = filasRent;
-        final List<AlertaVencimiento> alertasFinal = alertasPersonal;
+    private void aplicarDashboardSnapshot(DashboardSnapshot s) {
+        this.ultimaComparativa = s.comparativa();
+        lblKpiVentasDia.setText("S/ " + s.ventasDia());
+        lblKpiTicketPromedio.setText("S/ " + s.ticketPromedio());
+        lblKpiTransacciones.setText(String.valueOf(s.numTransacciones()));
+        lblKpiPlatoTop.setText(s.platoTop());
+        lblKpiPlatoTopDetalle.setText(s.platoTopUnidades() + " unidades despachadas");
 
-        Runnable updateUI = () -> {
-            this.ultimaComparativa = compFinal;
-            lblKpiVentasDia.setText("S/ " + vDiaFinal);
-            lblKpiTicketPromedio.setText("S/ " + tPromFinal);
-            lblKpiTransacciones.setText(String.valueOf(txFinal));
-            lblKpiPlatoTop.setText(pTopFinal);
-            lblKpiPlatoTopDetalle.setText(pCantFinal + " unidades despachadas");
-
-            FormatoBiUiHelper.aplicarIndicadorComparativa(lblVarHoyVsAyer, compFinal.variacionDiariaPct());
-            if (lblDetalleAyer != null) {
-                lblDetalleAyer.setText("vs ayer (S/ " + compFinal.ventasAyer() + ")");
-            }
-            FormatoBiUiHelper.aplicarIndicadorComparativa(lblVarMesVsAnteriorMini, compFinal.variacionMensualPct());
-
-            FormatoBiUiHelper.aplicarIndicadorComparativa(lblDashCompHoyBadge, compFinal.variacionDiariaPct());
-            if (lblDashCompHoyMonto != null) {
-                lblDashCompHoyMonto.setText("S/ " + compFinal.ventasHoy());
-            }
-            if (lblDashCompHoyDetalle != null) {
-                lblDashCompHoyDetalle.setText(
-                        "Hoy: S/ " + compFinal.ventasHoy() + " · Ayer: S/ " + compFinal.ventasAyer()
-                );
-            }
-
-            FormatoBiUiHelper.aplicarIndicadorComparativa(lblDashCompMesBadge, compFinal.variacionMensualPct());
-            if (lblDashCompMesMonto != null) {
-                lblDashCompMesMonto.setText("S/ " + compFinal.ventasMesActual());
-            }
-            if (lblDashCompMesDetalle != null) {
-                lblDashCompMesDetalle.setText(
-                        "Este mes: S/ " + compFinal.ventasMesActual() + " · Mes anterior: S/ " + compFinal.ventasMesAnterior()
-                );
-            }
-
-            if (areaChartVentas != null) {
-                areaChartVentas.getData().clear();
-                XYChart.Series<String, Number> serie = new XYChart.Series<>();
-                serie.setName("Ventas por Hora");
-                for (Map.Entry<String, BigDecimal> entry : horaFinal.entrySet()) {
-                    serie.getData().add(new XYChart.Data<>(entry.getKey(), entry.getValue()));
-                }
-                areaChartVentas.getData().add(serie);
-                areaChartVentas.applyCss();
-                areaChartVentas.layout();
-                suavizarCurvaBezierAreaChart();
-            }
-
-            itemsVentasMozo.setAll(mozoFinal);
-            itemsRentabilidad.setAll(rentFinal);
-            renderizarAlertasVencimiento(alertasFinal);
-            renderizarAlertasSeguridad(seguridadFinal);
-        };
-
-        if (Platform.isFxApplicationThread()) {
-            updateUI.run();
-        } else {
-            Platform.runLater(updateUI);
+        FormatoBiUiHelper.aplicarIndicadorComparativa(lblVarHoyVsAyer, s.comparativa().variacionDiariaPct());
+        if (lblDetalleAyer != null) {
+            lblDetalleAyer.setText("vs ayer (S/ " + s.comparativa().ventasAyer() + ")");
         }
+        FormatoBiUiHelper.aplicarIndicadorComparativa(lblVarMesVsAnteriorMini, s.comparativa().variacionMensualPct());
+
+        FormatoBiUiHelper.aplicarIndicadorComparativa(lblDashCompHoyBadge, s.comparativa().variacionDiariaPct());
+        if (lblDashCompHoyMonto != null) {
+            lblDashCompHoyMonto.setText("S/ " + s.comparativa().ventasHoy());
+        }
+        if (lblDashCompHoyDetalle != null) {
+            lblDashCompHoyDetalle.setText(
+                    "Hoy: S/ " + s.comparativa().ventasHoy() + " · Ayer: S/ " + s.comparativa().ventasAyer()
+            );
+        }
+
+        FormatoBiUiHelper.aplicarIndicadorComparativa(lblDashCompMesBadge, s.comparativa().variacionMensualPct());
+        if (lblDashCompMesMonto != null) {
+            lblDashCompMesMonto.setText("S/ " + s.comparativa().ventasMesActual());
+        }
+        if (lblDashCompMesDetalle != null) {
+            lblDashCompMesDetalle.setText(
+                    "Este mes: S/ " + s.comparativa().ventasMesActual()
+                            + " · Mes anterior: S/ " + s.comparativa().ventasMesAnterior()
+            );
+        }
+
+        if (areaChartVentas != null) {
+            areaChartVentas.getData().clear();
+            XYChart.Series<String, Number> serie = new XYChart.Series<>();
+            serie.setName("Ventas por Hora");
+            for (Map.Entry<String, BigDecimal> entry : s.ventasPorHora().entrySet()) {
+                serie.getData().add(new XYChart.Data<>(entry.getKey(), entry.getValue()));
+            }
+            areaChartVentas.getData().add(serie);
+            areaChartVentas.applyCss();
+            areaChartVentas.layout();
+            suavizarCurvaBezierAreaChart();
+        }
+
+        itemsVentasMozo.setAll(s.filasMozo());
+        itemsRentabilidad.setAll(s.filasRentabilidad());
+        renderizarAlertasVencimiento(s.alertasPersonal());
+        renderizarAlertasSeguridad(s.seguridadHoy());
+    }
+
+    private record DashboardSnapshot(
+            ResumenSeguridadHoy seguridadHoy,
+            ComparativaPeriodos comparativa,
+            BigDecimal ventasDia,
+            int numTransacciones,
+            BigDecimal ticketPromedio,
+            String platoTop,
+            int platoTopUnidades,
+            Map<String, BigDecimal> ventasPorHora,
+            List<FilaVentasMozo> filasMozo,
+            List<FilaRentabilidad> filasRentabilidad,
+            List<AlertaVencimiento> alertasPersonal) {
     }
 
     /**

@@ -209,7 +209,7 @@ public final class ToastService {
 
         if (!Platform.isFxApplicationThread()) {
             try {
-                Platform.runLater(() -> mostrarToast(hostPane, mensaje, tipoEfectivo));
+                UiAsyncExecutor.runOnFx(() -> mostrarToast(hostPane, mensaje, tipoEfectivo));
             } catch (IllegalStateException ignored) {
                 // Entorno unitario sin toolkit JavaFX inicializado
             }

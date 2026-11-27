@@ -16,7 +16,7 @@ import com.foodcore.offline.SyncWorker;
 import com.foodcore.service.AuthService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.ToastService;
-import javafx.application.Platform;
+import com.foodcore.util.UiAsyncExecutor;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -133,6 +133,7 @@ public class MainDashboardController implements LifecycleAwareController {
     private Usuario usuarioAccesoActual;
     private SyncWorker.SyncStatusListener syncStatusListener;
     private String rutaBreadcrumbsActual = "Inicio > Operaciones > Dashboard Gerencial";
+    private volatile boolean vistaActiva = true;
 
     public MainDashboardController() {
         this(AppContainer.getDefault());
@@ -208,6 +209,7 @@ public class MainDashboardController implements LifecycleAwareController {
 
     @FXML
     public void initialize() {
+        vistaActiva = true;
         inicializarMapasNavegacion();
         ToastService.registrarHostPane(rootDashboardStack);
         Button[] buttons = {
@@ -247,9 +249,9 @@ public class MainDashboardController implements LifecycleAwareController {
     private void configurarSyncWorkerListener() {
         desregistrarSyncWorkerListener();
         SyncWorker syncWorker = SyncWorker.getInstancia();
-        syncStatusListener = (online, pendientes, alerta) -> Platform.runLater(() -> {
-            syncIndicatorPresenter.aplicarEstado(dotNetworkStatus, lblNetworkStatus, online, pendientes);
-        });
+        syncStatusListener = (online, pendientes, alerta) -> UiAsyncExecutor.runOnFxIfActive(
+                () -> vistaActiva,
+                () -> syncIndicatorPresenter.aplicarEstado(dotNetworkStatus, lblNetworkStatus, online, pendientes));
         syncWorker.addListener(syncStatusListener);
     }
 
@@ -596,6 +598,7 @@ public class MainDashboardController implements LifecycleAwareController {
 
     @Override
     public void detenerRecursos() {
+        vistaActiva = false;
         desregistrarSyncWorkerListener();
         detenerControladorActivo();
     }

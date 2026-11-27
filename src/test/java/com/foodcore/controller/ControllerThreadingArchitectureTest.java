@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -193,5 +195,127 @@ class ControllerThreadingArchitectureTest {
                 "Controladores declarados sin I/O no deben ejecutar I/O bloqueante: " + allowlistViolations);
         assertTrue(sinAsync.isEmpty(),
                 "Todos los controladores con I/O/servicios deben usar UiAsyncExecutor: " + sinAsync);
+    }
+
+    @Test
+    @DisplayName("PR-34 / F-CONC-023: Platform.runLater centralizado exclusivamente en UiAsyncExecutor")
+    void platformRunLaterCentralizadoEnUiAsyncExecutor() throws IOException {
+        Path mainSrc = Path.of("src", "main", "java");
+        List<String> violaciones = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(mainSrc)) {
+            files.filter(p -> p.toString().endsWith(".java")).forEach(path -> {
+                if ("UiAsyncExecutor.java".equals(path.getFileName().toString())) {
+                    return;
+                }
+                try {
+                    List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+                    for (int i = 0; i < lines.size(); i++) {
+                        if (lines.get(i).contains("Platform.runLater")) {
+                            violaciones.add(path.getFileName() + ":" + (i + 1) + " -> " + lines.get(i).trim());
+                        }
+                    }
+                } catch (IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+        }
+        assertTrue(violaciones.isEmpty(),
+                "Todo despacho al hilo FX debe centralizarse en UiAsyncExecutor.runOnFx / runOnFxIfActive: "
+                        + violaciones);
+    }
+
+    @Test
+    @DisplayName("PR-34 / F-TEST-008: Ningún handler @FXML invoca servicios/casos de uso bloqueantes fuera de UiAsyncExecutor")
+    void ningunHandlerFxmlInvocaServicioBloqueanteEnFxat() throws IOException {
+        Path controllersDir = Path.of("src", "main", "java", "com", "foodcore", "controller");
+        List<Path> dirs = List.of(controllersDir, controllersDir.resolve("venta"));
+        Pattern fieldPattern = Pattern.compile(
+                "^\\s*private\\s+(?:final\\s+)?[A-Za-z0-9_<>]+(?:Service|UseCase)\\s+(\\w+)\\s*[;=]");
+        Pattern methodPattern = Pattern.compile(
+                "^\\s*(?:public|private|protected)\\s+[\\w<>\\[\\],\\s]+\\s+(\\w+)\\s*\\([^;]*\\)\\s*(?:throws\\s+[\\w,\\s]+)?\\{");
+        Set<String> inMemoryHelpers = Set.of(
+                "totpService.verificarCodigo",
+                "totpService.generarSecretoBase32",
+                "totpService.generarQrImageFx");
+
+        List<String> violaciones = new ArrayList<>();
+        for (Path dir : dirs) {
+            if (!Files.exists(dir)) {
+                continue;
+            }
+            try (Stream<Path> files = Files.list(dir)) {
+                for (Path path : files.filter(p -> !Files.isDirectory(p) && p.toString().endsWith(".java")).toList()) {
+                    List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+                    List<String> svcFields = new ArrayList<>();
+                    for (String line : lines) {
+                        Matcher fm = fieldPattern.matcher(line);
+                        if (fm.find()) {
+                            svcFields.add(fm.group(1));
+                        }
+                    }
+                    if (svcFields.isEmpty()) {
+                        continue;
+                    }
+                    Pattern callPattern = Pattern.compile(
+                            "\\b(" + String.join("|", svcFields) + ")\\.([a-zA-Z0-9_]+)\\s*\\(");
+                    String currentMethod = "";
+                    boolean inFxmlMethod = false;
+                    int fxmlBraceDepth = -1;
+                    int asyncDepth = -1;
+                    int braceDepth = 0;
+
+                    for (int i = 0; i < lines.size(); i++) {
+                        String line = lines.get(i);
+                        String trimmed = line.trim();
+                        String prevTrimmed = i > 0 ? lines.get(i - 1).trim() : "";
+                        Matcher mm = methodPattern.matcher(line);
+                        if (mm.find()) {
+                            currentMethod = mm.group(1) + ":" + (i + 1);
+                            inFxmlMethod = prevTrimmed.contains("@FXML") || line.contains("@FXML");
+                            fxmlBraceDepth = braceDepth;
+                            asyncDepth = -1;
+                        }
+                        if (line.contains("UiAsyncExecutor.")
+                                || line.contains("ejecutarMutacionAsync(")
+                                || line.contains("exportarConSelector(")
+                                || line.contains("ReporteExportUIHelper.exportarTablaConSelector(")
+                                || line.contains("ImportacionUIHelper.")) {
+                            if (asyncDepth < 0) {
+                                asyncDepth = braceDepth;
+                            }
+                        }
+                        if (inFxmlMethod && asyncDepth < 0 && !trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                            Matcher cm = callPattern.matcher(line);
+                            while (cm.find()) {
+                                String targetCall = cm.group(1) + "." + cm.group(2);
+                                if (!inMemoryHelpers.contains(targetCall)) {
+                                    violaciones.add(path.getFileName() + ":" + (i + 1)
+                                            + " [@FXML " + currentMethod + "] -> " + trimmed);
+                                }
+                            }
+                        }
+                        braceDepth += contarOcurrencias(line, '{') - contarOcurrencias(line, '}');
+                        if (asyncDepth >= 0 && braceDepth <= asyncDepth && trimmed.endsWith(";")) {
+                            asyncDepth = -1;
+                        }
+                        if (inFxmlMethod && braceDepth <= fxmlBraceDepth) {
+                            inFxmlMethod = false;
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(violaciones.isEmpty(),
+                "Handlers @FXML no deben invocar servicios bloqueantes fuera de UiAsyncExecutor: " + violaciones);
+    }
+
+    private static int contarOcurrencias(String text, char target) {
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == target) {
+                count++;
+            }
+        }
+        return count;
     }
 }

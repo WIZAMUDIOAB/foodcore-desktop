@@ -316,9 +316,9 @@ public class HistorialVentasController {
                     "Acceso denegado: debe iniciar sesión con un usuario autenticado para procesar devoluciones.", true);
             return;
         }
-        SesionUsuario sesion = autorizacionService.crearSesion(
-                usr.getIdUsuario(), usr.getUsername(), usr.getNombreRol(), "POS-HISTORIAL");
-
+        final int idUsuario = usr.getIdUsuario();
+        final String username = usr.getUsername();
+        final String nombreRol = usr.getNombreRol();
         List<Integer> idsSnapshot = new ArrayList<>(idsDetallesSeleccionados);
         String motivo = txtMotivoDevolucion != null ? txtMotivoDevolucion.getText() : "Devolución parcial";
         int idVentaObj = ventaActual.getIdVenta();
@@ -327,7 +327,11 @@ public class HistorialVentasController {
             btnDevolucionParcial.setDisable(true);
         }
         UiAsyncExecutor.ejecutarAsync(
-            () -> ventaService.devolverItemsParcial(idVentaObj, idsSnapshot, sesion, motivo),
+            () -> {
+                SesionUsuario sesion = autorizacionService.crearSesion(
+                        idUsuario, username, nombreRol, "POS-HISTORIAL");
+                return ventaService.devolverItemsParcial(idVentaObj, idsSnapshot, sesion, motivo);
+            },
             res -> {
                 if (txtMotivoDevolucion != null) {
                     txtMotivoDevolucion.clear();

@@ -12,7 +12,6 @@ import com.foodcore.util.UiAsyncExecutor;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
-import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -88,7 +87,8 @@ public class KitchenDisplayController implements LifecycleAwareController {
 
     private void iniciarServidorSockets() {
         ServidorSockets server = ServidorSockets.getInstance();
-        server.setMensajeListener(json -> Platform.runLater(() -> procesarMensajeSocket(json)));
+        server.setMensajeListener(
+                json -> UiAsyncExecutor.runOnFxIfActive(() -> !detenido, () -> procesarMensajeSocket(json)));
         server.iniciar();
     }
 
@@ -397,11 +397,7 @@ public class KitchenDisplayController implements LifecycleAwareController {
             recalcularContadoresKanban();
         };
 
-        if (Platform.isFxApplicationThread()) {
-            uiTask.run();
-        } else {
-            Platform.runLater(uiTask);
-        }
+        UiAsyncExecutor.runOnFxIfActive(() -> !detenido, uiTask);
     }
 
     /**

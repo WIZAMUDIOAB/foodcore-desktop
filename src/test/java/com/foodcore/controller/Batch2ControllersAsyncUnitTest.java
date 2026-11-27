@@ -3,6 +3,9 @@ package com.foodcore.controller;
 import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.Asistencia;
+import com.foodcore.model.ComparativaPeriodos;
+import com.foodcore.model.ResumenDashboard;
+import com.foodcore.model.ResumenSeguridadHoy;
 import com.foodcore.model.SolicitudAusencia;
 import com.foodcore.model.TurnoProgramado;
 import com.foodcore.model.Usuario;
@@ -11,6 +14,7 @@ import com.foodcore.service.AsistenciaService;
 import com.foodcore.service.AusenciasVacacionesService;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.HorariosService;
+import com.foodcore.service.ReporteService;
 import com.foodcore.support.JavaFxTestSupport;
 import javafx.animation.Animation;
 import javafx.application.Platform;
@@ -19,6 +23,8 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableView;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -29,9 +35,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -573,6 +581,159 @@ class Batch2ControllersAsyncUnitTest {
             assertEquals("99999999", ctrl.getTxtDni().getText());
         } finally {
             liberarMarcacion.countDown();
+            if (ctrlRef.get() != null) {
+                ctrlRef.get().detenerRecursos();
+            }
+        }
+    }
+
+    @Test
+    void asistenciaControllerCargaDatosFueraDeFxatYDescartaTrasDetener() throws Exception {
+        AtomicBoolean cargaOffFx = new AtomicBoolean(false);
+        AtomicInteger invocaciones = new AtomicInteger(0);
+        CountDownLatch enVuelo = new CountDownLatch(1);
+        CountDownLatch liberar = new CountDownLatch(1);
+        CountDownLatch segundaCargaTerminada = new CountDownLatch(1);
+
+        Asistencia fila = new Asistencia();
+        fila.setNombreEmpleado("Mario Paz");
+        fila.setEstado("PRESENTE");
+        fila.setHoraEntrada(LocalDateTime.of(2026, 4, 15, 8, 5));
+        fila.setHorasTrabajadas(new BigDecimal("4.00"));
+
+        AsistenciaService fakeAsistencia = new AsistenciaService(null, null, null) {
+            @Override
+            public List<Asistencia> listarAsistenciaConCumplimiento(LocalDate fecha) {
+                cargaOffFx.set(!Platform.isFxApplicationThread());
+                int call = invocaciones.incrementAndGet();
+                if (call == 1) {
+                    enVuelo.countDown();
+                    awaitLatch(liberar);
+                    return List.of(fila);
+                }
+                segundaCargaTerminada.countDown();
+                return List.of();
+            }
+        };
+
+        AtomicReference<AsistenciaController> ctrlRef = new AtomicReference<>();
+        AtomicReference<Parent> rootRef = new AtomicReference<>();
+        try {
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> {
+                try {
+                    FXMLLoader loader = new FXMLLoader(
+                            getClass().getResource("/com/foodcore/view/AsistenciaView.fxml"));
+                    loader.setControllerFactory(type -> new AsistenciaController(fakeAsistencia));
+                    Parent root = loader.load();
+                    new Scene(root, 1280, 768);
+                    rootRef.set(root);
+                    ctrlRef.set(loader.getController());
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+
+            assertTrue(enVuelo.await(5, TimeUnit.SECONDS));
+            liberar.countDown();
+            TableView<Asistencia> tbl = ctrlRef.get().getTblAsistencia();
+            JavaFxTestSupport.awaitCondition(
+                    () -> tbl.getItems().size() == 1,
+                    5L,
+                    "AsistenciaController debe cargar registros fuera de FXAT");
+            assertTrue(cargaOffFx.get());
+
+            ctrlRef.get().detenerRecursos();
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> ctrlRef.get().cargarDatos());
+            assertTrue(segundaCargaTerminada.await(5, TimeUnit.SECONDS));
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> { });
+            assertEquals(1, tbl.getItems().size(),
+                    "Tras detenerRecursos() los resultados asíncronos deben descartarse");
+        } finally {
+            liberar.countDown();
+            if (ctrlRef.get() != null) {
+                ctrlRef.get().detenerRecursos();
+            }
+        }
+    }
+
+    @Test
+    void dashboardControllerCargaMetricasFueraDeFxatYDescartaTrasDetener() throws Exception {
+        AtomicBoolean consultaOffFx = new AtomicBoolean(false);
+        AtomicInteger consultas = new AtomicInteger(0);
+        CountDownLatch enVuelo = new CountDownLatch(1);
+        CountDownLatch liberar = new CountDownLatch(1);
+        CountDownLatch segundaConsulta = new CountDownLatch(1);
+
+        ReporteService fakeReporte = new ReporteService() {
+            @Override
+            public ResumenDashboard consultarResumenDashboard(LocalDate fechaBase) {
+                consultaOffFx.set(!Platform.isFxApplicationThread());
+                int call = consultas.incrementAndGet();
+                if (call == 1) {
+                    enVuelo.countDown();
+                    awaitLatch(liberar);
+                    return new ResumenDashboard(
+                            new ComparativaPeriodos(
+                                    LocalDate.of(2026, 4, 15),
+                                    new BigDecimal("1250.50"),
+                                    new BigDecimal("1000.00"),
+                                    new BigDecimal("25.05"),
+                                    new BigDecimal("12000.00"),
+                                    new BigDecimal("10000.00"),
+                                    new BigDecimal("20.00")),
+                            ResumenSeguridadHoy.normal(),
+                            new BigDecimal("1250.50"),
+                            18,
+                            new BigDecimal("69.47"),
+                            "Ceviche Mixto",
+                            14,
+                            Map.of("12:00", new BigDecimal("600.00")),
+                            List.of(),
+                            List.of(),
+                            List.of());
+                }
+                segundaConsulta.countDown();
+                return new ResumenDashboard(
+                        null, ResumenSeguridadHoy.normal(),
+                        BigDecimal.ZERO, 0, BigDecimal.ZERO, "-", 0,
+                        Map.of(), List.of(), List.of(), List.of());
+            }
+        };
+
+        AtomicReference<DashboardController> ctrlRef = new AtomicReference<>();
+        AtomicReference<Parent> rootRef = new AtomicReference<>();
+        try {
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> {
+                try {
+                    FXMLLoader loader = new FXMLLoader(
+                            getClass().getResource("/com/foodcore/view/DashboardView.fxml"));
+                    loader.setControllerFactory(type -> new DashboardController(fakeReporte));
+                    Parent root = loader.load();
+                    new Scene(root, 1280, 800);
+                    rootRef.set(root);
+                    ctrlRef.set(loader.getController());
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+
+            assertTrue(enVuelo.await(5, TimeUnit.SECONDS));
+            liberar.countDown();
+            Label lblVentas = ctrlRef.get().getLblKpiVentasDia();
+            JavaFxTestSupport.awaitCondition(
+                    () -> "S/ 1250.50".equals(lblVentas.getText()),
+                    5L,
+                    "DashboardController debe cargar KPIs fuera de FXAT");
+            assertTrue(consultaOffFx.get());
+
+            ctrlRef.get().detenerRecursos();
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> ctrlRef.get().cargarMetricasDashboard());
+            assertTrue(segundaConsulta.await(5, TimeUnit.SECONDS));
+            JavaFxTestSupport.runOnFxThreadAndWait(() -> { });
+            assertEquals("S/ 1250.50", lblVentas.getText(),
+                    "Tras detenerRecursos() no debe sobrescribir KPIs con resultados tardíos");
+        } finally {
+            liberar.countDown();
             if (ctrlRef.get() != null) {
                 ctrlRef.get().detenerRecursos();
             }
