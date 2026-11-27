@@ -1,9 +1,11 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.AuditoriaDAO;
+import com.foodcore.dao.FinanzasBiDAO;
 import com.foodcore.dao.ReporteDAO;
-import com.foodcore.dao.impl.ReporteDAOImpl;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
 import com.foodcore.dao.impl.FinanzasBiDAOImpl;
+import com.foodcore.dao.impl.ReporteDAOImpl;
 import com.foodcore.model.AlertaVencimiento;
 import com.foodcore.model.ComparativaPeriodos;
 import com.foodcore.model.FilaRentabilidad;
@@ -13,25 +15,28 @@ import com.foodcore.model.ResumenKpi;
 import com.foodcore.model.ResumenSeguridadHoy;
 import com.foodcore.model.ResultadoReporteAvanzado;
 import com.foodcore.model.ResultadoReporteAvanzado.RebanadaPie;
+import com.foodcore.model.dto.DashboardTopPlatoDTO;
+import com.foodcore.model.dto.RentabilidadProductoRawDTO;
+import com.foodcore.model.dto.ReporteAvanzadoFilaRawDTO;
+import com.foodcore.model.dto.VencimientoPersonalRawDTO;
+import com.foodcore.model.dto.VentaMozoResumenDTO;
+import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -41,35 +46,52 @@ public class ReporteService {
     private static final Logger LOGGER = Logger.getLogger(ReporteService.class.getName());
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    private static final BigDecimal CIEN = new BigDecimal("100");
+    private static final BigDecimal MIN_SLICE = new BigDecimal("0.01");
 
-    private final ReporteDAO reporteDAO = new ReporteDAOImpl();
-    private final FinanzasBiDAOImpl finanzasBiDao = new FinanzasBiDAOImpl();
-    private final AuditoriaDAOImpl auditoriaDao = new AuditoriaDAOImpl();
+    private final ReporteDAO reporteDAO;
+    private final FinanzasBiDAO finanzasBiDao;
+    private final AuditoriaDAO auditoriaDao;
+    private final ConnectionSupplier connectionSupplier;
+
+    public ReporteService() {
+        this(new ReporteDAOImpl(), new FinanzasBiDAOImpl(), new AuditoriaDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public ReporteService(ReporteDAO reporteDAO,
+                          FinanzasBiDAO finanzasBiDao,
+                          AuditoriaDAO auditoriaDao,
+                          ConnectionSupplier connectionSupplier) {
+        this.reporteDAO = Objects.requireNonNull(reporteDAO, "ReporteDAO requerido");
+        this.finanzasBiDao = Objects.requireNonNull(finanzasBiDao, "FinanzasBiDAO requerido");
+        this.auditoriaDao = Objects.requireNonNull(auditoriaDao, "AuditoriaDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "ConnectionSupplier requerido");
+    }
 
     public Map<String, BigDecimal> getVentasUltimos7Dias() throws SQLException {
         return getVentasPeriodo(7);
     }
 
     public Map<String, BigDecimal> getVentasPeriodo(int dias) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return reporteDAO.obtenerVentasUltimosDias(conn, dias);
         }
     }
 
     public Map<String, Integer> getRankingPlatosBajaRotacion(int limite) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return reporteDAO.obtenerPlatosBajaRotacion(conn, limite);
         }
     }
 
     public Map<String, BigDecimal> getVentasPorMetodoPago(int dias) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return reporteDAO.obtenerVentasPorMetodoPago(conn, dias);
         }
     }
 
     public ResumenKpi getResumenKpi(int dias) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return reporteDAO.obtenerResumenKpi(conn, dias);
         }
     }
@@ -85,17 +107,11 @@ public class ReporteService {
         LocalDate hoy = fechaReferencia != null ? fechaReferencia : LocalDate.now(ZONA_LIMA);
 
         ComparativaPeriodos comparativa = new ComparativaPeriodos(
-                hoy,
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP),
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
-        );
-        BigDecimal ventasDia = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                hoy, CERO, CERO, BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP),
+                CERO, CERO, BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP));
+        BigDecimal ventasDia = CERO;
         int numTx = 0;
-        BigDecimal ticketProm = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ticketProm = CERO;
         String platoTop = "Sin ventas registradas";
         int platoTopCant = 0;
         Map<String, BigDecimal> ventasPorHora = new TreeMap<>();
@@ -104,31 +120,35 @@ public class ReporteService {
         List<AlertaVencimiento> alertasPersonal = new ArrayList<>();
         ResumenSeguridadHoy seguridadHoy = ResumenSeguridadHoy.normal();
 
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             if (conn != null) {
                 comparativa = finanzasBiDao.obtenerComparativaPeriodos(conn, hoy);
                 try {
                     seguridadHoy = auditoriaDao.obtenerResumenSeguridadHoy(conn);
                 } catch (Exception exSec) {
-                    LOGGER.log(Level.FINE, "Aviso consultando alertas de seguridad en auditoria", exSec);
+                    LOGGER.log(Level.WARNING, "Aviso consultando alertas de seguridad en auditoria", exSec);
                 }
 
-                numTx = consultarNumeroTransacciones(conn);
-                ticketProm = consultarTicketPromedio(conn);
+                numTx = reporteDAO.contarTransaccionesCompletadas(conn);
+                ticketProm = escalaMoneda(reporteDAO.obtenerTicketPromedioCompletadas(conn));
                 ventasDia = comparativa.ventasHoy();
 
-                Map<String, Object> top = consultarPlatoTop(conn);
-                platoTop = (String) top.get("nombre");
-                platoTopCant = (Integer) top.get("unidades");
+                DashboardTopPlatoDTO top = reporteDAO.obtenerPlatoTopGlobal(conn);
+                if (top != null) {
+                    platoTop = top.nombre();
+                    platoTopCant = top.unidades();
+                }
 
-                ventasPorHora = consultarVentasPorHora(conn);
-                filasMozo = consultarVentasPorMozo(conn);
-                filasRent = consultarRentabilidadPorReceta(conn);
-
-                alertasPersonal = consultarAlertasVencimiento30Dias(conn);
+                Map<String, BigDecimal> horaMap = reporteDAO.obtenerVentasPorHoraGlobal(conn);
+                if (horaMap != null) {
+                    ventasPorHora = horaMap;
+                }
+                filasMozo = construirFilasVentasMozo(reporteDAO.listarVentasPorMozo(conn));
+                filasRent = construirFilasRentabilidad(reporteDAO.listarRentabilidadProductos(conn));
+                alertasPersonal = consultarAlertasVencimiento30Dias(conn, hoy);
             }
         } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Cargando métricas demostrativas del Dashboard", e);
+            LOGGER.log(Level.WARNING, "Error consultando métricas del Dashboard gerencial", e);
         }
 
         return new ResumenDashboard(
@@ -153,235 +173,92 @@ public class ReporteService {
      * @return Alertas de vencimiento ordenadas por cercanía; lista vacía si la BD falla.
      */
     public List<AlertaVencimiento> consultarAlertasVencimiento30Dias() {
-        try (Connection conn = ConexionBD.getConnection()) {
-            return consultarAlertasVencimiento30Dias(conn);
+        try (Connection conn = connectionSupplier.getConnection()) {
+            return consultarAlertasVencimiento30Dias(conn, LocalDate.now(ZONA_LIMA));
         } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Sin conexión para consultar alertas de vencimiento", e);
+            LOGGER.log(Level.WARNING, "Sin conexión para consultar alertas de vencimiento", e);
             return List.of();
         }
     }
 
-    /**
-     * Consulta alertas de vencimiento de personal usando una conexión existente.
-     *
-     * @param conn Conexión JDBC del pool; si es {@code null} retorna lista vacía.
-     * @return Alertas de vencimiento ordenadas por cercanía.
-     */
-    List<AlertaVencimiento> consultarAlertasVencimiento30Dias(Connection conn) {
-        Map<String, AlertaVencimiento> alertasPorClave = new LinkedHashMap<>();
+    List<AlertaVencimiento> consultarAlertasVencimiento30Dias(Connection conn) throws SQLException {
+        return consultarAlertasVencimiento30Dias(conn, LocalDate.now(ZONA_LIMA));
+    }
+
+    private List<AlertaVencimiento> consultarAlertasVencimiento30Dias(Connection conn, LocalDate hoy)
+            throws SQLException {
         if (conn == null) {
             return List.of();
         }
-        LocalDate hoy = LocalDate.now(ZONA_LIMA);
-
-        String sqlUsuario = "SELECT COALESCE(NULLIF(nombre_completo, ''), username) AS nombre, "
-                + "COALESCE(codigo_rol, 'PERSONAL') AS rol, fecha_vencimiento_contrato, fecha_vencimiento_carnet_sanidad "
-                + "FROM usuario WHERE activo = 1";
-        try (PreparedStatement ps = conn.prepareStatement(sqlUsuario);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String nombre = rs.getString("nombre");
-                String cargo = rs.getString("rol");
-                registrarSiVenceEn30Dias(alertasPorClave, nombre, cargo,
-                        "Contrato Laboral", rs.getDate("fecha_vencimiento_contrato"), hoy);
-                registrarSiVenceEn30Dias(alertasPorClave, nombre, cargo,
-                        "Carné de Sanidad", rs.getDate("fecha_vencimiento_carnet_sanidad"), hoy);
+        Map<String, AlertaVencimiento> alertasPorClave = new LinkedHashMap<>();
+        List<VencimientoPersonalRawDTO> registros = reporteDAO.listarVencimientosPersonal(conn);
+        if (registros != null) {
+            for (VencimientoPersonalRawDTO reg : registros) {
+                registrarSiVenceEn30Dias(alertasPorClave, reg, hoy);
             }
-        } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Aviso consultando vencimientos en usuario", e);
         }
-
-        String sqlEmp = "SELECT CONCAT(nombres, ' ', apellidos) AS nombre, cargo, "
-                + "fecha_vencimiento_contrato, fecha_vencimiento_carnet_sanidad "
-                + "FROM empleado WHERE estado = 1";
-        try (PreparedStatement ps = conn.prepareStatement(sqlEmp);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String nombre = rs.getString("nombre");
-                String cargo = rs.getString("cargo");
-                registrarSiVenceEn30Dias(alertasPorClave, nombre, cargo,
-                        "Contrato Laboral", rs.getDate("fecha_vencimiento_contrato"), hoy);
-                registrarSiVenceEn30Dias(alertasPorClave, nombre, cargo,
-                        "Carné de Sanidad", rs.getDate("fecha_vencimiento_carnet_sanidad"), hoy);
-            }
-        } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Aviso consultando vencimientos en empleado", e);
-        }
-
-        String sqlDocs = "SELECT COALESCE(NULLIF(TRIM(u.nombre_completo), ''), "
-                + "NULLIF(TRIM(CONCAT(COALESCE(e.nombres, ''), ' ', COALESCE(e.apellidos, ''))), ''), "
-                + "u.username) AS nombre, "
-                + "COALESCE(NULLIF(TRIM(u.cargo), ''), r.nombre, u.codigo_rol, 'PERSONAL') AS cargo, "
-                + "d.tipo_documento, d.nombre_archivo, d.fecha_vencimiento "
-                + "FROM documento_empleado d "
-                + "JOIN usuario u ON d.id_usuario = u.id_usuario "
-                + "LEFT JOIN rol r ON u.id_rol = r.id_rol "
-                + "LEFT JOIN empleado e ON u.id_empleado = e.id_empleado "
-                + "WHERE u.activo = 1 AND d.fecha_vencimiento IS NOT NULL";
-        try (PreparedStatement ps = conn.prepareStatement(sqlDocs);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String nombre = rs.getString("nombre");
-                String cargo = rs.getString("cargo");
-                String tipoDoc = rs.getString("tipo_documento");
-                String nombreArchivo = rs.getString("nombre_archivo");
-                String etiquetaDoc = (tipoDoc != null ? tipoDoc.replace('_', ' ') : "Documento")
-                        + (nombreArchivo != null && !nombreArchivo.isBlank() ? " (" + nombreArchivo + ")" : "");
-                registrarSiVenceEn30Dias(alertasPorClave, nombre, cargo,
-                        etiquetaDoc, rs.getDate("fecha_vencimiento"), hoy);
-            }
-        } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Aviso consultando vencimientos en documento_empleado", e);
-        }
-
         List<AlertaVencimiento> resultado = new ArrayList<>(alertasPorClave.values());
         resultado.sort(Comparator.comparingLong(AlertaVencimiento::diasRestantes));
         return resultado;
     }
 
-    private void registrarSiVenceEn30Dias(Map<String, AlertaVencimiento> mapa,
-                                          String nombre,
-                                          String cargo,
-                                          String documento,
-                                          Date fechaSql,
-                                          LocalDate hoy) {
-        if (fechaSql == null || nombre == null) {
+    private static void registrarSiVenceEn30Dias(
+            Map<String, AlertaVencimiento> mapa, VencimientoPersonalRawDTO reg, LocalDate hoy) {
+        if (reg == null || reg.fechaVencimiento() == null || reg.nombreColaborador() == null) {
             return;
         }
-        LocalDate fecha = fechaSql.toLocalDate();
-        long diasRestantes = ChronoUnit.DAYS.between(hoy, fecha);
+        long diasRestantes = ChronoUnit.DAYS.between(hoy, reg.fechaVencimiento());
         if (diasRestantes >= 0 && diasRestantes <= 30) {
-            String key = nombre.trim().toUpperCase(Locale.ROOT) + "|" + documento;
-            mapa.putIfAbsent(key, new AlertaVencimiento(nombre.trim(), cargo, documento, fecha, diasRestantes));
+            String key = reg.nombreColaborador().trim().toUpperCase(Locale.ROOT) + "|" + reg.nombreDocumento();
+            mapa.putIfAbsent(key, new AlertaVencimiento(
+                    reg.nombreColaborador().trim(),
+                    reg.cargo(),
+                    reg.nombreDocumento(),
+                    reg.fechaVencimiento(),
+                    diasRestantes));
         }
     }
 
-    private int consultarNumeroTransacciones(Connection conn) {
-        String sqlKpi = "SELECT COALESCE(SUM(total), 0.00) AS suma, COUNT(*) AS tx, COALESCE(AVG(total), 0.00) AS prom "
-                + "FROM venta WHERE estado = 'COMPLETADA'";
-        try (PreparedStatement ps = conn.prepareStatement(sqlKpi);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                return rs.getInt("tx");
-            }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando número de transacciones del día", e);
-        }
-        return 0;
-    }
-
-    private BigDecimal consultarTicketPromedio(Connection conn) {
-        String sqlKpi = "SELECT COALESCE(AVG(total), 0.00) AS prom FROM venta WHERE estado = 'COMPLETADA'";
-        try (PreparedStatement ps = conn.prepareStatement(sqlKpi);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                BigDecimal avg = rs.getBigDecimal("prom");
-                if (avg != null && avg.compareTo(BigDecimal.ZERO) > 0) {
-                    return avg.setScale(2, RoundingMode.HALF_UP);
-                }
-            }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando ticket promedio del día", e);
-        }
-        return CERO;
-    }
-
-    private Map<String, Object> consultarPlatoTop(Connection conn) {
-        String sqlTop = "SELECT p.nombre, COALESCE(SUM(dv.cantidad), 0) AS unidades "
-                + "FROM detalle_venta dv JOIN producto p ON dv.id_producto = p.id_producto "
-                + "JOIN venta v ON dv.id_venta = v.id_venta WHERE v.estado = 'COMPLETADA' "
-                + "GROUP BY p.id_producto, p.nombre ORDER BY unidades DESC LIMIT 1";
-        try (PreparedStatement ps = conn.prepareStatement(sqlTop);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                Map<String, Object> top = new HashMap<>();
-                top.put("nombre", rs.getString("nombre"));
-                top.put("unidades", rs.getInt("unidades"));
-                return top;
-            }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando plato top del día", e);
-        }
-        Map<String, Object> vacio = new HashMap<>();
-        vacio.put("nombre", "Sin ventas registradas");
-        vacio.put("unidades", 0);
-        return vacio;
-    }
-
-    private Map<String, BigDecimal> consultarVentasPorHora(Connection conn) {
-        Map<String, BigDecimal> ventasPorHora = new TreeMap<>();
-        String sqlHora = "SELECT DATE_FORMAT(fecha_hora, '%H:00') AS hora, COALESCE(SUM(total), 0.00) AS monto "
-                + "FROM venta WHERE estado = 'COMPLETADA' GROUP BY DATE_FORMAT(fecha_hora, '%H:00') ORDER BY hora ASC";
-        try (PreparedStatement ps = conn.prepareStatement(sqlHora);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                ventasPorHora.put(rs.getString("hora"), rs.getBigDecimal("monto"));
-            }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando ventas por hora", e);
-        }
-        return ventasPorHora;
-    }
-
-    private List<FilaVentasMozo> consultarVentasPorMozo(Connection conn) {
+    private static List<FilaVentasMozo> construirFilasVentasMozo(List<VentaMozoResumenDTO> resumenes) {
         List<FilaVentasMozo> filas = new ArrayList<>();
-        String sqlMozo = "SELECT COALESCE(u.username, 'admin') AS usr, COALESCE(u.codigo_rol, 'CAJERO') AS rol, "
-                + "COUNT(v.id_venta) AS pedidos, COALESCE(SUM(v.total), 0.00) AS total_ventas, "
-                + "COALESCE(AVG(v.total), 0.00) AS prom "
-                + "FROM venta v LEFT JOIN usuario u ON v.id_usuario = u.id_usuario "
-                + "WHERE v.estado = 'COMPLETADA' GROUP BY v.id_usuario, u.username, u.codigo_rol "
-                + "ORDER BY total_ventas DESC";
-        try (PreparedStatement ps = conn.prepareStatement(sqlMozo);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String usr = rs.getString("usr");
-                String rol = rs.getString("rol");
-                BigDecimal tot = rs.getBigDecimal("total_ventas").setScale(2, RoundingMode.HALF_UP);
-                int peds = rs.getInt("pedidos");
-                BigDecimal pr = rs.getBigDecimal("prom").setScale(2, RoundingMode.HALF_UP);
-                filas.add(new FilaVentasMozo(usr + " (" + rol + ")", "S/ " + tot,
-                        String.valueOf(peds), "S/ " + pr));
-            }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando ventas por mozo", e);
+        if (resumenes == null) {
+            return filas;
+        }
+        for (VentaMozoResumenDTO r : resumenes) {
+            BigDecimal tot = escalaMoneda(r.totalVentas());
+            BigDecimal prom = escalaMoneda(r.ticketPromedio());
+            filas.add(new FilaVentasMozo(
+                    r.username() + " (" + r.codigoRol() + ")",
+                    "S/ " + tot,
+                    String.valueOf(r.pedidos()),
+                    "S/ " + prom));
         }
         return filas;
     }
 
-    private List<FilaRentabilidad> consultarRentabilidadPorReceta(Connection conn) {
+    private static List<FilaRentabilidad> construirFilasRentabilidad(List<RentabilidadProductoRawDTO> datos) {
         List<FilaRentabilidad> filas = new ArrayList<>();
-        String sqlRent = "SELECT p.nombre, p.precio_venta, p.costo_estimado, "
-                + "COALESCE(SUM(r.cantidad_necesaria * i.costo_unitario), 0.00) AS costo_receta "
-                + "FROM producto p "
-                + "LEFT JOIN receta r ON p.id_producto = r.id_producto "
-                + "LEFT JOIN insumo i ON r.id_insumo = i.id_insumo "
-                + "GROUP BY p.id_producto, p.nombre, p.precio_venta, p.costo_estimado "
-                + "ORDER BY p.id_producto ASC";
-        try (PreparedStatement ps = conn.prepareStatement(sqlRent);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String nom = rs.getString("nombre");
-                BigDecimal precio = rs.getBigDecimal("precio_venta").setScale(2, RoundingMode.HALF_UP);
-                BigDecimal costoRec = rs.getBigDecimal("costo_receta");
-                if (costoRec == null || costoRec.compareTo(BigDecimal.ZERO) <= 0) {
-                    BigDecimal est = rs.getBigDecimal("costo_estimado");
-                    costoRec = (est != null && est.compareTo(BigDecimal.ZERO) > 0 && est.compareTo(precio) < 0)
-                            ? est : precio.multiply(new BigDecimal("0.38"));
-                }
-                costoRec = costoRec.setScale(2, RoundingMode.HALF_UP);
-                BigDecimal margen = precio.compareTo(BigDecimal.ZERO) > 0
-                        ? precio.subtract(costoRec).multiply(new BigDecimal("100")).divide(precio, 1, RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO;
-                filas.add(new FilaRentabilidad(
-                        nom,
-                        "S/ " + costoRec,
-                        "S/ " + precio,
-                        margen + "%",
-                        margen
-                ));
+        if (datos == null) {
+            return filas;
+        }
+        for (RentabilidadProductoRawDTO d : datos) {
+            BigDecimal precio = escalaMoneda(d.precioVenta());
+            BigDecimal costoRec = d.costoReceta();
+            if (costoRec == null || costoRec.compareTo(BigDecimal.ZERO) <= 0) {
+                BigDecimal est = d.costoEstimado();
+                costoRec = (est != null && est.compareTo(BigDecimal.ZERO) > 0 && est.compareTo(precio) < 0)
+                        ? est : precio.multiply(new BigDecimal("0.38"));
             }
-        } catch (SQLException | RuntimeException e) {
-            LOGGER.log(Level.FINE, "Aviso consultando rentabilidad por receta", e);
+            costoRec = costoRec.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal margen = precio.compareTo(BigDecimal.ZERO) > 0
+                    ? precio.subtract(costoRec).multiply(CIEN).divide(precio, 1, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+            filas.add(new FilaRentabilidad(
+                    d.nombreProducto(),
+                    "S/ " + costoRec,
+                    "S/ " + precio,
+                    margen + "%",
+                    margen));
         }
         return filas;
     }
@@ -396,210 +273,76 @@ public class ReporteService {
      * @return Resultado con encabezados, filas de 5 columnas, rodajas y KPIs derivados.
      */
     public ResultadoReporteAvanzado consultarAnalisisAvanzado(String categoria, LocalDate ini, LocalDate fin) {
-        String[] headers;
+        String[] headers = resolverHeadersAvanzados(categoria);
         List<String[]> filas = new ArrayList<>();
         List<RebanadaPie> slices = new ArrayList<>();
         BigDecimal montoTotal = CERO;
         int cantidadTotal = 0;
         String topItem = "-";
         BigDecimal topValor = CERO;
-        BigDecimal cien = new BigDecimal("100");
-        BigDecimal minSlice = new BigDecimal("0.01");
 
-        if ("Ventas por Medio de Pago".equals(categoria)) {
-            headers = new String[]{"Medio de Pago", "Comprobantes", "Subtotal S/", "Total Ventas S/", "Participación %"};
-        } else if ("Ventas por Mozo / Operador".equals(categoria)) {
-            headers = new String[]{"Usuario / Mozo", "Comprobantes", "Subtotal S/", "Total Facturado S/", "Participación %"};
-        } else if ("Ventas por Producto".equals(categoria)) {
-            headers = new String[]{"Producto Vendido", "Unidades", "Precio Prom.", "Total Vendido S/", "Participación %"};
-        } else if ("Compras por Proveedor".equals(categoria)) {
-            headers = new String[]{"Proveedor / Razón Social", "Facturas", "Base Imponible", "Total Compras S/", "Participación %"};
-        } else {
-            headers = new String[]{"Platillo Carta", "Precio Venta", "Costo Receta", "Margen Bruto S/", "Margen %"};
-        }
-
-        try (Connection conn = ConexionBD.getConnection()) {
-            if ("Ventas por Medio de Pago".equals(categoria)) {
-                String sql = "SELECT metodo_pago, COUNT(*) AS transacciones, SUM(subtotal) AS sub, SUM(total) AS tot "
-                        + "FROM venta WHERE DATE(fecha_hora) BETWEEN ? AND ? GROUP BY metodo_pago ORDER BY tot DESC";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setDate(1, Date.valueOf(ini));
-                    ps.setDate(2, Date.valueOf(fin));
-                    try (ResultSet rs = ps.executeQuery()) {
-                        List<FilaTemp> temps = new ArrayList<>();
-                        while (rs.next()) {
-                            FilaTemp t = new FilaTemp();
-                            t.nombre = rs.getString("metodo_pago");
-                            t.qty = rs.getInt("transacciones");
-                            t.sub = leerMoneda(rs, "sub");
-                            t.tot = leerMoneda(rs, "tot");
-                            temps.add(t);
-                            montoTotal = montoTotal.add(t.tot).setScale(2, RoundingMode.HALF_UP);
-                            cantidadTotal += t.qty;
-                        }
-                        for (FilaTemp t : temps) {
-                            BigDecimal pct = calcularPorcentaje(t.tot, montoTotal, cien);
+        try (Connection conn = connectionSupplier.getConnection()) {
+            if (conn != null) {
+                if ("Rentabilidad Carta".equals(categoria)
+                        || (!"Ventas por Medio de Pago".equals(categoria)
+                        && !"Ventas por Mozo / Operador".equals(categoria)
+                        && !"Ventas por Producto".equals(categoria)
+                        && !"Compras por Proveedor".equals(categoria))) {
+                    List<ReporteAvanzadoFilaRawDTO> carta = reporteDAO.consultarRentabilidadCarta(conn);
+                    if (carta != null) {
+                        for (ReporteAvanzadoFilaRawDTO item : carta) {
+                            BigDecimal pv = escalaMoneda(item.valorSecundario());
+                            BigDecimal cr = escalaMoneda(item.valorPrincipal());
+                            BigDecimal mgSoles = pv.subtract(cr).setScale(2, RoundingMode.HALF_UP).max(MIN_SLICE);
+                            BigDecimal mgPct = calcularPorcentaje(mgSoles, pv);
                             filas.add(new String[]{
-                                    t.nombre,
-                                    t.qty + " ops",
-                                    String.format(Locale.US, "S/ %.2f", t.sub),
-                                    String.format(Locale.US, "S/ %.2f", t.tot),
-                                    String.format(Locale.US, "%.1f%%", pct)});
-                            slices.add(new RebanadaPie(
-                                    t.nombre + " (" + String.format(Locale.US, "%.1f%%", pct) + ")",
-                                    t.tot.max(minSlice)));
-                            if (t.tot.compareTo(topValor) > 0) {
-                                topValor = t.tot;
-                                topItem = t.nombre;
-                            }
+                                    item.nombre(),
+                                    formatearSoles(pv),
+                                    formatearSoles(cr),
+                                    formatearSoles(mgSoles),
+                                    String.format(Locale.US, "%.1f%%", mgPct)});
+                            slices.add(new RebanadaPie(item.nombre(), mgSoles));
+                            montoTotal = montoTotal.add(mgSoles).setScale(2, RoundingMode.HALF_UP);
+                            cantidadTotal++;
                         }
+                        topItem = "Margen Promedio";
+                        topValor = cantidadTotal > 0
+                                ? montoTotal.divide(BigDecimal.valueOf(cantidadTotal), 2, RoundingMode.HALF_UP)
+                                : CERO;
                     }
-                }
-            } else if ("Ventas por Mozo / Operador".equals(categoria)) {
-                String sql = "SELECT u.username, COUNT(v.id_venta) AS ops, SUM(v.subtotal) AS sub, SUM(v.total) AS tot "
-                        + "FROM venta v JOIN usuario u ON v.id_usuario = u.id_usuario "
-                        + "WHERE DATE(v.fecha_hora) BETWEEN ? AND ? GROUP BY u.id_usuario, u.username ORDER BY tot DESC";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setDate(1, Date.valueOf(ini));
-                    ps.setDate(2, Date.valueOf(fin));
-                    try (ResultSet rs = ps.executeQuery()) {
-                        List<FilaTemp> temps = new ArrayList<>();
-                        while (rs.next()) {
-                            FilaTemp t = new FilaTemp();
-                            t.nombre = rs.getString("username");
-                            t.qty = rs.getInt("ops");
-                            t.sub = leerMoneda(rs, "sub");
-                            t.tot = leerMoneda(rs, "tot");
-                            temps.add(t);
-                            montoTotal = montoTotal.add(t.tot).setScale(2, RoundingMode.HALF_UP);
-                            cantidadTotal += t.qty;
-                        }
-                        for (FilaTemp t : temps) {
-                            BigDecimal pct = calcularPorcentaje(t.tot, montoTotal, cien);
-                            filas.add(new String[]{
-                                    t.nombre,
-                                    t.qty + " pedidos",
-                                    String.format(Locale.US, "S/ %.2f", t.sub),
-                                    String.format(Locale.US, "S/ %.2f", t.tot),
-                                    String.format(Locale.US, "%.1f%%", pct)});
-                            slices.add(new RebanadaPie(
-                                    t.nombre + " (" + String.format(Locale.US, "%.1f%%", pct) + ")",
-                                    t.tot.max(minSlice)));
-                            if (t.tot.compareTo(topValor) > 0) {
-                                topValor = t.tot;
-                                topItem = t.nombre;
-                            }
-                        }
+                } else {
+                    String sufijoQty = resolverSufijoCantidad(categoria);
+                    List<ReporteAvanzadoFilaRawDTO> crudos = consultarDatosPorCategoria(conn, categoria, ini, fin);
+                    for (ReporteAvanzadoFilaRawDTO row : crudos) {
+                        BigDecimal tot = escalaMoneda(row.valorPrincipal());
+                        montoTotal = montoTotal.add(tot).setScale(2, RoundingMode.HALF_UP);
+                        cantidadTotal += row.cantidad();
                     }
-                }
-            } else if ("Ventas por Producto".equals(categoria)) {
-                String sql = "SELECT p.nombre, SUM(dv.cantidad) AS cant, AVG(dv.precio_unitario) AS precio, SUM(dv.subtotal) AS tot "
-                        + "FROM detalle_venta dv JOIN producto p ON dv.id_producto = p.id_producto "
-                        + "JOIN venta v ON dv.id_venta = v.id_venta WHERE DATE(v.fecha_hora) BETWEEN ? AND ? "
-                        + "GROUP BY p.id_producto, p.nombre ORDER BY tot DESC";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setDate(1, Date.valueOf(ini));
-                    ps.setDate(2, Date.valueOf(fin));
-                    try (ResultSet rs = ps.executeQuery()) {
-                        List<FilaTemp> temps = new ArrayList<>();
-                        while (rs.next()) {
-                            FilaTemp t = new FilaTemp();
-                            t.nombre = rs.getString("nombre");
-                            t.qty = rs.getInt("cant");
-                            t.sub = leerMoneda(rs, "precio");
-                            t.tot = leerMoneda(rs, "tot");
-                            temps.add(t);
-                            montoTotal = montoTotal.add(t.tot).setScale(2, RoundingMode.HALF_UP);
-                            cantidadTotal += t.qty;
-                        }
-                        for (FilaTemp t : temps) {
-                            BigDecimal pct = calcularPorcentaje(t.tot, montoTotal, cien);
-                            filas.add(new String[]{
-                                    t.nombre,
-                                    t.qty + " und",
-                                    String.format(Locale.US, "S/ %.2f", t.sub),
-                                    String.format(Locale.US, "S/ %.2f", t.tot),
-                                    String.format(Locale.US, "%.1f%%", pct)});
-                            slices.add(new RebanadaPie(
-                                    t.nombre + " (" + String.format(Locale.US, "%.1f%%", pct) + ")",
-                                    t.tot.max(minSlice)));
-                            if (t.tot.compareTo(topValor) > 0) {
-                                topValor = t.tot;
-                                topItem = t.nombre;
-                            }
-                        }
-                    }
-                }
-            } else if ("Compras por Proveedor".equals(categoria)) {
-                String sql = "SELECT p.razon_social, COUNT(c.id_compra) AS docs, SUM(c.base_imponible) AS base, SUM(c.total) AS tot "
-                        + "FROM compra c JOIN proveedor p ON c.id_proveedor = p.id_proveedor "
-                        + "WHERE c.fecha_emision BETWEEN ? AND ? GROUP BY p.id_proveedor, p.razon_social ORDER BY tot DESC";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setDate(1, Date.valueOf(ini));
-                    ps.setDate(2, Date.valueOf(fin));
-                    try (ResultSet rs = ps.executeQuery()) {
-                        List<FilaTemp> temps = new ArrayList<>();
-                        while (rs.next()) {
-                            FilaTemp t = new FilaTemp();
-                            t.nombre = rs.getString("razon_social");
-                            t.qty = rs.getInt("docs");
-                            t.sub = leerMoneda(rs, "base");
-                            t.tot = leerMoneda(rs, "tot");
-                            temps.add(t);
-                            montoTotal = montoTotal.add(t.tot).setScale(2, RoundingMode.HALF_UP);
-                            cantidadTotal += t.qty;
-                        }
-                        for (FilaTemp t : temps) {
-                            BigDecimal pct = calcularPorcentaje(t.tot, montoTotal, cien);
-                            filas.add(new String[]{
-                                    t.nombre,
-                                    t.qty + " facturas",
-                                    String.format(Locale.US, "S/ %.2f", t.sub),
-                                    String.format(Locale.US, "S/ %.2f", t.tot),
-                                    String.format(Locale.US, "%.1f%%", pct)});
-                            slices.add(new RebanadaPie(
-                                    t.nombre + " (" + String.format(Locale.US, "%.1f%%", pct) + ")",
-                                    t.tot.max(minSlice)));
-                            if (t.tot.compareTo(topValor) > 0) {
-                                topValor = t.tot;
-                                topItem = t.nombre;
-                            }
-                        }
-                    }
-                }
-            } else {
-                String sql = "SELECT p.nombre, p.precio_venta, "
-                        + "COALESCE((SELECT SUM(r.cantidad_necesaria * i.costo_unitario) FROM receta r JOIN insumo i ON r.id_insumo = i.id_insumo WHERE r.id_producto = p.id_producto), 0.0) AS costo_receta "
-                        + "FROM producto p WHERE p.disponible = 1 ORDER BY p.precio_venta DESC";
-                try (PreparedStatement ps = conn.prepareStatement(sql);
-                     ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        String nom = rs.getString("nombre");
-                        BigDecimal pv = leerMoneda(rs, "precio_venta");
-                        BigDecimal cr = leerMoneda(rs, "costo_receta");
-                        BigDecimal mgSoles = pv.subtract(cr).setScale(2, RoundingMode.HALF_UP).max(minSlice);
-                        BigDecimal mgPct = calcularPorcentaje(mgSoles, pv, cien);
+                    for (ReporteAvanzadoFilaRawDTO row : crudos) {
+                        BigDecimal sub = escalaMoneda(row.valorSecundario());
+                        BigDecimal tot = escalaMoneda(row.valorPrincipal());
+                        BigDecimal pct = calcularPorcentaje(tot, montoTotal);
                         filas.add(new String[]{
-                                nom,
-                                String.format(Locale.US, "S/ %.2f", pv),
-                                String.format(Locale.US, "S/ %.2f", cr),
-                                String.format(Locale.US, "S/ %.2f", mgSoles),
-                                String.format(Locale.US, "%.1f%%", mgPct)});
-                        slices.add(new RebanadaPie(nom, mgSoles));
-                        montoTotal = montoTotal.add(mgSoles).setScale(2, RoundingMode.HALF_UP);
-                        cantidadTotal++;
+                                row.nombre(),
+                                row.cantidad() + sufijoQty,
+                                formatearSoles(sub),
+                                formatearSoles(tot),
+                                String.format(Locale.US, "%.1f%%", pct)});
+                        slices.add(new RebanadaPie(
+                                row.nombre() + " (" + String.format(Locale.US, "%.1f%%", pct) + ")",
+                                tot.max(MIN_SLICE)));
+                        if (tot.compareTo(topValor) > 0) {
+                            topValor = tot;
+                            topItem = row.nombre();
+                        }
                     }
-                    topItem = "Margen Promedio";
-                    topValor = cantidadTotal > 0
-                            ? montoTotal.divide(BigDecimal.valueOf(cantidadTotal), 2, RoundingMode.HALF_UP)
-                            : CERO;
                 }
             }
         } catch (SQLException | RuntimeException ex) {
             LOGGER.log(Level.WARNING, "Error en reporte avanzado", ex);
         }
 
-        if (slices.isEmpty()) {
+        if (slices.isEmpty() && Boolean.getBoolean("foodcore.demoFallback")) {
             filas.add(new String[]{"EFECTIVO", "12 ops", "S/ 457.63", "S/ 540.00", "45.0%"});
             filas.add(new String[]{"TARJETA", "8 ops", "S/ 322.03", "S/ 380.00", "31.7%"});
             filas.add(new String[]{"YAPE / PLIN", "6 ops", "S/ 237.29", "S/ 280.00", "23.3%"});
@@ -628,22 +371,55 @@ public class ReporteService {
                 null);
     }
 
-    private static BigDecimal leerMoneda(ResultSet rs, String columna) throws SQLException {
-        BigDecimal valor = rs.getBigDecimal(columna);
+    private List<ReporteAvanzadoFilaRawDTO> consultarDatosPorCategoria(
+            Connection conn, String categoria, LocalDate ini, LocalDate fin) throws SQLException {
+        List<ReporteAvanzadoFilaRawDTO> res = switch (categoria) {
+            case "Ventas por Medio de Pago" -> reporteDAO.consultarVentasPorMedioPagoRango(conn, ini, fin);
+            case "Ventas por Mozo / Operador" -> reporteDAO.consultarVentasPorMozoRango(conn, ini, fin);
+            case "Ventas por Producto" -> reporteDAO.consultarVentasPorProductoRango(conn, ini, fin);
+            case "Compras por Proveedor" -> reporteDAO.consultarComprasPorProveedorRango(conn, ini, fin);
+            default -> List.of();
+        };
+        return res != null ? res : List.of();
+    }
+
+    private static String[] resolverHeadersAvanzados(String categoria) {
+        if ("Ventas por Medio de Pago".equals(categoria)) {
+            return new String[]{"Medio de Pago", "Comprobantes", "Subtotal S/", "Total Ventas S/", "Participación %"};
+        }
+        if ("Ventas por Mozo / Operador".equals(categoria)) {
+            return new String[]{"Usuario / Mozo", "Comprobantes", "Subtotal S/", "Total Facturado S/", "Participación %"};
+        }
+        if ("Ventas por Producto".equals(categoria)) {
+            return new String[]{"Producto Vendido", "Unidades", "Precio Prom.", "Total Vendido S/", "Participación %"};
+        }
+        if ("Compras por Proveedor".equals(categoria)) {
+            return new String[]{"Proveedor / Razón Social", "Facturas", "Base Imponible", "Total Compras S/", "Participación %"};
+        }
+        return new String[]{"Platillo Carta", "Precio Venta", "Costo Receta", "Margen Bruto S/", "Margen %"};
+    }
+
+    private static String resolverSufijoCantidad(String categoria) {
+        return switch (categoria) {
+            case "Ventas por Mozo / Operador" -> " pedidos";
+            case "Ventas por Producto" -> " und";
+            case "Compras por Proveedor" -> " facturas";
+            default -> " ops";
+        };
+    }
+
+    private static BigDecimal escalaMoneda(BigDecimal valor) {
         return valor != null ? valor.setScale(2, RoundingMode.HALF_UP) : CERO;
     }
 
-    private static BigDecimal calcularPorcentaje(BigDecimal parcial, BigDecimal total, BigDecimal cien) {
+    private static String formatearSoles(BigDecimal valor) {
+        return "S/ " + escalaMoneda(valor).toPlainString();
+    }
+
+    private static BigDecimal calcularPorcentaje(BigDecimal parcial, BigDecimal total) {
         if (total == null || total.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
         }
-        return parcial.multiply(cien).divide(total, 1, RoundingMode.HALF_UP);
-    }
-
-    private static class FilaTemp {
-        String nombre;
-        int qty;
-        BigDecimal sub;
-        BigDecimal tot;
+        return parcial.multiply(CIEN).divide(total, 1, RoundingMode.HALF_UP);
     }
 }

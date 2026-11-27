@@ -6,22 +6,33 @@ import com.foodcore.model.ResumenKpi;
 import com.foodcore.model.dto.DashboardDiaKpiDTO;
 import com.foodcore.model.dto.DashboardTopPlatoDTO;
 import com.foodcore.model.dto.DashboardVentaRecienteDTO;
+import com.foodcore.model.dto.RentabilidadProductoRawDTO;
+import com.foodcore.model.dto.ReporteAvanzadoFilaRawDTO;
+import com.foodcore.model.dto.VencimientoPersonalRawDTO;
+import com.foodcore.model.dto.VentaMozoResumenDTO;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class ReporteDAOImpl implements ReporteDAO {
+
+    private static final Logger LOGGER = Logger.getLogger(ReporteDAOImpl.class.getName());
+    private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
     @Override
     public Map<String, BigDecimal> obtenerVentasUltimosDias(Connection conn, int dias) throws SQLException {
@@ -311,5 +322,261 @@ public class ReporteDAOImpl implements ReporteDAO {
             }
         }
         return lista;
+    }
+
+    @Override
+    public int contarTransaccionesCompletadas(Connection conn) throws SQLException {
+        String sql = "SELECT COUNT(*) AS tx FROM venta WHERE estado = 'COMPLETADA'";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt("tx") : 0;
+        }
+    }
+
+    @Override
+    public BigDecimal obtenerTicketPromedioCompletadas(Connection conn) throws SQLException {
+        String sql = "SELECT COALESCE(AVG(total), 0.00) AS prom FROM venta WHERE estado = 'COMPLETADA'";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                BigDecimal avg = rs.getBigDecimal("prom");
+                if (avg != null && avg.compareTo(BigDecimal.ZERO) > 0) {
+                    return avg.setScale(2, RoundingMode.HALF_UP);
+                }
+            }
+        }
+        return CERO;
+    }
+
+    @Override
+    public DashboardTopPlatoDTO obtenerPlatoTopGlobal(Connection conn) throws SQLException {
+        String sql = "SELECT p.id_producto, p.nombre, COALESCE(SUM(dv.cantidad), 0) AS unidades "
+                + "FROM detalle_venta dv JOIN producto p ON dv.id_producto = p.id_producto "
+                + "JOIN venta v ON dv.id_venta = v.id_venta WHERE v.estado = 'COMPLETADA' "
+                + "GROUP BY p.id_producto, p.nombre ORDER BY unidades DESC LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return new DashboardTopPlatoDTO(
+                        rs.getInt("id_producto"),
+                        rs.getString("nombre"),
+                        rs.getInt("unidades"),
+                        CERO);
+            }
+        }
+        return new DashboardTopPlatoDTO(0, "Sin ventas registradas", 0, CERO);
+    }
+
+    @Override
+    public Map<String, BigDecimal> obtenerVentasPorHoraGlobal(Connection conn) throws SQLException {
+        Map<String, BigDecimal> ventasPorHora = new TreeMap<>();
+        String sql = "SELECT DATE_FORMAT(fecha_hora, '%H:00') AS hora, COALESCE(SUM(total), 0.00) AS monto "
+                + "FROM venta WHERE estado = 'COMPLETADA' GROUP BY DATE_FORMAT(fecha_hora, '%H:00') ORDER BY hora ASC";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                ventasPorHora.put(rs.getString("hora"), leerMoneda(rs, "monto"));
+            }
+        }
+        return ventasPorHora;
+    }
+
+    @Override
+    public List<VentaMozoResumenDTO> listarVentasPorMozo(Connection conn) throws SQLException {
+        List<VentaMozoResumenDTO> lista = new ArrayList<>();
+        String sql = "SELECT COALESCE(u.username, 'admin') AS usr, COALESCE(u.codigo_rol, 'CAJERO') AS rol, "
+                + "COUNT(v.id_venta) AS pedidos, COALESCE(SUM(v.total), 0.00) AS total_ventas, "
+                + "COALESCE(AVG(v.total), 0.00) AS prom "
+                + "FROM venta v LEFT JOIN usuario u ON v.id_usuario = u.id_usuario "
+                + "WHERE v.estado = 'COMPLETADA' GROUP BY v.id_usuario, u.username, u.codigo_rol "
+                + "ORDER BY total_ventas DESC";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                lista.add(new VentaMozoResumenDTO(
+                        rs.getString("usr"),
+                        rs.getString("rol"),
+                        rs.getInt("pedidos"),
+                        leerMoneda(rs, "total_ventas"),
+                        leerMoneda(rs, "prom")));
+            }
+        }
+        return lista;
+    }
+
+    @Override
+    public List<RentabilidadProductoRawDTO> listarRentabilidadProductos(Connection conn) throws SQLException {
+        List<RentabilidadProductoRawDTO> lista = new ArrayList<>();
+        String sql = "SELECT p.nombre, p.precio_venta, p.costo_estimado, "
+                + "COALESCE(SUM(r.cantidad_necesaria * i.costo_unitario), 0.00) AS costo_receta "
+                + "FROM producto p "
+                + "LEFT JOIN receta r ON p.id_producto = r.id_producto "
+                + "LEFT JOIN insumo i ON r.id_insumo = i.id_insumo "
+                + "GROUP BY p.id_producto, p.nombre, p.precio_venta, p.costo_estimado "
+                + "ORDER BY p.id_producto ASC";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                lista.add(new RentabilidadProductoRawDTO(
+                        rs.getString("nombre"),
+                        leerMoneda(rs, "precio_venta"),
+                        rs.getBigDecimal("costo_estimado"),
+                        rs.getBigDecimal("costo_receta")));
+            }
+        }
+        return lista;
+    }
+
+    @Override
+    public List<VencimientoPersonalRawDTO> listarVencimientosPersonal(Connection conn) throws SQLException {
+        List<VencimientoPersonalRawDTO> lista = new ArrayList<>();
+
+        String sqlUsuario = "SELECT COALESCE(NULLIF(nombre_completo, ''), username) AS nombre, "
+                + "COALESCE(codigo_rol, 'PERSONAL') AS rol, fecha_vencimiento_contrato, fecha_vencimiento_carnet_sanidad "
+                + "FROM usuario WHERE activo = 1";
+        try (PreparedStatement ps = conn.prepareStatement(sqlUsuario);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                agregarVencimientoSiPresente(lista, rs.getString("nombre"), rs.getString("rol"),
+                        "Contrato Laboral", rs.getDate("fecha_vencimiento_contrato"));
+                agregarVencimientoSiPresente(lista, rs.getString("nombre"), rs.getString("rol"),
+                        "Carné de Sanidad", rs.getDate("fecha_vencimiento_carnet_sanidad"));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Aviso consultando vencimientos en usuario", e);
+        }
+
+        String sqlEmp = "SELECT CONCAT(nombres, ' ', apellidos) AS nombre, cargo, "
+                + "fecha_vencimiento_contrato, fecha_vencimiento_carnet_sanidad "
+                + "FROM empleado WHERE estado = 1";
+        try (PreparedStatement ps = conn.prepareStatement(sqlEmp);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                agregarVencimientoSiPresente(lista, rs.getString("nombre"), rs.getString("cargo"),
+                        "Contrato Laboral", rs.getDate("fecha_vencimiento_contrato"));
+                agregarVencimientoSiPresente(lista, rs.getString("nombre"), rs.getString("cargo"),
+                        "Carné de Sanidad", rs.getDate("fecha_vencimiento_carnet_sanidad"));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Aviso consultando vencimientos en empleado", e);
+        }
+
+        String sqlDocs = "SELECT COALESCE(NULLIF(TRIM(u.nombre_completo), ''), "
+                + "NULLIF(TRIM(CONCAT(COALESCE(e.nombres, ''), ' ', COALESCE(e.apellidos, ''))), ''), "
+                + "u.username) AS nombre, "
+                + "COALESCE(NULLIF(TRIM(u.cargo), ''), r.nombre, u.codigo_rol, 'PERSONAL') AS cargo, "
+                + "d.tipo_documento, d.nombre_archivo, d.fecha_vencimiento "
+                + "FROM documento_empleado d "
+                + "JOIN usuario u ON d.id_usuario = u.id_usuario "
+                + "LEFT JOIN rol r ON u.id_rol = r.id_rol "
+                + "LEFT JOIN empleado e ON u.id_empleado = e.id_empleado "
+                + "WHERE u.activo = 1 AND d.fecha_vencimiento IS NOT NULL";
+        try (PreparedStatement ps = conn.prepareStatement(sqlDocs);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String tipoDoc = rs.getString("tipo_documento");
+                String nombreArchivo = rs.getString("nombre_archivo");
+                String etiquetaDoc = (tipoDoc != null ? tipoDoc.replace('_', ' ') : "Documento")
+                        + (nombreArchivo != null && !nombreArchivo.isBlank() ? " (" + nombreArchivo + ")" : "");
+                agregarVencimientoSiPresente(lista, rs.getString("nombre"), rs.getString("cargo"),
+                        etiquetaDoc, rs.getDate("fecha_vencimiento"));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Aviso consultando vencimientos en documento_empleado", e);
+        }
+
+        return lista;
+    }
+
+    @Override
+    public List<ReporteAvanzadoFilaRawDTO> consultarVentasPorMedioPagoRango(
+            Connection conn, LocalDate ini, LocalDate fin) throws SQLException {
+        String sql = "SELECT metodo_pago AS nom, COUNT(*) AS cant, SUM(subtotal) AS sec, SUM(total) AS prin "
+                + "FROM venta WHERE DATE(fecha_hora) BETWEEN ? AND ? GROUP BY metodo_pago ORDER BY prin DESC";
+        return ejecutarConsultaAvanzadaRango(conn, sql, ini, fin);
+    }
+
+    @Override
+    public List<ReporteAvanzadoFilaRawDTO> consultarVentasPorMozoRango(
+            Connection conn, LocalDate ini, LocalDate fin) throws SQLException {
+        String sql = "SELECT u.username AS nom, COUNT(v.id_venta) AS cant, SUM(v.subtotal) AS sec, SUM(v.total) AS prin "
+                + "FROM venta v JOIN usuario u ON v.id_usuario = u.id_usuario "
+                + "WHERE DATE(v.fecha_hora) BETWEEN ? AND ? GROUP BY u.id_usuario, u.username ORDER BY prin DESC";
+        return ejecutarConsultaAvanzadaRango(conn, sql, ini, fin);
+    }
+
+    @Override
+    public List<ReporteAvanzadoFilaRawDTO> consultarVentasPorProductoRango(
+            Connection conn, LocalDate ini, LocalDate fin) throws SQLException {
+        String sql = "SELECT p.nombre AS nom, SUM(dv.cantidad) AS cant, AVG(dv.precio_unitario) AS sec, SUM(dv.subtotal) AS prin "
+                + "FROM detalle_venta dv JOIN producto p ON dv.id_producto = p.id_producto "
+                + "JOIN venta v ON dv.id_venta = v.id_venta WHERE DATE(v.fecha_hora) BETWEEN ? AND ? "
+                + "GROUP BY p.id_producto, p.nombre ORDER BY prin DESC";
+        return ejecutarConsultaAvanzadaRango(conn, sql, ini, fin);
+    }
+
+    @Override
+    public List<ReporteAvanzadoFilaRawDTO> consultarComprasPorProveedorRango(
+            Connection conn, LocalDate ini, LocalDate fin) throws SQLException {
+        String sql = "SELECT p.razon_social AS nom, COUNT(c.id_compra) AS cant, SUM(c.base_imponible) AS sec, SUM(c.total) AS prin "
+                + "FROM compra c JOIN proveedor p ON c.id_proveedor = p.id_proveedor "
+                + "WHERE c.fecha_emision BETWEEN ? AND ? GROUP BY p.id_proveedor, p.razon_social ORDER BY prin DESC";
+        return ejecutarConsultaAvanzadaRango(conn, sql, ini, fin);
+    }
+
+    @Override
+    public List<ReporteAvanzadoFilaRawDTO> consultarRentabilidadCarta(Connection conn) throws SQLException {
+        String sql = "SELECT p.nombre AS nom, p.precio_venta, "
+                + "COALESCE((SELECT SUM(r.cantidad_necesaria * i.costo_unitario) "
+                + "FROM receta r JOIN insumo i ON r.id_insumo = i.id_insumo "
+                + "WHERE r.id_producto = p.id_producto), 0.0) AS costo_receta "
+                + "FROM producto p WHERE p.disponible = 1 ORDER BY p.precio_venta DESC";
+        List<ReporteAvanzadoFilaRawDTO> lista = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                lista.add(new ReporteAvanzadoFilaRawDTO(
+                        rs.getString("nom"),
+                        1,
+                        leerMoneda(rs, "precio_venta"),
+                        leerMoneda(rs, "costo_receta")));
+            }
+        }
+        return lista;
+    }
+
+    private static List<ReporteAvanzadoFilaRawDTO> ejecutarConsultaAvanzadaRango(
+            Connection conn, String sql, LocalDate ini, LocalDate fin) throws SQLException {
+        List<ReporteAvanzadoFilaRawDTO> lista = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setDate(1, Date.valueOf(ini));
+            ps.setDate(2, Date.valueOf(fin));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lista.add(new ReporteAvanzadoFilaRawDTO(
+                            rs.getString("nom"),
+                            rs.getInt("cant"),
+                            leerMoneda(rs, "sec"),
+                            leerMoneda(rs, "prin")));
+                }
+            }
+        }
+        return lista;
+    }
+
+    private static void agregarVencimientoSiPresente(
+            List<VencimientoPersonalRawDTO> lista,
+            String nombre,
+            String cargo,
+            String documento,
+            Date fechaSql) {
+        if (fechaSql != null && nombre != null) {
+            lista.add(new VencimientoPersonalRawDTO(nombre, cargo, documento, fechaSql.toLocalDate()));
+        }
+    }
+
+    private static BigDecimal leerMoneda(ResultSet rs, String columna) throws SQLException {
+        BigDecimal valor = rs.getBigDecimal(columna);
+        return valor != null ? valor.setScale(2, RoundingMode.HALF_UP) : CERO;
     }
 }

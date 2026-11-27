@@ -25,6 +25,7 @@ import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.ProductoPersonalizacionDAO;
 import com.foodcore.dao.PromocionDAO;
 import com.foodcore.dao.ProveedorDAO;
+import com.foodcore.dao.ReporteDAO;
 import com.foodcore.dao.ReservaDAO;
 import com.foodcore.dao.SolicitudAusenciaDAO;
 import com.foodcore.dao.TurnoProgramadoDAO;
@@ -54,6 +55,7 @@ import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.impl.ProductoPersonalizacionDAOImpl;
 import com.foodcore.dao.impl.PromocionDAOImpl;
 import com.foodcore.dao.impl.ProveedorDAOImpl;
+import com.foodcore.dao.impl.ReporteDAOImpl;
 import com.foodcore.dao.impl.ReservaDAOImpl;
 import com.foodcore.dao.impl.SolicitudAusenciaDAOImpl;
 import com.foodcore.dao.impl.TurnoProgramadoDAOImpl;
@@ -203,6 +205,7 @@ public final class AppContainer {
         VacacionesDAO vacacionesDAO = new VacacionesDAOImpl();
         TurnoProgramadoDAO turnoProgramadoDAO = new TurnoProgramadoDAOImpl();
         DemoDataDAO demoDataDAO = new DemoDataDAOImpl();
+        ReporteDAO reporteDAO = new ReporteDAOImpl();
 
         reg.put(UsuarioDAO.class, usuarioDAO);
         reg.put(CajaDAO.class, cajaDAO);
@@ -233,6 +236,7 @@ public final class AppContainer {
         reg.put(VacacionesDAO.class, vacacionesDAO);
         reg.put(TurnoProgramadoDAO.class, turnoProgramadoDAO);
         reg.put(DemoDataDAO.class, demoDataDAO);
+        reg.put(ReporteDAO.class, reporteDAO);
 
         // Seguridad e infraestructura sin estado BD en construcción
         EncriptadorPassword encriptador = new EncriptadorPassword();
@@ -303,7 +307,8 @@ public final class AppContainer {
         reg.put(FinanzasBiService.class, new FinanzasBiService(finanzasBiDAO));
         reg.put(ExportacionContableService.class,
                 new ExportacionContableService(ventaDAO, new CompraDAOImpl(), cajaDAO, exportacionContableDAO));
-        reg.put(ReporteService.class, new ReporteService());
+        reg.put(ReporteService.class, new ReporteService(
+                reporteDAO, finanzasBiDAO, auditoriaDAO, com.foodcore.util.ConexionBD::getConnection));
         reg.put(SalonService.class, new SalonService(mesaDAO));
         reg.put(ReservasService.class, new ReservasService(reservaDAO));
         reg.put(MenuGestionService.class, new MenuGestionService());

@@ -80,52 +80,23 @@ class ReportesControllerRangoDiaTest {
                 new Class<?>[]{Connection.class},
                 (p, m, a) -> "isClosed".equals(m.getName()) ? false : null);
 
-        ReporteDAO daoStub = new ReporteDAO() {
-            @Override
-            public Map<String, BigDecimal> obtenerVentasUltimosDias(Connection c, int dias) {
-                return Map.of();
-            }
-
-            @Override
-            public Map<String, Integer> obtenerPlatosBajaRotacion(Connection c, int limite) {
-                return Map.of();
-            }
-
-            @Override
-            public Map<String, BigDecimal> obtenerVentasPorMetodoPago(Connection c, int dias) {
-                return Map.of();
-            }
-
-            @Override
-            public ResumenKpi obtenerResumenKpi(Connection c, int dias) {
-                return new ResumenKpi();
-            }
-
-            @Override
-            public DashboardDiaKpiDTO obtenerKpisDia(Connection c, LocalDateTime ini, LocalDateTime fin) {
-                return new DashboardDiaKpiDTO(
-                        new BigDecimal("12345.67"), 3, new BigDecimal("19.99"), "Ceviche", 9, 4, 15);
-            }
-
-            @Override
-            public Map<String, BigDecimal> obtenerVentasPorHoraDia(
-                    Connection c, LocalDateTime ini, LocalDateTime fin) {
-                return Map.of("10:00", sumDecimal);
-            }
-
-            @Override
-            public List<DashboardTopPlatoDTO> obtenerTopPlatosDia(
-                    Connection c, LocalDateTime ini, LocalDateTime fin) {
-                return List.of(new DashboardTopPlatoDTO(7, "Lomo Saltado", 5, new BigDecimal("19.99")));
-            }
-
-            @Override
-            public List<DashboardVentaRecienteDTO> obtenerVentasRecientesDia(
-                    Connection c, LocalDateTime ini, LocalDateTime fin) {
-                return List.of(new DashboardVentaRecienteDTO(
-                        11, "B001-000011", "BOLETA", sumDecimal, "YAPE", "2026-11-26T10:00:00", "mozo"));
-            }
-        };
+        ReporteDAO daoStub = (ReporteDAO) Proxy.newProxyInstance(
+                ReporteDAO.class.getClassLoader(),
+                new Class<?>[]{ReporteDAO.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "obtenerVentasUltimosDias", "obtenerPlatosBajaRotacion",
+                            "obtenerVentasPorMetodoPago", "obtenerVentasPorHoraGlobal" -> Map.of();
+                    case "obtenerResumenKpi" -> new ResumenKpi();
+                    case "obtenerKpisDia" -> new DashboardDiaKpiDTO(
+                            new BigDecimal("12345.67"), 3, new BigDecimal("19.99"), "Ceviche", 9, 4, 15);
+                    case "obtenerVentasPorHoraDia" -> Map.of("10:00", sumDecimal);
+                    case "obtenerTopPlatosDia" -> List.of(
+                            new DashboardTopPlatoDTO(7, "Lomo Saltado", 5, new BigDecimal("19.99")));
+                    case "obtenerVentasRecientesDia" -> List.of(new DashboardVentaRecienteDTO(
+                            11, "B001-000011", "BOLETA", sumDecimal, "YAPE", "2026-11-26T10:00:00", "mozo"));
+                    case "contarTransaccionesCompletadas" -> 0;
+                    default -> List.of();
+                });
 
         ApiState state = new ApiState();
         ReportesController controller = new ReportesController(state, null, clock, daoStub, () -> conn);
