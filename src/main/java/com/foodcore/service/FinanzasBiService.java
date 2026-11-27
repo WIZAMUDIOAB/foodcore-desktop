@@ -20,14 +20,28 @@ import java.util.List;
  */
 public class FinanzasBiService {
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final FinanzasBiDAO finanzasBiDAO;
+    private final ConexionSupplier conexionSupplier;
 
     public FinanzasBiService() {
-        this(new FinanzasBiDAOImpl());
+        this(new FinanzasBiDAOImpl(), ConexionBD::getConnection);
     }
 
     public FinanzasBiService(FinanzasBiDAO finanzasBiDAO) {
-        this.finanzasBiDAO = finanzasBiDAO;
+        this(finanzasBiDAO, ConexionBD::getConnection);
+    }
+
+    public FinanzasBiService(FinanzasBiDAO finanzasBiDAO, ConexionSupplier conexionSupplier) {
+        this.finanzasBiDAO = finanzasBiDAO != null ? finanzasBiDAO : new FinanzasBiDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     /**
@@ -41,7 +55,7 @@ public class FinanzasBiService {
         if (desde.isAfter(hasta)) {
             throw new NegocioException("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return finanzasBiDAO.generarEstadoResultados(conn, desde, hasta);
         }
     }
@@ -51,7 +65,7 @@ public class FinanzasBiService {
      */
     public ComparativaPeriodos obtenerComparativaPeriodos(LocalDate fechaReferencia) throws SQLException {
         LocalDate ref = fechaReferencia != null ? fechaReferencia : LocalDate.now();
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return finanzasBiDAO.obtenerComparativaPeriodos(conn, ref);
         }
     }
@@ -67,7 +81,7 @@ public class FinanzasBiService {
         if (desde.isAfter(hasta)) {
             throw new NegocioException("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return finanzasBiDAO.calcularMargenesPorCategoria(conn, desde, hasta);
         }
     }
@@ -77,7 +91,7 @@ public class FinanzasBiService {
      */
     public ReporteCohortes generarAnalisisCohortes(LocalDate fechaCorte) throws SQLException {
         LocalDate corte = fechaCorte != null ? fechaCorte : LocalDate.now();
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return finanzasBiDAO.generarAnalisisCohortes(conn, corte);
         }
     }

@@ -16,11 +16,33 @@ import java.sql.SQLException;
 import java.util.List;
 
 public class InventarioGestionService {
-    private final InsumoDAO insumoDAO = new InsumoDAOImpl();
-    private final TransactionManager tx = new JdbcTransactionManager();
+
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final InsumoDAO insumoDAO;
+    private final TransactionManager tx;
+    private final ConexionSupplier conexionSupplier;
+
+    public InventarioGestionService() {
+        this(new InsumoDAOImpl(), new JdbcTransactionManager(), ConexionBD::getConnection);
+    }
+
+    public InventarioGestionService(InsumoDAO insumoDAO,
+                                    TransactionManager tx,
+                                    ConexionSupplier conexionSupplier) {
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     public List<Insumo> listarTodosInsumos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return insumoDAO.listarTodos(conn);
         }
     }
@@ -53,7 +75,7 @@ public class InventarioGestionService {
     }
 
     public void eliminarInsumo(long idInsumo) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             insumoDAO.eliminar(conn, idInsumo);
         }
     }

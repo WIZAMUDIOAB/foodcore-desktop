@@ -24,16 +24,32 @@ public class CuentasPorCobrarService {
 
     private static final Logger LOGGER = Logger.getLogger(CuentasPorCobrarService.class.getName());
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final CuentaPorCobrarDAO cuentaPorCobrarDAO;
     private final CajaDAO cajaDAO;
+    private final ConexionSupplier conexionSupplier;
 
     public CuentasPorCobrarService() {
-        this(new CuentaPorCobrarDAOImpl(), new CajaDAOImpl());
+        this(new CuentaPorCobrarDAOImpl(), new CajaDAOImpl(), ConexionBD::getConnection);
     }
 
     public CuentasPorCobrarService(CuentaPorCobrarDAO cuentaPorCobrarDAO, CajaDAO cajaDAO) {
-        this.cuentaPorCobrarDAO = cuentaPorCobrarDAO;
-        this.cajaDAO = cajaDAO;
+        this(cuentaPorCobrarDAO, cajaDAO, ConexionBD::getConnection);
+    }
+
+    public CuentasPorCobrarService(CuentaPorCobrarDAO cuentaPorCobrarDAO,
+                                   CajaDAO cajaDAO,
+                                   ConexionSupplier conexionSupplier) {
+        this.cuentaPorCobrarDAO = cuentaPorCobrarDAO != null ? cuentaPorCobrarDAO : new CuentaPorCobrarDAOImpl();
+        this.cajaDAO = cajaDAO != null ? cajaDAO : new CajaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     /**
@@ -44,7 +60,7 @@ public class CuentasPorCobrarService {
      * @throws SQLException si falla la consulta en base de datos.
      */
     public List<CuentaPorCobrar> listarPorFiltro(String filtro) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return (filtro == null || "TODAS".equals(filtro))
                     ? cuentaPorCobrarDAO.listarTodas(conn)
                     : cuentaPorCobrarDAO.listarPorEstado(conn, filtro);
@@ -57,7 +73,7 @@ public class CuentasPorCobrarService {
      * @return identificador de la caja abierta, o {@code null} si no hay caja o falla la consulta.
      */
     public Integer obtenerIdCajaAbiertaOptional() {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             Optional<Caja> cajaOpt = cajaDAO.obtenerCajaAbierta(conn);
             return cajaOpt.map(Caja::getIdCaja).orElse(null);
         } catch (SQLException | RuntimeException ex) {

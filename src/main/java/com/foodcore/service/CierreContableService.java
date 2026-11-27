@@ -30,24 +30,41 @@ public class CierreContableService implements PeriodoContableValidator {
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final TransactionManager tx;
     private final CierreContableDAO cierreDAO;
     private final AuditoriaDAO auditoriaDAO;
+    private final ConexionSupplier conexionSupplier;
 
     public CierreContableService() {
-        this(new JdbcTransactionManager(), new CierreContableDAOImpl(), new AuditoriaDAOImpl());
+        this(new JdbcTransactionManager(), new CierreContableDAOImpl(), new AuditoriaDAOImpl(), ConexionBD::getConnection);
     }
 
     public CierreContableService(TransactionManager tx,
                                  CierreContableDAO cierreDAO,
                                  AuditoriaDAO auditoriaDAO) {
-        this.tx = tx;
-        this.cierreDAO = cierreDAO;
-        this.auditoriaDAO = auditoriaDAO;
+        this(tx, cierreDAO, auditoriaDAO, ConexionBD::getConnection);
+    }
+
+    public CierreContableService(TransactionManager tx,
+                                 CierreContableDAO cierreDAO,
+                                 AuditoriaDAO auditoriaDAO,
+                                 ConexionSupplier conexionSupplier) {
+        this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.cierreDAO = cierreDAO != null ? cierreDAO : new CierreContableDAOImpl();
+        this.auditoriaDAO = auditoriaDAO != null ? auditoriaDAO : new AuditoriaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     public boolean estaPeriodoCerrado(int anio, int mes) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return estaPeriodoCerrado(conn, anio, mes);
         }
     }
@@ -60,13 +77,13 @@ public class CierreContableService implements PeriodoContableValidator {
     }
 
     public Optional<CierreContable> obtenerCierre(int anio, int mes) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return cierreDAO.obtenerPorPeriodo(conn, anio, mes);
         }
     }
 
     public List<CierreContable> listarCierres() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return cierreDAO.listarTodos(conn);
         }
     }

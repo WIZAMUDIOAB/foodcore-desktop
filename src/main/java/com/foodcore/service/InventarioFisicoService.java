@@ -1,8 +1,9 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.dao.InsumoDAO;
-import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.impl.AuditoriaDAOImpl;
+import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.InsumoNoEncontradoException;
 import com.foodcore.exception.NegocioException;
@@ -44,33 +45,52 @@ public class InventarioFisicoService {
         }
     }
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final TransactionManager tx;
     private final InsumoDAO insumoDAO;
-    private final AuditoriaDAOImpl auditoriaDAO;
+    private final AuditoriaDAO auditoriaDAO;
     private final CierreContableService cierreContableService;
+    private final ConexionSupplier conexionSupplier;
 
     public InventarioFisicoService() {
-        this(new JdbcTransactionManager(), new InsumoDAOImpl(), new AuditoriaDAOImpl(), new CierreContableService());
+        this(new JdbcTransactionManager(), new InsumoDAOImpl(), new AuditoriaDAOImpl(),
+                new CierreContableService(), ConexionBD::getConnection);
     }
 
     public InventarioFisicoService(TransactionManager tx,
                                    InsumoDAO insumoDAO,
-                                   AuditoriaDAOImpl auditoriaDAO) {
-        this(tx, insumoDAO, auditoriaDAO, new CierreContableService());
+                                   AuditoriaDAO auditoriaDAO) {
+        this(tx, insumoDAO, auditoriaDAO, new CierreContableService(), ConexionBD::getConnection);
     }
 
     public InventarioFisicoService(TransactionManager tx,
                                    InsumoDAO insumoDAO,
-                                   AuditoriaDAOImpl auditoriaDAO,
+                                   AuditoriaDAO auditoriaDAO,
                                    CierreContableService cierreContableService) {
-        this.tx = tx;
-        this.insumoDAO = insumoDAO;
-        this.auditoriaDAO = auditoriaDAO;
+        this(tx, insumoDAO, auditoriaDAO, cierreContableService, ConexionBD::getConnection);
+    }
+
+    public InventarioFisicoService(TransactionManager tx,
+                                   InsumoDAO insumoDAO,
+                                   AuditoriaDAO auditoriaDAO,
+                                   CierreContableService cierreContableService,
+                                   ConexionSupplier conexionSupplier) {
+        this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.auditoriaDAO = auditoriaDAO != null ? auditoriaDAO : new AuditoriaDAOImpl();
         this.cierreContableService = cierreContableService != null ? cierreContableService : new CierreContableService();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     public List<ItemInventarioFisico> listarInsumosParaConteo() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             List<Insumo> insumos = insumoDAO.listarTodos(conn);
             List<ItemInventarioFisico> items = new ArrayList<>();
             for (Insumo ins : insumos) {

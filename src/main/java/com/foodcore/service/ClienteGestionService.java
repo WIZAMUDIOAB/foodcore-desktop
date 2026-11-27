@@ -17,14 +17,28 @@ import java.util.Optional;
  */
 public class ClienteGestionService {
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final ClienteDAO clienteDAO;
+    private final ConexionSupplier conexionSupplier;
 
     public ClienteGestionService() {
-        this(new ClienteDAOImpl());
+        this(new ClienteDAOImpl(), ConexionBD::getConnection);
     }
 
     public ClienteGestionService(ClienteDAO clienteDAO) {
-        this.clienteDAO = clienteDAO;
+        this(clienteDAO, ConexionBD::getConnection);
+    }
+
+    public ClienteGestionService(ClienteDAO clienteDAO, ConexionSupplier conexionSupplier) {
+        this.clienteDAO = clienteDAO != null ? clienteDAO : new ClienteDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     /**
@@ -34,7 +48,7 @@ public class ClienteGestionService {
      * @throws SQLException si falla la consulta en base de datos.
      */
     public List<Cliente> listarTodos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return clienteDAO.listarTodos(conn);
         }
     }
@@ -46,7 +60,7 @@ public class ClienteGestionService {
      * @throws SQLException si falla la actualización en base de datos.
      */
     public void actualizarCliente(Cliente c) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             clienteDAO.actualizar(conn, c);
         }
     }
@@ -58,7 +72,7 @@ public class ClienteGestionService {
      * @throws SQLException si falla la inserción en base de datos.
      */
     public void insertarCliente(Cliente c) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             clienteDAO.insertar(conn, c);
         }
     }
@@ -71,7 +85,7 @@ public class ClienteGestionService {
      * @throws SQLException si falla la actualización en base de datos.
      */
     public void cambiarEstado(int idCliente, boolean activo) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             clienteDAO.cambiarEstado(conn, idCliente, activo);
         }
     }
@@ -84,7 +98,7 @@ public class ClienteGestionService {
      * @throws SQLException si falla la consulta en base de datos.
      */
     public Optional<Cliente> buscarPorDniOTelefono(String criterio) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return clienteDAO.buscarPorDniOTelefono(conn, criterio);
         }
     }

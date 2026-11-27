@@ -16,9 +16,33 @@ import java.sql.SQLException;
 import java.util.List;
 
 public class HistorialPreciosService {
-    private final HistorialPrecioDAO historialDAO = new HistorialPrecioDAOImpl();
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final InsumoDAO insumoDAO = new InsumoDAOImpl();
+
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
+    private final HistorialPrecioDAO historialDAO;
+    private final ProductoDAO productoDAO;
+    private final InsumoDAO insumoDAO;
+    private final ConexionSupplier conexionSupplier;
+
+    public HistorialPreciosService() {
+        this(new HistorialPrecioDAOImpl(), new ProductoDAOImpl(), new InsumoDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public HistorialPreciosService(HistorialPrecioDAO historialDAO,
+                                   ProductoDAO productoDAO,
+                                   InsumoDAO insumoDAO,
+                                   ConexionSupplier conexionSupplier) {
+        this.historialDAO = historialDAO != null ? historialDAO : new HistorialPrecioDAOImpl();
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
+    }
 
     public record CatalogoPreciosData(List<Producto> productos, List<Insumo> insumos) {
         public CatalogoPreciosData {
@@ -28,13 +52,13 @@ public class HistorialPreciosService {
     }
 
     public List<HistorialPrecio> listarHistorial() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return historialDAO.listarTodos(conn);
         }
     }
 
     public CatalogoPreciosData listarCatalogosPrecios() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return new CatalogoPreciosData(productoDAO.listarTodos(conn), insumoDAO.listarTodos(conn));
         }
     }
