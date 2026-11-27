@@ -91,3 +91,32 @@
    - `scripts/backup-auto.ps1 -DbName foodcore_test -BackupDir <TEMP>`: PASS (exit `0`), generado `foodcore_test_20261127_101936.sql.gz` (`18,090` bytes).
    - `scripts/restore-auto.ps1 -BackupFile <archivo.sql.gz> -DbName foodcore_test -ValidateOnly`: PASS (`[OK] Backup validado correctamente`, exit `0`).
    - `scripts/restore-auto.ps1 -BackupFile <archivo.sql.gz> -DbName foodcore_test -SkipServiceRestart`: PASS (`[OK] Restauracion completada exitosamente`, exit `0`).
+
+---
+
+## Cierre Pre-Release PR-48 — Validación Integral Definitiva (`develop`, `2026-11-27`)
+
+1. **`.\mvnw.cmd -B clean verify` (corrida íntegra sin atajos sobre cambios finales de PR-48)**
+   - Resultado: **BUILD SUCCESS** (`26:03 min`, finalizado `2026-11-27T11:11:10-05:00`)
+   - **Maven Enforcer (`3.5.0`):** PASS (`RequireJavaVersion [21,)` verificado)
+   - **Surefire (Unitarias + Arquitectura + SPI + UI/E2E):** Ejecutadas **502**, Fallos: **0**, Errores: **0**, Omitidas: **0** *(incluye `SpiServiceLoaderResolutionTest` 2/2, `TestQualityArchitectureTest` 3/3, `SpecFoodcoreV12Test` 3/3)*
+   - **Failsafe (Integración MySQL/SQLite + Concurrencia ACID):** Ejecutadas **77**, Fallos: **0**, Errores: **0**, Omitidas: **0** *(incluye `VentaAnulacionConcurrencyIT` 1/1)*
+   - **Checkstyle (`3.3.1`):** `0` violaciones (`You have 0 Checkstyle violations.`)
+   - **SpotBugs (`4.8.5.0`) + FindSecBugs (`1.13.0`):** `0` bugs, `0` errores *(exclusiones `MS_EXPOSE_REP` re-validadas empíricamente en `config/spotbugs-exclude.xml`)*
+   - **OWASP Dependency-Check (`12.1.0`):** PASS (`failBuildOnCVSS=7`)
+   - **JaCoCo (`target/site/jacoco/jacoco.xml`, `573` clases analizadas, 21 reglas `LINE` + `BRANCH` cumplidas):**
+     - **BUNDLE INSTRUCTION:** `75.33%` (`124,089 / 164,729`)
+     - **BUNDLE LINE:** `74.54%` (`26,886 / 36,070`, gate `0.72`)
+     - **BUNDLE BRANCH:** `52.73%` (`8,704 / 16,508`, gate `0.50`)
+
+2. **Integridad SPI `META-INF/services/` en Shaded JAR (`target/foodcore-erp.jar`) y Empaquetado `-Prelease`:**
+   - Salida verificada en `target/foodcore-erp.jar` (`ServicesResourceTransformer` activo en `maven-shade-plugin`):
+     - `META-INF/services/com.foodcore.dao.AuditoriaDAO => com.foodcore.dao.impl.AuditoriaDAOImpl`
+     - `META-INF/services/com.foodcore.dao.ConfiguracionImpresoraDAO => com.foodcore.dao.impl.ConfiguracionImpresoraDAOImpl`
+     - `META-INF/services/com.foodcore.dao.RolDAO => com.foodcore.dao.impl.RolDAOImpl`
+     - `META-INF/services/com.foodcore.dao.TerminalDAO => com.foodcore.dao.impl.TerminalDAOImpl`
+     - `META-INF/services/com.foodcore.dao.TokenBlacklistDAO => com.foodcore.dao.impl.TokenBlacklistDAOImpl`
+     - `META-INF/services/com.foodcore.dao.UsuarioDAO => com.foodcore.dao.impl.UsuarioDAOImpl`
+     - `META-INF/services/com.foodcore.events.OutboxRepository => com.foodcore.dao.impl.JdbcOutboxRepository`
+     - `META-INF/services/com.foodcore.tx.TransactionManager => com.foodcore.tx.impl.JdbcTransactionManager`
+   - Validación `scripts/package-release.ps1` (exit `0`): generados `dist/FoodCoreERP-5.8.0-windows-portable.zip` (`118,693,430` bytes — fallback honesto al no haber WiX Toolset instalado), `dist/FoodCoreERP-5.8.0.deb` (`94,599,604` bytes vía WSL Debian) y `dist/SHA256SUMS.txt` (`195` bytes), preservando los 8 archivos `META-INF/services/com.foodcore.*` dentro de `target/jpackage-image/FoodCoreERP/app/foodcore-erp.jar`.

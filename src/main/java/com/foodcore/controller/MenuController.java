@@ -47,7 +47,9 @@ import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -352,7 +354,12 @@ public class MenuController {
             lblRutaImagen.setText(rutaRelativa);
             Path rutaSegura = resolverImagenPlatilloSegura(rutaRelativa);
             if (rutaSegura != null && imgPreview != null) {
-                imgPreview.setImage(new Image(rutaSegura.toUri().toString(), 72, 56, true, true));
+                try (InputStream in = Files.newInputStream(rutaSegura)) {
+                    imgPreview.setImage(new Image(in, 72, 56, true, true));
+                } catch (IOException ex) {
+                    LOGGER.log(Level.FINE, "No se pudo cargar vista previa de platillo: " + rutaSegura, ex);
+                    imgPreview.setImage(null);
+                }
             } else if (imgPreview != null) {
                 imgPreview.setImage(null);
             }

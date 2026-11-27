@@ -20,16 +20,36 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class MenuTablaUiConfigurer {
+    private static final Logger LOGGER = Logger.getLogger(MenuTablaUiConfigurer.class.getName());
+
     public MenuTablaUiConfigurer() {
+    }
+
+    private static ImageView crearImageViewCerrandoStream(Path ruta) {
+        if (ruta == null) {
+            return null;
+        }
+        try (InputStream in = Files.newInputStream(ruta)) {
+            Image imagen = new Image(in, 44, 34, true, true);
+            return new ImageView(imagen);
+        } catch (IOException ex) {
+            LOGGER.log(Level.FINE, "No se pudo cargar miniatura de platillo: " + ruta, ex);
+            return null;
+        }
     }
 
     public void configurarTablaMenu(TableView<Producto> tabla,
@@ -77,8 +97,8 @@ public class MenuTablaUiConfigurer {
                     return;
                 }
                 Path ruta = imageStorage.resolverImagenSegura(baseDirUploads, item);
-                if (ruta != null) {
-                    ImageView imageView = new ImageView(new Image(ruta.toUri().toString(), 44, 34, true, true));
+                ImageView imageView = crearImageViewCerrandoStream(ruta);
+                if (imageView != null) {
                     imageView.setFitWidth(44);
                     imageView.setFitHeight(34);
                     setGraphic(imageView);

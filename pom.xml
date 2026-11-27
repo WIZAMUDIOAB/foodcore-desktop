@@ -20,6 +20,7 @@
         <monocle.platform>Headless</monocle.platform>
         <prism.order>sw</prism.order>
         <prism.text>t2k</prism.text>
+        <foodcore.flyway.url>jdbc:mysql://127.0.0.1:3306/foodcore_test?sslMode=REQUIRED&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=America/Lima</foodcore.flyway.url>
     </properties>
 
     <dependencyManagement>
@@ -900,7 +901,7 @@
                 <artifactId>flyway-maven-plugin</artifactId>
                 <version>10.15.0</version>
                 <configuration>
-                    <url>jdbc:mysql://127.0.0.1:3306/foodcore_test?sslMode=REQUIRED&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=America/Lima</url>
+                    <url>${foodcore.flyway.url}</url>
                     <cleanDisabled>true</cleanDisabled>
                 </configuration>
                 <dependencies>

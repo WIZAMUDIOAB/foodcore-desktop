@@ -47,6 +47,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -395,9 +396,7 @@ class SpecFoodcoreV12Test {
         }
         } finally {
             AuthService.logout();
-            if (archivoUploadCreado != null) {
-                Files.deleteIfExists(archivoUploadCreado);
-            }
+            eliminarArchivoTemporalResiliente(archivoUploadCreado);
         }
     }
 
@@ -459,5 +458,16 @@ class SpecFoodcoreV12Test {
         File outFile = SCREENSHOT_DIR.resolve(filename).toFile();
         ImageIO.write(bufferedImage, "png", outFile);
         assertTrue(outFile.exists() && outFile.length() > 1000, "Captura v1.2 generada: " + outFile.getAbsolutePath());
+    }
+
+    private static void eliminarArchivoTemporalResiliente(Path ruta) {
+        if (ruta == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(ruta);
+        } catch (IOException ex) {
+            ruta.toFile().deleteOnExit();
+        }
     }
 }

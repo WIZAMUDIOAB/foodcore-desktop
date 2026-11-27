@@ -48,7 +48,7 @@
         <Bug pattern="MS_EXPOSE_REP"/>
     </Match>
 
-    <!-- Justificación: Singletons de infraestructura (SyncWorker, ServidorSockets, JsonMapperProvider) y el pool compartido Hikari DataSource deben retornar la instancia gestionada única por proceso. Revisor: AppSec (Equipo Ingeniería FoodCore) Fecha: 2026-11-22 -->
+    <!-- Justificación: Accesores estáticos conservados por retrocompatibilidad junto con AppContainer (PR-25); re-validados empíricamente en PR-48 sin posibilidad de copia defensiva por representar singletons de proceso/pool único (SyncWorker, ServidorSockets, JsonMapperProvider, HikariDataSource). Revisor: AppSec (PR-48 Hardening) Fecha: 2026-11-27 -->
     <Match>
         <Or>
             <And>
