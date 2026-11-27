@@ -1,6 +1,5 @@
 package com.foodcore.service;
 
-import com.foodcore.api.ApiServer;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ServidorSockets;
 
@@ -80,9 +79,9 @@ public class SistemaMonitorService {
             LOGGER.log(Level.FINE, "MySQL no disponible durante sondeo de monitoreo: " + ex.getMessage(), ex);
         }
 
-        ApiServer api = ApiServer.getInstance();
-        int httpPort = api.isRunning() ? api.getPuertoActual() : ApiServer.DEFAULT_PORT;
-        int httpsPort = api.isRunning() ? api.getPuertoHttpsActual() : ApiServer.DEFAULT_HTTPS_PORT;
+        LocalApiEndpointPort api = LocalApiEndpointRegistry.get();
+        int httpPort = api.isRunning() ? api.getPuertoActual() : LocalApiEndpointPort.DEFAULT_PORT;
+        int httpsPort = api.isRunning() ? api.getPuertoHttpsActual() : LocalApiEndpointPort.DEFAULT_HTTPS_PORT;
         boolean httpUp = (api.isRunning() && puertoLocalAbierto(httpPort)) || puertoLocalAbierto(httpPort);
         boolean httpsUp = httpsPort > 0 && puertoLocalAbierto(httpsPort);
 

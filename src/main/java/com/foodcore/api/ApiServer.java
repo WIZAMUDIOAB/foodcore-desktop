@@ -19,6 +19,8 @@ import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.security.TotpService;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.CajaService;
+import com.foodcore.service.LocalApiEndpointPort;
+import com.foodcore.service.LocalApiEndpointRegistry;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.VentaService;
 import com.foodcore.service.impl.AuthServiceImpl;
@@ -43,7 +45,7 @@ import java.util.logging.Logger;
 /**
  * Orquestador de ciclo de vida para el servidor HTTP/HTTPS REST (Javalin) y su conector público loopback de menú QR.
  */
-public class ApiServer {
+public class ApiServer implements LocalApiEndpointPort {
 
     private static final Logger LOGGER = Logger.getLogger(ApiServer.class.getName());
     public static final int DEFAULT_PORT = ApiConstants.DEFAULT_PORT;
@@ -150,6 +152,7 @@ public class ApiServer {
         if (instance == null) {
             instance = new ApiServer();
         }
+        LocalApiEndpointRegistry.register(instance);
         return instance;
     }
 
@@ -187,6 +190,7 @@ public class ApiServer {
         if (app != null) {
             return;
         }
+        LocalApiEndpointRegistry.register(this);
         this.puertoActual = httpPort;
         this.puertoHttpsActual = httpsPort;
         this.puertoMenuPublicoActual = -1;
