@@ -786,4 +786,68 @@ public class PedidoDAOImpl implements PedidoDAO {
         }
         return mapa;
     }
+
+    @Override
+    public List<Pedido> listarPedidosDeliveryRecientes(Connection conn, int limite) throws SQLException {
+        int lim = limite > 0 ? limite : 50;
+        String sql = "SELECT id_pedido, numero_mesa, cliente_nombre, cliente_telefono, cliente_direccion, "
+                + "cliente_referencia, costo_envio, total, estado, repartidor "
+                + "FROM pedido WHERE tipo_pedido = 'DELIVERY' ORDER BY id_pedido DESC LIMIT ?";
+        List<Pedido> pedidos = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, lim);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Pedido p = new Pedido();
+                    p.setIdPedido(rs.getInt("id_pedido"));
+                    p.setNumeroMesa(rs.getString("numero_mesa"));
+                    p.setTipoPedido("DELIVERY");
+                    p.setClienteNombre(rs.getString("cliente_nombre"));
+                    p.setClienteTelefono(rs.getString("cliente_telefono"));
+                    p.setClienteDireccion(rs.getString("cliente_direccion"));
+                    p.setClienteReferencia(rs.getString("cliente_referencia"));
+                    p.setCostoEnvio(rs.getBigDecimal("costo_envio"));
+                    p.setTotal(rs.getBigDecimal("total"));
+                    p.setEstado(rs.getString("estado"));
+                    p.setRepartidor(rs.getString("repartidor"));
+                    pedidos.add(p);
+                }
+            }
+        }
+        return pedidos;
+    }
+
+    @Override
+    public void registrarDeliveryRapido(Connection conn, int idUsuario, String numeroMesa, String nombre,
+            String telefono, String direccion, String referencia, BigDecimal costoEnvio,
+            BigDecimal total, String idempotencyKey) throws SQLException {
+        String sql = "INSERT INTO pedido (id_usuario, numero_mesa, tipo_pedido, cliente_nombre, cliente_telefono, "
+                + "cliente_direccion, cliente_referencia, costo_envio, total, estado, idempotency_key) "
+                + "VALUES (?, ?, 'DELIVERY', ?, ?, ?, ?, ?, ?, 'EN_COCINA', ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, com.foodcore.security.ActorContext.requireUserId(
+                    idUsuario, "pedidoDAO.registrarDeliveryRapido"));
+            ps.setString(2, numeroMesa);
+            ps.setString(3, nombre);
+            ps.setString(4, telefono);
+            ps.setString(5, direccion);
+            ps.setString(6, referencia);
+            ps.setBigDecimal(7, costoEnvio);
+            ps.setBigDecimal(8, total);
+            ps.setString(9, idempotencyKey);
+            ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public void actualizarEstadoYRepartidor(Connection conn, int idPedido, String nuevoEstado,
+            String repartidor) throws SQLException {
+        String sql = "UPDATE pedido SET estado = ?, repartidor = ? WHERE id_pedido = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, nuevoEstado);
+            ps.setString(2, repartidor != null ? repartidor : "");
+            ps.setInt(3, idPedido);
+            ps.executeUpdate();
+        }
+    }
 }

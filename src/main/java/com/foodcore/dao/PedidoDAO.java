@@ -40,4 +40,9 @@ public interface PedidoDAO {
     void actualizarEstadoMesaDirecto(Connection conn, long idMesa, String estado, Integer idPedidoActual) throws SQLException;
     Map<String, BigDecimal> obtenerTotalesPedidosActivosPorMesa(Connection conn) throws SQLException;
     Map<Integer, List<DetallePedido>> listarDetallesPedidosActivosAgrupados(Connection conn) throws SQLException;
+    List<Pedido> listarPedidosDeliveryRecientes(Connection conn, int limite) throws SQLException;
+    void registrarDeliveryRapido(Connection conn, int idUsuario, String numeroMesa, String nombre, String telefono,
+                                 String direccion, String referencia, BigDecimal costoEnvio, BigDecimal total,
+                                 String idempotencyKey) throws SQLException;
+    void actualizarEstadoYRepartidor(Connection conn, int idPedido, String nuevoEstado, String repartidor) throws SQLException;
 }

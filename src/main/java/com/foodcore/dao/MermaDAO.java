@@ -1,6 +1,7 @@
 package com.foodcore.dao;
 
 import com.foodcore.model.Merma;
+import com.foodcore.model.dto.MermaKardexRowDTO;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -30,4 +31,9 @@ public interface MermaDAO {
      * para la vista de registro de mermas (SPEC-FOODCORE-v1.2 §3.3), ordenado del más reciente al más antiguo.
      */
     List<Merma> listarMovimientosMermaRecientes(Connection conn, int limite) throws SQLException;
+
+    /**
+     * Proyección directa de movimientos {@code MERMA*} del Kárdex incluyendo saldo posterior para la vista de mermas.
+     */
+    List<MermaKardexRowDTO> listarMovimientosMermaKardex(Connection conn, int limite) throws SQLException;
 }

@@ -2,6 +2,7 @@ package com.foodcore.dao.impl;
 
 import com.foodcore.dao.MermaDAO;
 import com.foodcore.model.Merma;
+import com.foodcore.model.dto.MermaKardexRowDTO;
 import com.foodcore.security.ActorContext;
 
 import java.math.BigDecimal;
@@ -264,5 +265,32 @@ public class MermaDAOImpl implements MermaDAO {
             m.setFechaHora(ts.toLocalDateTime());
         }
         return m;
+    }
+
+    @Override
+    public List<MermaKardexRowDTO> listarMovimientosMermaKardex(Connection conn, int limite) throws SQLException {
+        String sql = "SELECT k.created_at, i.nombre AS insumo_nombre, i.unidad_medida, "
+                + "k.cantidad, k.saldo_posterior, k.observacion "
+                + "FROM kardex_movimiento k JOIN insumo i ON k.id_insumo = i.id_insumo "
+                + "WHERE k.tipo_movimiento LIKE 'MERMA%' ORDER BY k.id_kardex DESC LIMIT ?";
+        List<MermaKardexRowDTO> filas = new ArrayList<>();
+        int lim = limite > 0 ? limite : 100;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, lim);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Timestamp ts = rs.getTimestamp("created_at");
+                    filas.add(new MermaKardexRowDTO(
+                            ts != null ? ts.toLocalDateTime() : null,
+                            rs.getString("insumo_nombre"),
+                            rs.getString("unidad_medida"),
+                            rs.getBigDecimal("cantidad"),
+                            rs.getBigDecimal("saldo_posterior"),
+                            rs.getString("observacion")
+                    ));
+                }
+            }
+        }
+        return filas;
     }
 }
