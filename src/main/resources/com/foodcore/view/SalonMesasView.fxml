@@ -13,68 +13,68 @@
 
 <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="AS_NEEDED" vbarPolicy="AS_NEEDED" stylesheets="@../../../css/foodcore.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodcore.controller.SalonMesasController">
     <content>
-        <VBox minWidth="980.0" spacing="20.0" styleClass="pos-catalog-panel">
+        <VBox minWidth="920.0" spacing="20.0" styleClass="pos-catalog-panel">
             <children>
-                <!-- Topbar del Salón (§8) -->
-                <HBox alignment="CENTER_LEFT" minHeight="72.0" spacing="16.0" styleClass="surface-card">
+                <!-- Topbar del Salón (§8) optimizada para 1366x768 -->
+                <VBox spacing="12.0" styleClass="surface-card">
                     <children>
-                        <VBox spacing="2.0">
+                        <HBox alignment="CENTER_LEFT" spacing="14.0">
                             <children>
-                                <Label styleClass="view-heading" text="Salón y Comedores" />
-                                <Label styleClass="view-subheading" text="Gestión táctil de mesas, transferencia, unión, reservas y pre-cuenta" />
-                            </children>
-                        </VBox>
-                        <Region HBox.hgrow="ALWAYS" />
-
-                        <!-- Acciones y Leyenda alineadas a la derecha (§8) -->
-                        <HBox alignment="CENTER_RIGHT" spacing="10.0">
-                            <children>
-                                <!-- Leyenda de Estados con Borde Superior de 4px (§8) -->
-                                <HBox alignment="CENTER" spacing="10.0">
+                                <VBox minWidth="0.0" spacing="2.0" HBox.hgrow="ALWAYS">
                                     <children>
-                                        <HBox alignment="CENTER_LEFT" spacing="6.0">
-                                            <children>
-                                                <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-neutral" />
-                                                <Label styleClass="text-caption" text="Libre" />
-                                            </children>
-                                        </HBox>
-                                        <HBox alignment="CENTER_LEFT" spacing="6.0">
-                                            <children>
-                                                <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-danger" />
-                                                <Label styleClass="text-caption" text="Ocupada" />
-                                            </children>
-                                        </HBox>
-                                        <HBox alignment="CENTER_LEFT" spacing="6.0">
-                                            <children>
-                                                <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-warning" />
-                                                <Label styleClass="text-caption" text="Por cobrar" />
-                                            </children>
-                                        </HBox>
-                                        <HBox alignment="CENTER_LEFT" spacing="6.0">
-                                            <children>
-                                                <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="legend-dot-neutral" />
-                                                <Label styleClass="text-caption" text="Reservada" />
-                                            </children>
-                                        </HBox>
+                                        <Label styleClass="view-heading" text="Salón y Comedores" />
+                                        <Label styleClass="view-subheading" text="Gestión táctil de mesas, transferencia, unión, reservas y pre-cuenta" wrapText="true" />
+                                    </children>
+                                </VBox>
+                                <HBox alignment="CENTER_RIGHT" spacing="10.0">
+                                    <children>
+                                        <MenuButton minWidth="-Infinity" mnemonicParsing="false" styleClass="btn-secondary" text="Operaciones de Mesa">
+                                            <items>
+                                                <MenuItem mnemonicParsing="false" onAction="#handleTransferirMesaDialog" text="Transferir Mesa" />
+                                                <MenuItem mnemonicParsing="false" onAction="#handleUnirMesasDialog" text="Unir Mesas" />
+                                                <MenuItem mnemonicParsing="false" onAction="#handleAbrirReservas" text="Libro de Reservas" />
+                                            </items>
+                                        </MenuButton>
+                                        <Button fx:id="btnParaLlevar" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleNuevoTakeaway" styleClass="btn-secondary" text="Mostrador / Llevar" />
+                                        <Button fx:id="btnNuevoDelivery" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleNuevoDelivery" styleClass="btn-primary" text="+ Delivery" />
+                                        <Button graphicTextGap="8.0" minWidth="-Infinity" mnemonicParsing="false" onAction="#cargarMesas" styleClass="btn-secondary" text="Actualizar">
+                                            <graphic><FontIcon iconLiteral="fth-refresh-cw" iconSize="16" /></graphic>
+                                        </Button>
                                     </children>
                                 </HBox>
+                            </children>
+                        </HBox>
 
-                                <MenuButton mnemonicParsing="false" styleClass="btn-secondary" text="⚙ Operaciones de Mesa">
-                                    <items>
-                                        <MenuItem mnemonicParsing="false" onAction="#handleTransferirMesaDialog" text="⇄ Transferir Mesa" />
-                                        <MenuItem mnemonicParsing="false" onAction="#handleUnirMesasDialog" text="⚯ Unir Mesas" />
-                                        <MenuItem mnemonicParsing="false" onAction="#handleAbrirReservas" text="📅 Libro de Reservas" />
-                                    </items>
-                                </MenuButton>
-                                <Button fx:id="btnParaLlevar" mnemonicParsing="false" onAction="#handleNuevoTakeaway" styleClass="btn-secondary" text="Mostrador / Llevar" />
-                                <Button fx:id="btnNuevoDelivery" mnemonicParsing="false" onAction="#handleNuevoDelivery" styleClass="btn-primary" text="+ Delivery" />
-                                <Button graphicTextGap="8.0" mnemonicParsing="false" onAction="#cargarMesas" styleClass="btn-secondary" text="">
-                                    <graphic><FontIcon iconLiteral="fth-refresh-cw" iconSize="16" /></graphic>
-                                </Button>
+                        <HBox alignment="CENTER_LEFT" spacing="16.0">
+                            <children>
+                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                    <children>
+                                        <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-neutral" />
+                                        <Label minWidth="-Infinity" styleClass="text-caption" text="Libre" />
+                                    </children>
+                                </HBox>
+                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                    <children>
+                                        <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-danger" />
+                                        <Label minWidth="-Infinity" styleClass="text-caption" text="Ocupada" />
+                                    </children>
+                                </HBox>
+                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                    <children>
+                                        <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="status-dot-warning" />
+                                        <Label minWidth="-Infinity" styleClass="text-caption" text="Por cobrar" />
+                                    </children>
+                                </HBox>
+                                <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                    <children>
+                                        <Region maxHeight="10.0" maxWidth="10.0" minHeight="10.0" minWidth="10.0" prefHeight="10.0" prefWidth="10.0" styleClass="legend-dot-neutral" />
+                                        <Label minWidth="-Infinity" styleClass="text-caption" text="Reservada" />
+                                    </children>
+                                </HBox>
                             </children>
                         </HBox>
                     </children>
-                </HBox>
+                </VBox>
 
                 <!-- Cuadrícula de Mesas (>= 120x120px, borde superior 4px, H1 centrado, tiempo en caption) (§8) -->
                 <FlowPane fx:id="flowMesas" hgap="16.0" vgap="16.0" VBox.vgrow="ALWAYS" />

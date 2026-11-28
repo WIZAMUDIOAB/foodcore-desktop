@@ -11,6 +11,7 @@ import com.foodcore.config.ZeroConfigBootstrap;
 import com.foodcore.controller.ExternalDbWizardDialog;
 import com.foodcore.controller.SplashController;
 import com.foodcore.controller.StartupErrorDialog;
+import com.foodcore.util.AppVersion;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.FoodCorePaths;
 import com.foodcore.net.ServidorSockets;
@@ -85,7 +86,7 @@ public class App extends Application {
         Scene splashScene = new Scene(splash.root(), 1080, 700);
         applyStylesheets(splashScene);
 
-        stage.setTitle("FoodCore ERP v3.0 - Sistema de Gestión Gastronómica");
+        stage.setTitle(AppVersion.appTitle("Sistema de Gestión Gastronómica"));
         stage.setMinWidth(1280);
         stage.setMinHeight(720);
         stage.setScene(splashScene);

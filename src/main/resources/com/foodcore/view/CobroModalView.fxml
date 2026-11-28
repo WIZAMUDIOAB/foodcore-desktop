@@ -16,8 +16,9 @@
 <VBox prefWidth="520.0" maxHeight="720.0" spacing="0.0" styleClass="card, modal-card" stylesheets="@../../../css/foodcore.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodcore.controller.CobroModalController">
 
     <!-- Encabezado de Cobro -->
-    <VBox spacing="4.0" styleClass="modal-header">
+    <VBox spacing="6.0" styleClass="modal-header">
         <padding><Insets top="24.0" right="24.0" bottom="16.0" left="24.0" /></padding>
+        <Label styleClass="badge-pill-info" text="COBRAR COMPROBANTE" />
         <Label styleClass="h2" text="Liquidación y Cobro" />
         <Label styleClass="text-secondary" text="Seleccione el comprobante, método de pago y calcule el cambio" />
     </VBox>
@@ -50,15 +51,21 @@
 
                 <!-- Datos del Cliente -->
                 <HBox spacing="16.0">
-                    <VBox prefWidth="160.0" spacing="8.0">
-                        <Label styleClass="label-form" text="Documento" />
+                    <VBox prefWidth="170.0" spacing="8.0">
+                        <Label fx:id="lblDocCliente" styleClass="label-form" text="Documento (Opcional)" />
                         <TextField fx:id="txtDocCliente" promptText="00000000" styleClass="input-field" text="00000000" />
                     </VBox>
                     <VBox spacing="8.0" HBox.hgrow="ALWAYS">
-                        <Label styleClass="label-form" text="Razón Social / Nombre" />
+                        <Label fx:id="lblNombreCliente" styleClass="label-form" text="Razón Social / Nombre" />
                         <TextField fx:id="txtNombreCliente" promptText="CLIENTES VARIOS" styleClass="input-field" text="CLIENTES VARIOS" />
                     </VBox>
                 </HBox>
+
+                <!-- Dirección Fiscal (solo Factura RUC) -->
+                <VBox fx:id="boxDireccionCliente" managed="false" spacing="8.0" visible="false">
+                    <Label styleClass="label-form" text="Dirección Fiscal" />
+                    <TextField fx:id="txtDireccionCliente" promptText="Dirección fiscal para Factura (opcional)" styleClass="input-field" />
+                </VBox>
 
                 <!-- Método de Pago -->
                 <VBox spacing="8.0">
@@ -97,6 +104,7 @@
     <!-- Footer Confirmar Cobro -->
     <HBox alignment="CENTER_RIGHT" spacing="12.0" styleClass="modal-footer">
         <padding><Insets top="16.0" right="24.0" bottom="24.0" left="24.0" /></padding>
+        <Button fx:id="btnCancelarCobro" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleCancelarCobro" styleClass="btn-secondary" text="Cancelar" />
         <Button maxWidth="1.7976931348623157E308" HBox.hgrow="ALWAYS" onAction="#handleConfirmarCobro" styleClass="btn-primary" text="Confirmar Cobro y Emitir Comprobante" />
     </HBox>
 

@@ -14,6 +14,7 @@ import com.foodcore.offline.SyncWorker;
 
 import com.foodcore.service.AuthService;
 import com.foodcore.util.AnimationUtils;
+import com.foodcore.util.AppVersion;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UiHostContext;
@@ -55,6 +56,7 @@ public class MainDashboardController implements LifecycleAwareController {
     @FXML private BorderPane mainBorderPane;
     @FXML private VBox sidebarBox;
     @FXML private VBox boxBrandHeader;
+    @FXML private Label lblAppVersion;
     @FXML private Button btnToggleTheme;
     @FXML private FontIcon iconToggleTheme;
     @FXML private Button btnToggleSidebar;
@@ -210,6 +212,9 @@ public class MainDashboardController implements LifecycleAwareController {
     @FXML
     public void initialize() {
         vistaActiva = true;
+        if (lblAppVersion != null) {
+            lblAppVersion.setText(AppVersion.displayTag());
+        }
         inicializarMapasNavegacion();
         ToastService.registrarHostPane(rootDashboardStack);
         Button[] buttons = {
@@ -707,7 +712,7 @@ public class MainDashboardController implements LifecycleAwareController {
                 Scene loginScene = new Scene(loginRoot, 1080, 700);
                 UiHostContext.applyStylesheets(loginScene);
                 stage.setScene(loginScene);
-                stage.setTitle("FoodCore ERP v1.2 - Iniciar Sesión");
+                stage.setTitle(AppVersion.appTitle("Iniciar Sesión"));
                 stage.centerOnScreen();
             } else if (currentScene != null) {
                 UiHostContext.applyStylesheets(currentScene);

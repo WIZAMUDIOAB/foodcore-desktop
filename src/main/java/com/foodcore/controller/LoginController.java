@@ -120,6 +120,9 @@ public class LoginController implements LifecycleAwareController {
     @FXML
     public void initialize() {
         ocultarError();
+        if (lblVersionBadge != null) {
+            lblVersionBadge.setText(com.foodcore.util.AppVersion.displayTag());
+        }
         iniciarAnimacionAurora();
         AnimationUtils.enterWithFadeSlide(loginCardContainer, 12.0, 0);
         AnimationUtils.attachTactileFeedback(btnLogin);
@@ -560,8 +563,8 @@ public class LoginController implements LifecycleAwareController {
                 ? SesionManager.getUsuarioActual().getNombreRol()
                 : "ADMIN";
         String titulo = requiereOnboarding
-                ? "FoodCore ERP v5.5 - Configuración Inicial (Onboarding)"
-                : "FoodCore ERP v3.0 - Panel Principal [" + rol + "]";
+                ? com.foodcore.util.AppVersion.appTitle("Configuración Inicial (Onboarding)")
+                : com.foodcore.util.AppVersion.appTitle("Panel Principal [" + rol + "]");
         try {
             FXMLLoader loader = AppContainer.getDefault().createLoader(getClass().getResource(vistaObjetivo));
             Parent root = loader.load();

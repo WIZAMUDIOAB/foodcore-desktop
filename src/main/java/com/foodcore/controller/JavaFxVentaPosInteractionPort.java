@@ -1,6 +1,7 @@
 package com.foodcore.controller;
 
 import com.foodcore.config.AppContainer;
+import com.foodcore.controller.salon.SalonOperacionesModalHelper;
 import com.foodcore.controller.venta.ModalModoSupervisorHandle;
 import com.foodcore.controller.venta.VentaPosInteractionPort;
 import com.foodcore.controller.venta.VentaPosModalHelper;
@@ -68,12 +69,7 @@ public class JavaFxVentaPosInteractionPort implements VentaPosInteractionPort {
 
     @Override
     public Optional<String> seleccionarModalidadSplit(List<String> modalidades, String predeterminada) {
-        return DialogService.crearChoiceDialog(
-                predeterminada,
-                modalidades,
-                "División de Cuenta (Split)",
-                "Seleccione la modalidad de división de cuenta",
-                "Modalidad:").showAndWait();
+        return SalonOperacionesModalHelper.seleccionarModalidadSplit(modalidades, predeterminada);
     }
 
     @Override

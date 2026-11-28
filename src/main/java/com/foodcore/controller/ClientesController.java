@@ -109,7 +109,9 @@ public class ClientesController {
     @FXML private Label lblModalTitulo;
     @FXML private ComboBox<String> cbModalTipoCliente;
     @FXML private ComboBox<String> cbModalTipoDoc;
+    @FXML private Label lblModalNumeroDoc;
     @FXML private TextField txtModalNumeroDoc;
+    @FXML private Label lblModalRazonSocial;
     @FXML private TextField txtModalRazonSocial;
     @FXML private TextField txtModalContacto;
     @FXML private TextField txtModalTelefono;
@@ -333,10 +335,45 @@ public class ClientesController {
     private void configurarModal() {
         cbModalTipoDoc.setItems(FXCollections.observableArrayList("RUC", "DNI"));
         cbModalTipoDoc.setValue("RUC");
+        cbModalTipoDoc.valueProperty().addListener((obs, oldV, newV) -> {
+            boolean cambioTipo = oldV != null && newV != null && !oldV.equalsIgnoreCase(newV);
+            aplicarFormatoDocumentoModal(newV, cambioTipo);
+        });
         if (cbModalTipoCliente != null) {
             cbModalTipoCliente.setItems(FXCollections.observableArrayList("CORPORATIVO", "MINORISTA"));
             cbModalTipoCliente.setValue("CORPORATIVO");
             cbModalTipoCliente.valueProperty().addListener((obs, oldV, newV) -> aplicarEstiloModalSegmento(newV));
+        }
+        aplicarFormatoDocumentoModal(cbModalTipoDoc.getValue(), false);
+    }
+
+    private void aplicarFormatoDocumentoModal(String tipoDoc, boolean limpiarSiIncompatible) {
+        boolean esDni = "DNI".equalsIgnoreCase(tipoDoc);
+        int maxDigitos = esDni ? 8 : 11;
+        if (lblModalNumeroDoc != null) {
+            lblModalNumeroDoc.setText(esDni ? "Número de DNI (8 dígitos)" : "Número de RUC (11 dígitos)");
+        }
+        if (lblModalRazonSocial != null) {
+            lblModalRazonSocial.setText(esDni ? "Nombre Completo" : "Razón Social");
+        }
+        if (txtModalRazonSocial != null) {
+            txtModalRazonSocial.setPromptText(esDni ? "Nombre completo del cliente" : "Razón social de la empresa");
+        }
+        if (txtModalNumeroDoc != null) {
+            String docActual = txtModalNumeroDoc.getText() != null ? txtModalNumeroDoc.getText().trim() : "";
+            txtModalNumeroDoc.setTextFormatter(new javafx.scene.control.TextFormatter<>(change -> {
+                String nuevo = change.getControlNewText();
+                return nuevo.matches("\\d{0," + maxDigitos + "}") ? change : null;
+            }));
+            txtModalNumeroDoc.setPromptText(esDni ? "DNI (8 dígitos)" : "RUC (11 dígitos)");
+            if (limpiarSiIncompatible && !modoEdicion && !docActual.isEmpty() && docActual.length() != maxDigitos) {
+                txtModalNumeroDoc.clear();
+            } else if (docActual.length() > maxDigitos) {
+                txtModalNumeroDoc.setText(docActual.substring(0, maxDigitos));
+            }
+        }
+        if (lblModalError != null) {
+            lblModalError.setText("");
         }
     }
 
@@ -644,6 +681,11 @@ public class ClientesController {
         if ("DNI".equalsIgnoreCase(tipoDoc) && !num.matches("\\d{8}")) {
             guardandoCliente.set(false);
             lblModalError.setText("El DNI debe contener exactamente 8 dígitos numéricos");
+            return;
+        }
+        if ("RUC".equalsIgnoreCase(tipoDoc) && !num.matches("\\d{11}")) {
+            guardandoCliente.set(false);
+            lblModalError.setText("El RUC debe contener exactamente 11 dígitos numéricos");
             return;
         }
         if (razon.isEmpty()) {

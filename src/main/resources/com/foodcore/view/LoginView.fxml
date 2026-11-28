@@ -39,7 +39,7 @@
                   <HBox alignment="CENTER_LEFT" spacing="12.0">
                      <children>
                         <Label fx:id="lblBrandTitle" styleClass="text-h1-inverse" text="FoodCore ERP" />
-                        <Label fx:id="lblVersionBadge" styleClass="login-version-badge" text="v1.1.0" />
+                        <Label fx:id="lblVersionBadge" styleClass="login-version-badge" text="v5.9.0" />
                      </children>
                   </HBox>
 

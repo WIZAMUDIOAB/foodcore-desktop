@@ -360,7 +360,7 @@ public class OnboardingWizardController implements LifecycleAwareController {
             String rol = AuthService.getUsuarioSesionActual() != null
                     ? AuthService.getUsuarioSesionActual().getNombreRol()
                     : "ADMIN";
-            stage.setTitle("FoodCore ERP v3.0 - Panel Principal [" + rol + "]");
+            stage.setTitle(com.foodcore.util.AppVersion.appTitle("Panel Principal [" + rol + "]"));
             stage.setMinWidth(1280);
             stage.setMinHeight(720);
             stage.setMaximized(true);

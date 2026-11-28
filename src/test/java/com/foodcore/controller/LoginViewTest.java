@@ -90,7 +90,7 @@ class LoginViewTest {
 
                 Label lblBadge = (Label) root.lookup("#lblVersionBadge");
                 assertNotNull(lblBadge);
-                assertEquals("v1.1.0", lblBadge.getText());
+                assertEquals(com.foodcore.util.AppVersion.displayTag(), lblBadge.getText());
 
                 TextField txtUsername = (TextField) root.lookup("#txtUsername");
                 PasswordField txtPassword = (PasswordField) root.lookup("#txtPassword");

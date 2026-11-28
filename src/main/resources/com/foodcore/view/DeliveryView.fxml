@@ -59,6 +59,9 @@
                 <VBox styleClass="kardex-table-wrapper" BorderPane.alignment="CENTER">
                     <children>
                         <TableView fx:id="tblDelivery" VBox.vgrow="ALWAYS">
+                            <columnResizePolicy>
+                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                            </columnResizePolicy>
                             <placeholder>
                                 <VBox alignment="CENTER" spacing="12.0">
                                     <children>
@@ -69,14 +72,14 @@
                                 </VBox>
                             </placeholder>
                             <columns>
-                                <TableColumn fx:id="colIdPedido" prefWidth="90.0" text="Pedido #" />
-                                <TableColumn fx:id="colEstado" prefWidth="130.0" text="Estado Ruta" />
-                                <TableColumn fx:id="colCliente" prefWidth="180.0" text="Cliente" />
-                                <TableColumn fx:id="colTelefono" prefWidth="120.0" text="Teléfono" />
-                                <TableColumn fx:id="colDireccion" prefWidth="240.0" text="Dirección y Referencia" />
-                                <TableColumn fx:id="colEnvio" prefWidth="100.0" text="Envío" />
-                                <TableColumn fx:id="colTotal" prefWidth="110.0" text="Total Pedido" />
-                                <TableColumn fx:id="colRepartidor" prefWidth="150.0" text="Repartidor Asignado" />
+                                <TableColumn fx:id="colIdPedido" minWidth="72.0" prefWidth="80.0" text="Pedido #" />
+                                <TableColumn fx:id="colEstado" minWidth="105.0" prefWidth="120.0" text="Estado Ruta" />
+                                <TableColumn fx:id="colCliente" minWidth="130.0" prefWidth="160.0" text="Cliente" />
+                                <TableColumn fx:id="colTelefono" minWidth="95.0" prefWidth="105.0" text="Teléfono" />
+                                <TableColumn fx:id="colDireccion" minWidth="180.0" prefWidth="210.0" text="Dirección y Referencia" />
+                                <TableColumn fx:id="colEnvio" minWidth="75.0" prefWidth="85.0" text="Envío" />
+                                <TableColumn fx:id="colTotal" minWidth="88.0" prefWidth="95.0" text="Total Pedido" />
+                                <TableColumn fx:id="colRepartidor" minWidth="135.0" prefWidth="150.0" text="Repartidor Asignado" />
                             </columns>
                         </TableView>
                     </children>

@@ -30,21 +30,21 @@
                     <children>
                         <HBox alignment="CENTER_LEFT" spacing="16.0">
                             <children>
-                                <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                                <VBox minWidth="0.0" spacing="4.0" HBox.hgrow="ALWAYS">
                                     <children>
                                         <Label styleClass="view-heading" text="Libro de Reservas y Bloqueo Preventivo" />
-                                        <Label styleClass="view-subheading" text="Gestión de comensales anticipados, confirmaciones vía WhatsApp y bloqueo automático en Salón" />
+                                        <Label styleClass="view-subheading" text="Gestión de comensales anticipados, confirmaciones vía WhatsApp y bloqueo automático en Salón" wrapText="true" />
                                     </children>
                                 </VBox>
                                 <HBox alignment="CENTER_RIGHT" spacing="10.0">
                                     <children>
-                                        <Button fx:id="btnNuevaReserva" graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleAbrirModal" styleClass="btn-primary" text="Nueva Reserva">
+                                        <Button fx:id="btnNuevaReserva" graphicTextGap="8.0" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleAbrirModal" styleClass="btn-primary" text="+ Nueva Reserva">
                                             <graphic><FontIcon iconLiteral="fth-plus" iconSize="16" /></graphic>
                                         </Button>
-                                        <Button fx:id="btnWhatsApp" graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleEnviarWhatsApp" styleClass="btn-secondary" text="Enviar WhatsApp">
+                                        <Button fx:id="btnWhatsApp" graphicTextGap="8.0" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleEnviarWhatsApp" styleClass="btn-secondary" text="Enviar WhatsApp">
                                             <graphic><FontIcon iconLiteral="fth-message-square" iconSize="16" /></graphic>
                                         </Button>
-                                        <Button fx:id="btnSentar" graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleSentarReserva" styleClass="btn-secondary" text="Sentar Comensales">
+                                        <Button fx:id="btnSentar" graphicTextGap="8.0" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleSentarReserva" styleClass="btn-secondary" text="Sentar Comensal">
                                             <graphic><FontIcon iconLiteral="fth-check" iconSize="16" /></graphic>
                                         </Button>
                                     </children>
@@ -261,6 +261,8 @@
                                                 </VBox>
                                             </children>
                                         </HBox>
+
+                                        <Label fx:id="lblModalCapacidadAviso" managed="false" styleClass="badge-pill-warning" text="" visible="false" wrapText="true" />
 
                                         <VBox spacing="8.0">
                                             <children>

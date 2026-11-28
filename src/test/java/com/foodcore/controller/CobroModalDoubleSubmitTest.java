@@ -7,10 +7,12 @@ import com.foodcore.model.Usuario;
 import com.foodcore.model.Venta;
 import com.foodcore.model.dto.PagoSplit;
 import com.foodcore.model.dto.ResultadoDevolucionParcial;
+import com.foodcore.model.dto.ResultadoReimpresion;
 import com.foodcore.model.dto.SubcuentaItems;
 import com.foodcore.security.SesionManager;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.service.ClienteGestionService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.service.VentaService;
 import com.foodcore.support.JavaFxTestSupport;
 import javafx.application.Platform;
@@ -142,6 +144,12 @@ class CobroModalDoubleSubmitTest {
             @Override
             public ResultadoDevolucionParcial devolverItemsParcial(int idVenta, List<Integer> idsDetalleADevolver,
                                                                    SesionUsuario sesion, String motivo) {
+                return null;
+            }
+
+            @Override
+            public ResultadoReimpresion reimprimirComprobante(int idVenta, SesionUsuario sesion,
+                                                              ImpresoraTermicaService impresoraService) {
                 return null;
             }
         };

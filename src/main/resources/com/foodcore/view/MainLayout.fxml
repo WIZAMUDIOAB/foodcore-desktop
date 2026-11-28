@@ -32,7 +32,7 @@
                         <VBox fx:id="boxBrandHeader" spacing="2.0" HBox.hgrow="ALWAYS">
                             <HBox alignment="CENTER_LEFT" spacing="6.0">
                                 <Label styleClass="sidebar-brand-title" text="FoodCore" />
-                                <Label styleClass="sidebar-brand-badge" text="v3.0" />
+                                <Label fx:id="lblAppVersion" minWidth="-Infinity" styleClass="sidebar-brand-badge" text="v5.9.0" />
                             </HBox>
                         </VBox>
                         <Button fx:id="btnToggleSidebar" focusTraversable="false" mnemonicParsing="false" onAction="#handleToggleSidebar" styleClass="btn-secondary, sidebar-icon-btn" text="«" />
@@ -113,11 +113,11 @@
                     <VBox spacing="6.0" styleClass="sidebar-user-card">
                         <HBox alignment="CENTER_LEFT" spacing="8.0">
                             <Region fx:id="dotNetworkStatus" styleClass="status-dot-online" />
-                            <VBox spacing="1.0" HBox.hgrow="ALWAYS">
+                            <VBox minWidth="0.0" spacing="1.0" HBox.hgrow="ALWAYS">
                                 <Label fx:id="lblUsuarioLogueado" styleClass="text-body-strong" text="admin · Administrador" />
                                 <Label styleClass="text-caption" text="Sesión autorizada RBAC" />
                             </VBox>
-                            <Label fx:id="lblNetworkStatus" styleClass="badge-pill-success" text="ONLINE" />
+                            <Label fx:id="lblNetworkStatus" minWidth="-Infinity" styleClass="badge-pill-success" text="ONLINE" />
                         </HBox>
                         <HBox spacing="6.0">
                             <Button fx:id="btnCambiarPasswordMenu" focusTraversable="false" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#handleAbrirCambioPassword" styleClass="btn-secondary" text="Clave" HBox.hgrow="ALWAYS" />

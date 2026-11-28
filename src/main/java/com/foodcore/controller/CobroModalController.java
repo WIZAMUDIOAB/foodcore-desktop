@@ -20,11 +20,15 @@ import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.math.BigDecimal;
@@ -43,11 +47,17 @@ public class CobroModalController {
     @FXML private RadioButton rbTicket;
     @FXML private RadioButton rbBoleta;
     @FXML private RadioButton rbFactura;
+    @FXML private ToggleGroup tgComprobante;
+    @FXML private Label lblDocCliente;
     @FXML private TextField txtDocCliente;
+    @FXML private Label lblNombreCliente;
     @FXML private TextField txtNombreCliente;
+    @FXML private VBox boxDireccionCliente;
+    @FXML private TextField txtDireccionCliente;
     @FXML private ComboBox<String> cmbMetodoPago;
     @FXML private TextField txtMontoRecibido;
     @FXML private Label lblVuelto;
+    @FXML private Button btnCancelarCobro;
 
     private Integer idPedidoAsociado = null;
     private BigDecimal totalVenta = BigDecimal.ZERO;
@@ -90,14 +100,124 @@ public class CobroModalController {
             }
         });
 
-        rbFactura.setOnAction(e -> {
-            if (rbFactura.isSelected() && "00000000".equals(txtDocCliente.getText())) {
-                txtDocCliente.clear();
-                txtNombreCliente.clear();
-                txtDocCliente.setPromptText("RUC (11 dígitos)");
-                txtNombreCliente.setPromptText("Razón Social");
+        configurarSelectorComprobante();
+    }
+
+    private void configurarSelectorComprobante() {
+        if (tgComprobante != null) {
+            tgComprobante.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+                if (newToggle != null) {
+                    aplicarModoComprobante(true);
+                }
+            });
+        } else {
+            if (rbTicket != null) {
+                rbTicket.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
             }
-        });
+            if (rbBoleta != null) {
+                rbBoleta.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
+            }
+            if (rbFactura != null) {
+                rbFactura.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
+            }
+        }
+        aplicarModoComprobante(false);
+    }
+
+    private void aplicarModoComprobante(boolean alCambiarSeleccion) {
+        boolean esFactura = rbFactura != null && rbFactura.isSelected();
+        boolean esBoleta = rbBoleta != null && rbBoleta.isSelected();
+        int maxDigitos = esFactura ? 11 : (esBoleta ? 8 : 11);
+
+        if (txtDocCliente != null) {
+            String valorActual = txtDocCliente.getText() != null ? txtDocCliente.getText().trim() : "";
+            txtDocCliente.setTextFormatter(new TextFormatter<>(change -> {
+                String nuevo = change.getControlNewText();
+                return nuevo.matches("\\d{0," + maxDigitos + "}") ? change : null;
+            }));
+
+            if (esFactura) {
+                if (alCambiarSeleccion && ("00000000".equals(valorActual) || valorActual.length() == 8)) {
+                    txtDocCliente.clear();
+                } else {
+                    txtDocCliente.setText(valorActual.length() > 11 ? valorActual.substring(0, 11) : valorActual);
+                }
+                txtDocCliente.setPromptText("RUC (11 dígitos)");
+            } else if (esBoleta) {
+                if (alCambiarSeleccion && ("00000000".equals(valorActual) || valorActual.length() > 8)) {
+                    txtDocCliente.clear();
+                } else if (!"00000000".equals(valorActual) && valorActual.length() <= 8) {
+                    txtDocCliente.setText(valorActual);
+                } else {
+                    txtDocCliente.clear();
+                }
+                txtDocCliente.setPromptText("DNI (8 dígitos)");
+            } else {
+                txtDocCliente.setPromptText("00000000");
+                if (valorActual.isBlank()) {
+                    txtDocCliente.setText("00000000");
+                }
+            }
+        }
+
+        if (txtNombreCliente != null) {
+            String nombreActual = txtNombreCliente.getText() != null ? txtNombreCliente.getText().trim() : "";
+            if (esFactura) {
+                if (alCambiarSeleccion && "CLIENTES VARIOS".equalsIgnoreCase(nombreActual)) {
+                    txtNombreCliente.clear();
+                }
+                txtNombreCliente.setPromptText("Razón Social");
+            } else if (esBoleta) {
+                if (alCambiarSeleccion && "CLIENTES VARIOS".equalsIgnoreCase(nombreActual)) {
+                    txtNombreCliente.clear();
+                }
+                txtNombreCliente.setPromptText("Nombre completo del cliente");
+            } else {
+                txtNombreCliente.setPromptText("CLIENTES VARIOS");
+                if (nombreActual.isBlank()) {
+                    txtNombreCliente.setText("CLIENTES VARIOS");
+                }
+            }
+        }
+
+        if (lblDocCliente != null) {
+            lblDocCliente.setText(esFactura ? "RUC (11 dígitos)"
+                    : (esBoleta ? "DNI (8 dígitos)" : "Documento (Opcional)"));
+        }
+        if (lblNombreCliente != null) {
+            lblNombreCliente.setText(esFactura ? "Razón Social"
+                    : (esBoleta ? "Nombre del Cliente" : "Razón Social / Nombre"));
+        }
+        if (boxDireccionCliente != null) {
+            boxDireccionCliente.setVisible(esFactura);
+            boxDireccionCliente.setManaged(esFactura);
+            if (!esFactura && txtDireccionCliente != null) {
+                txtDireccionCliente.clear();
+            }
+        }
+    }
+
+    @FXML
+    public void handleCancelarCobro() {
+        if (btnCancelarCobro != null && btnCancelarCobro.getScene() != null
+                && btnCancelarCobro.getScene().getWindow() instanceof Stage stage) {
+            stage.close();
+        } else if (lblTotalCobro != null && lblTotalCobro.getScene() != null
+                && lblTotalCobro.getScene().getWindow() instanceof Stage stage) {
+            stage.close();
+        }
     }
 
     public void initData(BigDecimal total, String metodoPreseleccionado, List<DetalleVenta> items, Runnable onExitosa) {
@@ -128,16 +248,19 @@ public class CobroModalController {
         }
         if (clienteAsociado != null) {
             if (clienteAsociado.getNumeroDocumento() != null && !clienteAsociado.getNumeroDocumento().isBlank()) {
-                txtDocCliente.setText(clienteAsociado.getNumeroDocumento().trim());
-                if ("RUC".equalsIgnoreCase(clienteAsociado.getTipoDocumento())) {
+                String doc = clienteAsociado.getNumeroDocumento().trim();
+                if ("RUC".equalsIgnoreCase(clienteAsociado.getTipoDocumento()) || doc.length() == 11) {
                     rbFactura.setSelected(true);
-                } else if (clienteAsociado.getNumeroDocumento().trim().length() == 8) {
+                } else if (doc.length() == 8) {
                     rbBoleta.setSelected(true);
                 }
+                txtDocCliente.setText(doc);
             }
             if (clienteAsociado.getRazonSocial() != null && !clienteAsociado.getRazonSocial().isBlank()) {
                 txtNombreCliente.setText(clienteAsociado.getRazonSocial().trim());
             }
+        } else {
+            aplicarModoComprobante(false);
         }
         txtMontoRecibido.setText(this.totalVenta.toString());
         handleCalcularVuelto();
