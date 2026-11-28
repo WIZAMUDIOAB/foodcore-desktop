@@ -271,6 +271,8 @@ public class KitchenDisplayController implements LifecycleAwareController {
         if ("NUEVA_COMANDA".equals(accion) || "COMANDA_NUEVA".equals(accion) || "ITEMS_ADICIONALES".equals(accion)) {
             int idPed = json.path("idPedido").asInt(0);
             String mesa = json.hasNonNull("mesa") ? json.get("mesa").asText("01") : "01";
+            String tipoPedido = json.hasNonNull("tipoPedido") ? json.get("tipoPedido").asText(null) : null;
+            String clienteNombre = json.hasNonNull("clienteNombre") ? json.get("clienteNombre").asText(null) : null;
             String comandaBase = json.hasNonNull("numeroComanda") ? json.get("numeroComanda").asText("COM-AUTO") : "COM-AUTO";
 
             emitirBeepSonoro();
@@ -288,6 +290,8 @@ public class KitchenDisplayController implements LifecycleAwareController {
                     dp.setIdPedido(idPed);
                     dp.setIdDetallePedido(Math.max(0, idDet));
                     dp.setNumeroMesa(mesa);
+                    dp.setTipoPedido(tipoPedido);
+                    dp.setClienteNombre(clienteNombre);
                     dp.setNombreProducto(obj.path("producto").asText(""));
                     if (obj.hasNonNull("variante")) {
                         dp.setNombreVariante(obj.get("variante").asText(""));
@@ -326,7 +330,7 @@ public class KitchenDisplayController implements LifecycleAwareController {
                     getClass().getResource("/com/foodcore/view/ComandaCard.fxml"));
             Parent cardNode = loader.load();
             ComandaCardController cardCtrl = loader.getController();
-            cardCtrl.initData(mesa, comanda, estado);
+            cardCtrl.initData(mesa, comanda, estado, item.getTipoPedido(), item.getClienteNombre());
             cardCtrl.aplicarEstiloCronometro(TIMER_FONT_FAMILY, TIMER_FONT_SIZE);
             cardCtrl.setIdPedido(idPedido);
             cardCtrl.setIdDetallePedido(idDetallePedido);

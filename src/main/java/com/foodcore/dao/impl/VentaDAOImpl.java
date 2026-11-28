@@ -231,6 +231,28 @@ public class VentaDAOImpl implements VentaDAO {
     }
 
     @Override
+    public Optional<ComprobantePago> buscarComprobantePorVenta(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_comprobante, id_venta, tipo_comprobante, serie, numero, total "
+                + "FROM comprobante_pago WHERE id_venta = ? ORDER BY id_comprobante DESC LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    ComprobantePago comp = new ComprobantePago();
+                    comp.setIdComprobante(rs.getInt("id_comprobante"));
+                    comp.setIdVenta(rs.getInt("id_venta"));
+                    comp.setTipoComprobante(rs.getString("tipo_comprobante"));
+                    comp.setSerie(rs.getString("serie"));
+                    comp.setNumero(rs.getString("numero"));
+                    comp.setTotal(rs.getBigDecimal("total"));
+                    return Optional.of(comp);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public Optional<Venta> buscarPorIdempotencyKey(Connection conn, String idempotencyKey) throws SQLException {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return Optional.empty();

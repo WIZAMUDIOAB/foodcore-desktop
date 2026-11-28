@@ -19,6 +19,19 @@ public class MesaDAOImpl implements MesaDAO {
     private final AuditoriaDAOImpl auditoriaDAO = new AuditoriaDAOImpl();
 
     @Override
+    public Map<String, Integer> obtenerCapacidadesMesas(Connection conn) throws SQLException {
+        Map<String, Integer> mapa = new java.util.LinkedHashMap<>();
+        String sql = "SELECT numero, capacidad FROM mesa WHERE activo = 1 ORDER BY id_mesa ASC";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                mapa.put(rs.getString("numero"), rs.getInt("capacidad"));
+            }
+        }
+        return mapa;
+    }
+
+    @Override
     public Map<String, String> obtenerEstadoTodasMesas(Connection conn) throws SQLException {
         Map<String, String> mapa = new HashMap<>();
         String sql = "SELECT numero, estado FROM mesa";
@@ -137,7 +150,9 @@ public class MesaDAOImpl implements MesaDAO {
         // 1. Obtener pedido activo en mesa principal
         int idPedido = 0;
         long idMesaPrincipal = 0;
-        String sqlPed = "SELECT id_pedido, id_mesa FROM pedido WHERE numero_mesa = ? AND estado NOT IN ('PAGADO', 'CANCELADO', 'ANULADO') ORDER BY id_pedido DESC LIMIT 1";
+        String sqlPed = "SELECT id_pedido, id_mesa FROM pedido WHERE numero_mesa = ? "
+                + "AND estado NOT IN ('COBRADO', 'CERRADO', 'PAGADO', 'CANCELADO', 'ANULADO') "
+                + "ORDER BY id_pedido DESC LIMIT 1";
         try (PreparedStatement ps = conn.prepareStatement(sqlPed)) {
             ps.setString(1, numeroPrincipal);
             try (ResultSet rs = ps.executeQuery()) {
@@ -146,6 +161,10 @@ public class MesaDAOImpl implements MesaDAO {
                     idMesaPrincipal = rs.getLong("id_mesa");
                 }
             }
+        }
+
+        if (idPedido <= 0) {
+            throw new IllegalStateException("No existe comanda abierta en la Mesa " + numeroPrincipal + " para unir.");
         }
 
         if (idMesaPrincipal <= 0) {

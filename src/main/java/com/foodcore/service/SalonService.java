@@ -12,6 +12,7 @@ import com.foodcore.util.ConexionBD;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 public class SalonService {
 
@@ -24,6 +25,24 @@ public class SalonService {
 
     public SalonService(MesaDAO mesaDAO) {
         this.mesaDAO = mesaDAO;
+    }
+
+    public Map<String, String> obtenerEstadoTodasMesas() throws SQLException {
+        try (Connection conn = ConexionBD.getConnection()) {
+            if (conn == null) {
+                return Map.of();
+            }
+            return mesaDAO.obtenerEstadoTodasMesas(conn);
+        }
+    }
+
+    public Map<String, Integer> obtenerCapacidadesMesas() throws SQLException {
+        try (Connection conn = ConexionBD.getConnection()) {
+            if (conn == null) {
+                return Map.of();
+            }
+            return mesaDAO.obtenerCapacidadesMesas(conn);
+        }
     }
 
     public List<Pedido> listarPedidosActivosConConexion() throws SQLException {

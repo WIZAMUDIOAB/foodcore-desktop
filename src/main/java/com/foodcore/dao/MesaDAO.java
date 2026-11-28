@@ -11,6 +11,8 @@ public interface MesaDAO {
 
     Map<String, String> obtenerEstadoTodasMesas(Connection conn) throws SQLException;
 
+    Map<String, Integer> obtenerCapacidadesMesas(Connection conn) throws SQLException;
+
     boolean transferirPedidoMesa(Connection conn, String numeroOrigen, String numeroDestino, int idUsuario) throws SQLException;
 
     boolean unirMesas(Connection conn, String numeroPrincipal, List<String> numerosSecundarios, int idUsuario) throws SQLException;

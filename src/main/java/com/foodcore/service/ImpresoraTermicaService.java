@@ -141,6 +141,7 @@ public class ImpresoraTermicaService {
         lineas.add(centrar("COMPROBANTE INTERNO NO FISCAL"));
         if (esReimpresion) {
             lineas.add(centrar("*** REIMPRESION AUTORIZADA ***"));
+            lineas.add(centrar("*** REIMPRESIÓN / DUPLICADO ***"));
         }
         lineas.add(SEPARADOR_SIMPLE);
 
@@ -185,6 +186,14 @@ public class ImpresoraTermicaService {
         }
 
         lineas.add(SEPARADOR_SIMPLE);
+        if (venta.getDescuento() != null && venta.getDescuento().compareTo(BigDecimal.ZERO) > 0) {
+            lineas.add(alinearEtiquetaMonto("DESCUENTO:",
+                    "-S/ " + DesgloseFiscal.normalizarMoneda(venta.getDescuento()).toPlainString()));
+        }
+        if (venta.getDescuentoPuntos() != null && venta.getDescuentoPuntos().compareTo(BigDecimal.ZERO) > 0) {
+            lineas.add(alinearEtiquetaMonto("DESC. PUNTOS:",
+                    "-S/ " + DesgloseFiscal.normalizarMoneda(venta.getDescuentoPuntos()).toPlainString()));
+        }
         lineas.add(alinearEtiquetaMonto("OP. GRAVADA (SUBTOTAL):", "S/ " + desglose.getSubtotalGravado().toPlainString()));
         lineas.add(alinearEtiquetaMonto("I.G.V. (18%):", "S/ " + desglose.getIgv().toPlainString()));
         lineas.add(SEPARADOR_DOBLE);

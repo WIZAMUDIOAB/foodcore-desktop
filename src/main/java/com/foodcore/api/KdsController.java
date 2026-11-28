@@ -78,6 +78,12 @@ public class KdsController {
                     pNode.put("id_pedido", p.getIdPedido());
                     pNode.put("uuid", p.getIdempotencyKey());
                     pNode.put("numero_mesa", p.getNumeroMesa());
+                    if (p.getTipoPedido() != null && !p.getTipoPedido().isBlank()) {
+                        pNode.put("tipo_pedido", p.getTipoPedido());
+                    }
+                    if (p.getClienteNombre() != null && !p.getClienteNombre().isBlank()) {
+                        pNode.put("cliente_nombre", p.getClienteNombre());
+                    }
                     pNode.put("id_usuario", p.getIdUsuario());
                     pNode.put("id_usuario_creador", p.getIdUsuarioCreador() != null ? p.getIdUsuarioCreador() : p.getIdUsuario());
                     pNode.put("estado", p.getEstado());
@@ -147,6 +153,12 @@ public class KdsController {
                 itemNode.put("estado_cocina", dp.getEstadoCocina() != null ? dp.getEstadoCocina() : "PENDIENTE");
                 itemNode.put("enviado_en", dp.getEnviadoEn() != null ? dp.getEnviadoEn().toString() : Instant.now().toString());
                 itemNode.put("numero_mesa", dp.getNumeroMesa() != null ? dp.getNumeroMesa() : "01");
+                if (dp.getTipoPedido() != null && !dp.getTipoPedido().isBlank()) {
+                    itemNode.put("tipo_pedido", dp.getTipoPedido());
+                }
+                if (dp.getClienteNombre() != null && !dp.getClienteNombre().isBlank()) {
+                    itemNode.put("cliente_nombre", dp.getClienteNombre());
+                }
             }
         } catch (SQLException | RuntimeException e) {
             LOGGER.log(Level.FINE, "Aviso listando ítems de cocina en BD", e);

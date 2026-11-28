@@ -266,7 +266,7 @@ public class PedidoDAOImpl implements PedidoDAO {
     @Override
     public List<Pedido> listarPedidosPendientesCocina(Connection conn) throws SQLException {
         List<Pedido> lista = new ArrayList<>();
-        String sql = "SELECT * FROM pedido WHERE estado IN ('ABIERTO', 'PENDIENTE', 'REGISTRADO', 'EN_PREPARACION', 'LISTO', 'ITEMS_ADICIONALES') ORDER BY id_pedido ASC";
+        String sql = "SELECT * FROM pedido WHERE estado IN ('ABIERTO', 'PENDIENTE', 'REGISTRADO', 'EN_COCINA', 'EN_PREPARACION', 'LISTO', 'ITEMS_ADICIONALES') ORDER BY id_pedido ASC";
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -360,12 +360,12 @@ public class PedidoDAOImpl implements PedidoDAO {
     @Override
     public List<DetallePedido> listarItemsPendientesCocina(Connection conn) throws SQLException {
         List<DetallePedido> lista = new ArrayList<>();
-        String sql = "SELECT dp.*, p.nombre AS nombre_prod, ped.numero_mesa "
+        String sql = "SELECT dp.*, p.nombre AS nombre_prod, ped.numero_mesa, ped.tipo_pedido, ped.cliente_nombre "
                 + "FROM detalle_pedido dp "
                 + "JOIN producto p ON dp.id_producto = p.id_producto "
                 + "JOIN pedido ped ON dp.id_pedido = ped.id_pedido "
                 + "WHERE dp.estado_cocina IN ('PENDIENTE', 'EN_PREPARACION', 'LISTO') "
-                + "AND ped.estado IN ('ABIERTO', 'PENDIENTE', 'REGISTRADO', 'EN_PREPARACION', 'LISTO', 'ITEMS_ADICIONALES') "
+                + "AND ped.estado IN ('ABIERTO', 'PENDIENTE', 'REGISTRADO', 'EN_COCINA', 'EN_PREPARACION', 'LISTO', 'ITEMS_ADICIONALES') "
                 + "ORDER BY dp.prioridad DESC, dp.id_detalle_pedido ASC";
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -382,7 +382,7 @@ public class PedidoDAOImpl implements PedidoDAO {
     @Override
     public List<DetallePedido> listarItemsPendientesCocinaPorPedido(Connection conn, int idPedido) throws SQLException {
         List<DetallePedido> lista = new ArrayList<>();
-        String sql = "SELECT dp.*, p.nombre AS nombre_prod, ped.numero_mesa "
+        String sql = "SELECT dp.*, p.nombre AS nombre_prod, ped.numero_mesa, ped.tipo_pedido, ped.cliente_nombre "
                 + "FROM detalle_pedido dp "
                 + "JOIN producto p ON dp.id_producto = p.id_producto "
                 + "JOIN pedido ped ON dp.id_pedido = ped.id_pedido "
@@ -454,6 +454,8 @@ public class PedidoDAOImpl implements PedidoDAO {
         dp.setNotasPreparacion(rs.getString("notas_preparacion"));
         dp.setNombreProducto(rs.getString("nombre_prod"));
         dp.setNumeroMesa(ResultSetColumnHelper.getStringIfPresent(rs, "numero_mesa"));
+        dp.setTipoPedido(ResultSetColumnHelper.getStringIfPresent(rs, "tipo_pedido"));
+        dp.setClienteNombre(ResultSetColumnHelper.getStringIfPresent(rs, "cliente_nombre"));
         String estCocina = ResultSetColumnHelper.getStringIfPresent(rs, "estado_cocina");
         if (estCocina != null) {
             dp.setEstadoCocina(estCocina);
@@ -816,6 +818,40 @@ public class PedidoDAOImpl implements PedidoDAO {
             }
         }
         return pedidos;
+    }
+
+    @Override
+    public int insertarPedidoDelivery(Connection conn, Pedido pedido) throws SQLException {
+        String sql = "INSERT INTO pedido (id_usuario, id_usuario_creador, numero_mesa, tipo_pedido, "
+                + "cliente_nombre, cliente_telefono, cliente_direccion, cliente_referencia, "
+                + "costo_envio, total, estado, idempotency_key) "
+                + "VALUES (?, ?, ?, 'DELIVERY', ?, ?, ?, ?, ?, ?, ?, ?)";
+        int idActor = com.foodcore.security.ActorContext.requireUserId(
+                pedido.getIdUsuario(), "pedidoDAO.insertarPedidoDelivery");
+        String estadoInicial = pedido.getEstado() != null && !pedido.getEstado().isBlank()
+                ? pedido.getEstado() : "EN_COCINA";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setInt(1, idActor);
+            ps.setInt(2, idActor);
+            ps.setString(3, pedido.getNumeroMesa());
+            ps.setString(4, pedido.getClienteNombre());
+            ps.setString(5, pedido.getClienteTelefono());
+            ps.setString(6, pedido.getClienteDireccion());
+            ps.setString(7, pedido.getClienteReferencia());
+            ps.setBigDecimal(8, pedido.getCostoEnvio() != null ? pedido.getCostoEnvio() : BigDecimal.ZERO);
+            ps.setBigDecimal(9, pedido.getTotal() != null ? pedido.getTotal() : BigDecimal.ZERO);
+            ps.setString(10, estadoInicial);
+            ps.setString(11, pedido.getIdempotencyKey());
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                if (rs.next()) {
+                    int id = rs.getInt(1);
+                    pedido.setIdPedido(id);
+                    return id;
+                }
+            }
+        }
+        throw new SQLException("No se pudo obtener el ID del pedido DELIVERY registrado.");
     }
 
     @Override

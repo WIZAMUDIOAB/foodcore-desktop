@@ -42,6 +42,7 @@ public interface PedidoDAO {
     Map<String, BigDecimal> obtenerTotalesPedidosActivosPorMesa(Connection conn) throws SQLException;
     Map<Integer, List<DetallePedido>> listarDetallesPedidosActivosAgrupados(Connection conn) throws SQLException;
     List<Pedido> listarPedidosDeliveryRecientes(Connection conn, int limite) throws SQLException;
+    int insertarPedidoDelivery(Connection conn, Pedido pedido) throws SQLException;
     void registrarDeliveryRapido(Connection conn, int idUsuario, String numeroMesa, String nombre, String telefono,
                                  String direccion, String referencia, BigDecimal costoEnvio, BigDecimal total,
                                  String idempotencyKey) throws SQLException;

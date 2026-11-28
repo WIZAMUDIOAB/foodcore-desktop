@@ -183,7 +183,8 @@ public class ComandaCardController implements LifecycleAwareController {
         this.idDetallePedido = item.getIdDetallePedido();
         String mesa = item.getNumeroMesa() != null ? item.getNumeroMesa() : "01";
         String estado = item.getEstadoCocina() != null ? item.getEstadoCocina() : "PENDIENTE";
-        initData(mesa, "PED-" + item.getIdPedido() + " · ITEM-" + item.getIdDetallePedido(), estado);
+        initData(mesa, "PED-" + item.getIdPedido() + " · ITEM-" + item.getIdDetallePedido(), estado,
+                item.getTipoPedido(), item.getClienteNombre());
         agregarPlatoDetalle(item);
         long seg = item.calcularSegundosDesdeEnvio(LocalDateTime.now(ZONA_LIMA));
         setSegundosTranscurridos((int) seg);
@@ -205,25 +206,40 @@ public class ComandaCardController implements LifecycleAwareController {
     }
 
     public void initData(String mesa, String comanda, String estado) {
+        initData(mesa, comanda, estado, null, null);
+    }
+
+    public void initData(String mesa, String comanda, String estado, String tipoPedido, String clienteNombre) {
         if (lblTiempo != null) {
             lblTiempo.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         }
         if (lblPrioridadBadge != null) {
             lblPrioridadBadge.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         }
-        if (mesa != null && (mesa.toUpperCase().contains("DELIVERY") || mesa.toUpperCase().contains("DL-"))) {
-            lblNumeroMesa.setText("DELIVERY " + mesa);
-            lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+        boolean esDelivery = "DELIVERY".equalsIgnoreCase(tipoPedido)
+                || (mesa != null && (mesa.toUpperCase().contains("DELIVERY") || mesa.toUpperCase().contains("DL-")));
+        if (esDelivery) {
+            String suf = (mesa != null && !mesa.isBlank()) ? " · " + mesa : "";
+            lblNumeroMesa.setText("DELIVERY" + suf);
+            if (!lblNumeroMesa.getStyleClass().contains("badge-pill-accent")) {
+                lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+            }
         } else if (mesa != null && (mesa.toUpperCase().contains("LLEVAR") || mesa.toUpperCase().contains("TK-"))) {
             lblNumeroMesa.setText("PARA LLEVAR " + mesa);
-            lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+            if (!lblNumeroMesa.getStyleClass().contains("badge-pill-accent")) {
+                lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+            }
         } else if (mesa != null && (mesa.toUpperCase().contains("T-") || mesa.toUpperCase().contains("KIOSCO"))) {
             lblNumeroMesa.setText("KIOSCO " + mesa);
-            lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+            if (!lblNumeroMesa.getStyleClass().contains("badge-pill-accent")) {
+                lblNumeroMesa.getStyleClass().add("badge-pill-accent");
+            }
         } else {
             lblNumeroMesa.setText("MESA " + mesa);
         }
-        lblNumeroComanda.setText("Comanda #" + comanda);
+        String clienteTag = (clienteNombre != null && !clienteNombre.isBlank())
+                ? " · Cliente: " + clienteNombre.trim() : "";
+        lblNumeroComanda.setText("Comanda #" + comanda + clienteTag);
         aplicarEstadoVisual(estado != null ? estado : "PENDIENTE");
     }
 

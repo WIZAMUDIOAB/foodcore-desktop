@@ -31,6 +31,8 @@ public class DetallePedido {
     // Campos descriptivos para KDS y personalización POS (v4.8.0)
     private String nombreProducto;
     private String numeroMesa;
+    private String tipoPedido;
+    private String clienteNombre;
     private Integer idVariante;
     private String nombreVariante;
     private String modificadoresTexto;
@@ -116,6 +118,12 @@ public class DetallePedido {
 
     public String getNumeroMesa() { return numeroMesa; }
     public void setNumeroMesa(String numeroMesa) { this.numeroMesa = numeroMesa; }
+
+    public String getTipoPedido() { return tipoPedido; }
+    public void setTipoPedido(String tipoPedido) { this.tipoPedido = tipoPedido; }
+
+    public String getClienteNombre() { return clienteNombre; }
+    public void setClienteNombre(String clienteNombre) { this.clienteNombre = clienteNombre; }
 
     public Integer getIdVariante() { return idVariante; }
     public void setIdVariante(Integer idVariante) { this.idVariante = idVariante; }

@@ -9,6 +9,7 @@ import com.foodcore.model.Usuario;
 import com.foodcore.model.Venta;
 import com.foodcore.model.dto.PagoSplit;
 import com.foodcore.model.dto.ResultadoDevolucionParcial;
+import com.foodcore.model.dto.ResultadoReimpresion;
 import com.foodcore.model.dto.SubcuentaItems;
 import com.foodcore.security.SesionUsuario;
 
@@ -59,6 +60,10 @@ public interface VentaService {
 
     ResultadoDevolucionParcial devolverItemsParcial(int idVenta, List<Integer> idsDetalleADevolver,
                                                     SesionUsuario sesion, String motivo)
+            throws NegocioException, SQLException;
+
+    ResultadoReimpresion reimprimirComprobante(int idVenta, SesionUsuario sesion,
+                                               ImpresoraTermicaService impresoraService)
             throws NegocioException, SQLException;
 
     static String normalizarMedioPagoMovimientoCaja(String medioPago) {

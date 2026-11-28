@@ -22,6 +22,8 @@ public interface ReservaDAO {
 
     Map<String, ReservaMesa> listarReservasProximasPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual, int minutosMargen) throws SQLException;
 
+    Map<String, ReservaMesa> listarReservasVigentesHoyPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual) throws SQLException;
+
     boolean actualizarEstado(Connection conn, int idReserva, String nuevoEstado) throws SQLException;
 
     boolean eliminarReserva(Connection conn, int idReserva) throws SQLException;

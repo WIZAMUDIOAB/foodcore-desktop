@@ -25,11 +25,14 @@ import com.foodcore.model.Usuario;
 import com.foodcore.model.Venta;
 import com.foodcore.model.dto.PagoSplit;
 import com.foodcore.model.dto.ResultadoDevolucionParcial;
+import com.foodcore.model.dto.ResultadoReimpresion;
 import com.foodcore.model.dto.SubcuentaItems;
+import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.service.CierreContableService;
 import com.foodcore.service.FidelizacionService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.service.SupervisorAutorizacionService;
 import com.foodcore.service.VentaService;
 import com.foodcore.service.venta.AnularDevolverVentaUseCase;
@@ -43,6 +46,7 @@ import com.foodcore.service.venta.VentaInventarioKardexHandler;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.FoodCorePaths;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -56,7 +60,10 @@ import java.util.Objects;
  * según SPEC-FOODCORE-v1.0 (§15.4, R-01, R-09, R-11).
  */
 public class VentaServiceImpl implements VentaService {
+    private final TransactionManager tx;
     private final VentaDAO ventaDAO;
+    private final AuditoriaDAO auditoriaDAO;
+    private final AutorizacionService autorizacionService;
     private final VentaCalculoValidator calculoValidator;
     private final RegistrarVentaUseCase registrarVentaUseCase;
     private final AnularDevolverVentaUseCase anularDevolverVentaUseCase;
@@ -104,6 +111,7 @@ public class VentaServiceImpl implements VentaService {
                             CierreContableService cierreContableService,
                             SupervisorAutorizacionService supervisorAutorizacionService) {
         TransactionManager effectiveTx = Objects.requireNonNull(tx, "tx no puede ser nulo");
+        this.tx = effectiveTx;
         this.ventaDAO = Objects.requireNonNull(ventaDAO, "ventaDAO no puede ser nulo");
         CajaDAO effectiveCajaDAO = Objects.requireNonNull(cajaDAO, "cajaDAO no puede ser nulo");
         InsumoDAO effectiveInsumoDAO = Objects.requireNonNull(insumoDAO, "insumoDAO no puede ser nulo");
@@ -123,6 +131,8 @@ public class VentaServiceImpl implements VentaService {
                 Objects.requireNonNull(supervisorAutorizacionService, "supervisorAutorizacionService no puede ser nulo");
 
         this.calculoValidator = new DefaultVentaCalculoValidator(effectiveAuth, effectiveFidelizacion);
+        this.auditoriaDAO = effectiveAuditoriaDAO;
+        this.autorizacionService = effectiveAuth;
         VentaInventarioKardexHandler inventarioKardexHandler =
                 new DefaultVentaInventarioKardexHandler(effectiveInsumoDAO, effectiveComboDAO);
         this.registrarVentaUseCase = new DefaultRegistrarVentaUseCase(
@@ -137,7 +147,10 @@ public class VentaServiceImpl implements VentaService {
     public VentaServiceImpl(VentaDAO ventaDAO, VentaCalculoValidator calculoValidator,
                             RegistrarVentaUseCase registrarVentaUseCase,
                             AnularDevolverVentaUseCase anularDevolverVentaUseCase) {
+        this.tx = null;
         this.ventaDAO = ventaDAO;
+        this.auditoriaDAO = new AuditoriaDAOImpl();
+        this.autorizacionService = new AutorizacionService();
         this.calculoValidator = calculoValidator;
         this.registrarVentaUseCase = registrarVentaUseCase;
         this.anularDevolverVentaUseCase = anularDevolverVentaUseCase;
@@ -218,5 +231,66 @@ public class VentaServiceImpl implements VentaService {
                                                            SesionUsuario sesion, String motivo)
             throws NegocioException, SQLException {
         return anularDevolverVentaUseCase.devolverItemsParcial(idVenta, idsDetalleADevolver, sesion, motivo);
+    }
+
+    @Override
+    public ResultadoReimpresion reimprimirComprobante(int idVenta, SesionUsuario sesion,
+                                                      ImpresoraTermicaService impresoraService)
+            throws NegocioException, SQLException {
+        if (idVenta <= 0) {
+            throw new NegocioException("Seleccione una venta válida para reimprimir su comprobante.");
+        }
+        autorizacionService.exigir(sesion, Permiso.TICKET_REIMPRIMIR);
+        ImpresoraTermicaService impresora = impresoraService != null
+                ? impresoraService
+                : new ImpresoraTermicaService(
+                        autorizacionService, FoodCorePaths.logsDir().resolve("tickets_emitidos.log"));
+        if (tx != null) {
+            return tx.executeChecked(conn -> ejecutarReimpresion(conn, idVenta, sesion, impresora));
+        }
+        try (Connection conn = ConexionBD.getConnection()) {
+            return ejecutarReimpresion(conn, idVenta, sesion, impresora);
+        }
+    }
+
+    private ResultadoReimpresion ejecutarReimpresion(Connection conn, int idVenta, SesionUsuario sesion,
+                                                       ImpresoraTermicaService impresora)
+            throws NegocioException, SQLException {
+        Venta venta = ventaDAO.buscarVentaPorId(conn, idVenta)
+                .orElseThrow(() -> new NegocioException("No se encontró la venta #" + idVenta + "."));
+        if ("ANULADA".equalsIgnoreCase(venta.getEstado())) {
+            throw new NegocioException("No se puede reimprimir el comprobante de una venta anulada.");
+        }
+        List<DetalleVenta> detalles = ventaDAO.listarDetallesPorVenta(conn, idVenta);
+        if (detalles == null || detalles.isEmpty()) {
+            throw new NegocioException("La venta #" + idVenta + " no tiene ítems registrados.");
+        }
+        ComprobantePago comprobante = ventaDAO.buscarComprobantePorVenta(conn, idVenta)
+                .orElseGet(() -> construirComprobanteRespaldo(venta));
+        if (comprobante.getNombreCliente() == null || comprobante.getNombreCliente().isBlank()) {
+            comprobante.setNombreCliente("CLIENTES VARIOS");
+        }
+        if (comprobante.getDocumentoCliente() == null || comprobante.getDocumentoCliente().isBlank()) {
+            comprobante.setDocumentoCliente("00000000");
+        }
+
+        List<String> lineas = impresora.formatearLineasTicket(venta, detalles, comprobante, true);
+        boolean impresoFisico = impresora.emitirTicket(venta, detalles, comprobante, true, sesion);
+
+        auditoriaDAO.registrarEventoSeguro(
+                conn,
+                Math.toIntExact(sesion.getIdUsuario()),
+                "REIMPRIMIR_COMPROBANTE",
+                "venta#" + venta.getIdVenta(),
+                comprobante.getNumeroCompleto(),
+                "canal=" + (impresoFisico ? "IMPRESORA" : "VISTA_PREVIA_LOG"));
+
+        return new ResultadoReimpresion(venta, detalles, comprobante, lineas, impresoFisico);
+    }
+
+    private static ComprobantePago construirComprobanteRespaldo(Venta venta) {
+        String correlativo = String.format(java.util.Locale.US, "%08d", Math.max(1, venta.getIdVenta()));
+        return new ComprobantePago(0, venta.getIdVenta(), "TICKET", "TCK", correlativo,
+                "00000000", "CLIENTES VARIOS", venta.getTotal());
     }
 }

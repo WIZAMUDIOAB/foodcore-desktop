@@ -1,17 +1,19 @@
 package com.foodcore.controller;
 
 import com.foodcore.config.AppContainer;
+import com.foodcore.controller.salon.SalonOperacionesModalHelper;
+import com.foodcore.controller.salon.SalonOperacionesModalHelper.AccionMesaOcupada;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.DetalleVenta;
+import com.foodcore.model.MesaUnion;
 import com.foodcore.model.Pedido;
-import com.foodcore.service.ImpresoraTermicaService;
-import com.foodcore.service.PromocionService;
-import com.foodcore.service.SalonService;
-import com.foodcore.service.ReservasService;
 import com.foodcore.model.ReservaMesa;
 import com.foodcore.security.ActorContext;
+import com.foodcore.service.ImpresoraTermicaService;
+import com.foodcore.service.PromocionService;
+import com.foodcore.service.ReservasService;
+import com.foodcore.service.SalonService;
 import com.foodcore.util.AnimationUtils;
-import com.foodcore.util.DialogService;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UiHostContext;
@@ -20,13 +22,11 @@ import javafx.fxml.FXMLLoader;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -47,8 +47,8 @@ import java.util.logging.Logger;
 
 /**
  * Controlador de Salón y Comedores rediseñado según UI-REDESIGN-SPEC-FOODCORE-v1.1 (§8):
- * Tarjetas >= 120x120px, borde superior de 4px según estado (Libre/Ocupada/Por cobrar),
- * número de mesa en H1 centrado, tiempo de ocupación en caption y hover con traslación 150ms.
+ * Tarjetas >= 120x120px, borde superior de 4px según estado (Libre/Ocupada/Por cobrar/Reservada),
+ * número de mesa en H1 centrado, sincronización con Reservas y estado OCUPADA en mesas unidas.
  */
 public class SalonMesasController {
 
@@ -63,6 +63,10 @@ public class SalonMesasController {
     private final PromocionService promocionService;
     private final Map<String, Pedido> pedidosActivosPorMesa = new HashMap<>();
     private final Map<String, ReservaMesa> reservasProximasPorMesa = new HashMap<>();
+    private final Map<String, String> mesaPrincipalPorSecundaria = new HashMap<>();
+    private final Map<String, List<String>> secundariasPorPrincipal = new HashMap<>();
+    private final Map<String, String> estadosMesaBD = new HashMap<>();
+    private final Map<String, Integer> capacidadesMesaBD = new HashMap<>();
 
     public record LiquidacionMesa(
             List<DetalleVenta> itemsParaFacturar,
@@ -72,7 +76,13 @@ public class SalonMesasController {
             List<String> promocionesAplicadas) {
     }
 
-    private record DatosSalon(Map<String, Pedido> pedidosActivos, Map<String, ReservaMesa> reservasProximas) {
+    private record DatosSalon(
+            Map<String, Pedido> pedidosActivos,
+            Map<String, ReservaMesa> reservasProximas,
+            Map<String, String> principalPorSecundaria,
+            Map<String, List<String>> secundariasPorPrincipal,
+            Map<String, String> estadosMesa,
+            Map<String, Integer> capacidadesMesa) {
     }
 
     private record PreCuentaMesa(
@@ -114,19 +124,9 @@ public class SalonMesasController {
         if (flowMesas == null) {
             return;
         }
-        pedidosActivosPorMesa.clear();
-        reservasProximasPorMesa.clear();
         try {
-            List<Pedido> activos = salonService.listarPedidosActivosConConexion();
-            for (Pedido p : activos) {
-                if (p.getNumeroMesa() != null) {
-                    pedidosActivosPorMesa.put(p.getNumeroMesa(), p);
-                }
-            }
-            Map<String, ReservaMesa> proximas = reservasService.listarReservasProximasPorMesa(60);
-            if (proximas != null) {
-                reservasProximasPorMesa.putAll(proximas);
-            }
+            DatosSalon datos = consultarDatosSalon();
+            aplicarDatosSalon(datos);
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "No se pudo consultar estado de mesas en BD (usando fallback offline): " + e.getMessage());
         }
@@ -140,34 +140,105 @@ public class SalonMesasController {
         }
 
         UiAsyncExecutor.ejecutarAsync(
-            () -> {
-                Map<String, Pedido> nuevosPedidos = new HashMap<>();
-                List<Pedido> activos = salonService.listarPedidosActivosConConexion();
-                for (Pedido p : activos) {
-                    if (p.getNumeroMesa() != null) {
-                        nuevosPedidos.put(p.getNumeroMesa(), p);
-                    }
-                }
-                Map<String, ReservaMesa> nuevasReservas = new HashMap<>();
-                try {
-                    Map<String, ReservaMesa> proximas = reservasService.listarReservasProximasPorMesa(60);
-                    if (proximas != null) {
-                        nuevasReservas.putAll(proximas);
-                    }
-                } catch (Exception exRes) {
-                    LOGGER.log(Level.WARNING, "No se pudieron consultar reservas próximas en lote", exRes);
-                }
-                return new DatosSalon(nuevosPedidos, nuevasReservas);
-            },
+            this::consultarDatosSalon,
             datos -> {
-                pedidosActivosPorMesa.clear();
-                pedidosActivosPorMesa.putAll(datos.pedidosActivos());
-                reservasProximasPorMesa.clear();
-                reservasProximasPorMesa.putAll(datos.reservasProximas());
+                aplicarDatosSalon(datos);
                 renderizarTarjetasMesas();
             },
             ex -> LOGGER.log(Level.WARNING, "Error al actualizar estado de mesas en BD", ex)
         );
+    }
+
+    private DatosSalon consultarDatosSalon() throws Exception {
+        Map<String, Pedido> nuevosPedidos = new HashMap<>();
+        List<Pedido> activos = salonService.listarPedidosActivosConConexion();
+        if (activos != null) {
+            for (Pedido p : activos) {
+                if (p.getNumeroMesa() != null) {
+                    nuevosPedidos.put(normalizarClaveMesa(p.getNumeroMesa()), p);
+                }
+            }
+        }
+
+        Map<String, String> princPorSec = new HashMap<>();
+        Map<String, List<String>> secsPorPrinc = new HashMap<>();
+        try {
+            List<MesaUnion> uniones = salonService.listarUnionesActivas();
+            if (uniones != null) {
+                for (MesaUnion u : uniones) {
+                    String pNum = normalizarClaveMesa(u.getNumeroMesaPrincipal());
+                    String sNum = normalizarClaveMesa(u.getNumeroMesaSecundaria());
+                    if (pNum != null && sNum != null && !pNum.equals(sNum)) {
+                        princPorSec.put(sNum, pNum);
+                        secsPorPrinc.computeIfAbsent(pNum, k -> new ArrayList<>()).add(sNum);
+                    }
+                }
+            }
+        } catch (Exception exUnion) {
+            LOGGER.log(Level.FINE, "Aviso consultando uniones activas en salón", exUnion);
+        }
+
+        Map<String, String> estados = new HashMap<>();
+        try {
+            Map<String, String> estBD = salonService.obtenerEstadoTodasMesas();
+            if (estBD != null) {
+                estBD.forEach((k, v) -> estados.put(normalizarClaveMesa(k), v));
+            }
+        } catch (Exception exEst) {
+            LOGGER.log(Level.FINE, "Aviso consultando estados físicos de mesa", exEst);
+        }
+
+        Map<String, Integer> capacidades = new HashMap<>();
+        try {
+            Map<String, Integer> capsBD = salonService.obtenerCapacidadesMesas();
+            if (capsBD != null) {
+                capsBD.forEach((k, v) -> capacidades.put(normalizarClaveMesa(k), v));
+            }
+        } catch (Exception exCap) {
+            LOGGER.log(Level.FINE, "Aviso consultando capacidades de mesa", exCap);
+        }
+
+        Map<String, ReservaMesa> nuevasReservas = new HashMap<>();
+        try {
+            Map<String, ReservaMesa> proximas = reservasService.listarReservasProximasPorMesa(60);
+            if (proximas != null) {
+                proximas.forEach((k, v) -> nuevasReservas.put(normalizarClaveMesa(k), v));
+            }
+            Map<String, ReservaMesa> vigentesHoy = reservasService.listarReservasVigentesHoyPorMesa();
+            if (vigentesHoy != null) {
+                vigentesHoy.forEach((k, v) -> nuevasReservas.put(normalizarClaveMesa(k), v));
+            }
+        } catch (Exception exRes) {
+            LOGGER.log(Level.WARNING, "No se pudieron consultar reservas próximas en lote", exRes);
+        }
+
+        return new DatosSalon(nuevosPedidos, nuevasReservas, princPorSec, secsPorPrinc, estados, capacidades);
+    }
+
+    private void aplicarDatosSalon(DatosSalon datos) {
+        pedidosActivosPorMesa.clear();
+        pedidosActivosPorMesa.putAll(datos.pedidosActivos());
+        reservasProximasPorMesa.clear();
+        reservasProximasPorMesa.putAll(datos.reservasProximas());
+        mesaPrincipalPorSecundaria.clear();
+        mesaPrincipalPorSecundaria.putAll(datos.principalPorSecundaria());
+        secundariasPorPrincipal.clear();
+        secundariasPorPrincipal.putAll(datos.secundariasPorPrincipal());
+        estadosMesaBD.clear();
+        estadosMesaBD.putAll(datos.estadosMesa());
+        capacidadesMesaBD.clear();
+        capacidadesMesaBD.putAll(datos.capacidadesMesa());
+    }
+
+    private static String normalizarClaveMesa(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw;
+        }
+        String t = raw.trim();
+        if (t.matches("\\d")) {
+            return "0" + t;
+        }
+        return t;
     }
 
     public void renderizarTarjetasMesas() {
@@ -179,8 +250,11 @@ public class SalonMesasController {
 
         for (int i = 1; i <= 12; i++) {
             final String numMesa = String.format("%02d", i);
-            boolean tienePedido = pedidosActivosPorMesa.containsKey(numMesa);
             Pedido pedidoActivo = pedidosActivosPorMesa.get(numMesa);
+            String mesaPrincipal = mesaPrincipalPorSecundaria.get(numMesa);
+            List<String> secundarias = secundariasPorPrincipal.getOrDefault(numMesa, List.of());
+            String estadoBD = estadosMesaBD.get(numMesa);
+            int capacidad = capacidadesMesaBD.getOrDefault(numMesa, 4);
 
             Button btnMesa = new Button();
             btnMesa.setPrefSize(195, 148);
@@ -191,6 +265,7 @@ public class SalonMesasController {
             box.setAlignment(Pos.CENTER);
 
             Label lblBadge = new Label();
+            lblBadge.setMinWidth(Region.USE_PREF_SIZE);
             Label lblMesaNum = new Label("Mesa " + numMesa);
             lblMesaNum.getStyleClass().add("text-h1");
             lblMesaNum.setAlignment(Pos.CENTER);
@@ -201,7 +276,7 @@ public class SalonMesasController {
             Label lblImporte = new Label();
             lblImporte.getStyleClass().add("text-mono");
 
-            if (tienePedido && pedidoActivo != null) {
+            if (pedidoActivo != null) {
                 String estado = pedidoActivo.getEstado() != null ? pedidoActivo.getEstado().toUpperCase() : "OCUPADA";
                 boolean porCobrar = "LISTO".equals(estado) || "ENTREGADO".equals(estado) || "POR_COBRAR".equals(estado);
 
@@ -216,7 +291,10 @@ public class SalonMesasController {
                 }
 
                 long minOcupacion = calcularMinutosOcupacion(pedidoActivo, ahoraLima);
-                lblTiempoOcupacion.setText("Ocupación: " + minOcupacion + " min");
+                String sufijoUnion = !secundarias.isEmpty()
+                        ? " · + Mesa " + String.join(",", secundarias)
+                        : "";
+                lblTiempoOcupacion.setText("Ocupación: " + minOcupacion + " min" + sufijoUnion);
                 BigDecimal totalCard = pedidoActivo.getTotal() != null
                         ? pedidoActivo.getTotal().setScale(2, RoundingMode.HALF_UP)
                         : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -224,6 +302,32 @@ public class SalonMesasController {
 
                 box.getChildren().addAll(lblBadge, lblMesaNum, lblTiempoOcupacion, lblImporte);
                 btnMesa.setOnAction(e -> gestionarMesaOcupada(numMesa, pedidoActivo));
+            } else if (mesaPrincipal != null) {
+                Pedido pedidoPrincipal = pedidosActivosPorMesa.get(mesaPrincipal);
+                btnMesa.getStyleClass().add("mesa-card-ocupada");
+                lblBadge.setText("OCUPADA");
+                lblBadge.getStyleClass().add("badge-pill-accent");
+                lblTiempoOcupacion.setText("Unida a Mesa " + mesaPrincipal);
+                BigDecimal totalPrinc = pedidoPrincipal != null && pedidoPrincipal.getTotal() != null
+                        ? pedidoPrincipal.getTotal().setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                lblImporte.setText("Cuenta: S/ " + totalPrinc);
+
+                box.getChildren().addAll(lblBadge, lblMesaNum, lblTiempoOcupacion, lblImporte);
+                if (pedidoPrincipal != null) {
+                    btnMesa.setOnAction(e -> gestionarMesaOcupada(mesaPrincipal, pedidoPrincipal));
+                } else {
+                    btnMesa.setOnAction(e -> abrirTomaPedido(mesaPrincipal));
+                }
+            } else if ("OCUPADA".equalsIgnoreCase(estadoBD)) {
+                btnMesa.getStyleClass().add("mesa-card-ocupada");
+                lblBadge.setText("OCUPADA");
+                lblBadge.getStyleClass().add("badge-pill-accent");
+                lblTiempoOcupacion.setText("Comensales sentados · " + capacidad + " pax");
+                lblImporte.setText("S/ 0.00");
+
+                box.getChildren().addAll(lblBadge, lblMesaNum, lblTiempoOcupacion, lblImporte);
+                btnMesa.setOnAction(e -> abrirTomaPedido(numMesa));
             } else {
                 ReservaMesa resProx = reservasProximasPorMesa.get(numMesa);
                 boolean tieneReserva = resProx != null;
@@ -233,12 +337,14 @@ public class SalonMesasController {
                     btnMesa.getStyleClass().add("mesa-card-reservada");
                     lblBadge.setText("RESERVADA " + horaRes);
                     lblBadge.getStyleClass().add("fc-mesa-badge-warning");
+                    String nomRes = resProx.getClienteNombre() != null ? resProx.getClienteNombre() : "Reserva";
+                    lblTiempoOcupacion.setText(nomRes + " · " + resProx.getPersonas() + " pax");
                 } else {
                     btnMesa.getStyleClass().add("mesa-card-libre");
                     lblBadge.setText("LIBRE");
                     lblBadge.getStyleClass().add("badge-pill-neutral");
+                    lblTiempoOcupacion.setText("Disponible · " + capacidad + " pax");
                 }
-                lblTiempoOcupacion.setText("Disponible · 4 pax");
                 lblImporte.setText("S/ 0.00");
                 lblImporte.getStyleClass().setAll("text-mono-sm");
 
@@ -261,8 +367,18 @@ public class SalonMesasController {
         return Math.max(1L, min);
     }
 
+    private boolean estaMesaOcupadaOUnida(String numMesa) {
+        return pedidosActivosPorMesa.containsKey(numMesa)
+                || mesaPrincipalPorSecundaria.containsKey(numMesa)
+                || "OCUPADA".equalsIgnoreCase(estadosMesaBD.get(numMesa));
+    }
+
     public Map<String, Pedido> getPedidosActivosPorMesa() {
         return pedidosActivosPorMesa;
+    }
+
+    public Map<String, String> getMesaPrincipalPorSecundaria() {
+        return mesaPrincipalPorSecundaria;
     }
 
     FlowPane getFlowMesas() {
@@ -310,34 +426,14 @@ public class SalonMesasController {
     }
 
     private void gestionarMesaOcupada(String mesa, Pedido pedido) {
-        Alert alert = DialogService.crearAlerta(
-                Alert.AlertType.CONFIRMATION,
-                "Gestión Operativa · Mesa " + mesa,
-                "Mesa " + mesa + " · Comanda Activa #" + pedido.getIdPedido() + " (Total: S/ " + pedido.getTotal() + ")",
-                "Estado: " + pedido.getEstado() + "\nSeleccione la operación a ejecutar:");
-
-        ButtonType btnAgregarMas = new ButtonType("Agregar Platos");
-        ButtonType btnTransferir = new ButtonType("Transferir Mesa");
-        ButtonType btnUnir = new ButtonType("Unir Mesas");
-        ButtonType btnPreCuenta = new ButtonType("Pre-Cuenta");
-        ButtonType btnCobrarMesa = new ButtonType("Cobrar Mesa");
-        ButtonType btnCancelar = new ButtonType("Cerrar", ButtonBar.ButtonData.CANCEL_CLOSE);
-
-        alert.getButtonTypes().setAll(btnAgregarMas, btnTransferir, btnUnir, btnPreCuenta, btnCobrarMesa, btnCancelar);
-
-        Optional<ButtonType> result = alert.showAndWait();
+        Optional<AccionMesaOcupada> result = SalonOperacionesModalHelper.mostrarModalOperacionesMesa(mesa, pedido);
         if (result.isPresent()) {
-            ButtonType sel = result.get();
-            if (sel == btnAgregarMas) {
-                abrirTomaPedido(mesa, pedido);
-            } else if (sel == btnTransferir) {
-                ejecutarTransferenciaDesde(mesa);
-            } else if (sel == btnUnir) {
-                ejecutarUnionDesde(mesa);
-            } else if (sel == btnPreCuenta) {
-                emitirPreCuentaMesa(mesa, pedido);
-            } else if (sel == btnCobrarMesa) {
-                abrirLiquidacionFiscalMesa(mesa, pedido);
+            switch (result.get()) {
+                case AGREGAR_PLATOS -> abrirTomaPedido(mesa, pedido);
+                case TRANSFERIR_MESA -> ejecutarTransferenciaDesde(mesa);
+                case UNIR_MESAS -> ejecutarUnionDesde(mesa);
+                case PRE_CUENTA -> emitirPreCuentaMesa(mesa, pedido);
+                case COBRAR_MESA -> abrirLiquidacionFiscalMesa(mesa, pedido);
             }
         }
     }
@@ -346,7 +442,7 @@ public class SalonMesasController {
         List<String> destinos = new ArrayList<>();
         for (int i = 1; i <= 12; i++) {
             String m = String.format("%02d", i);
-            if (!m.equals(mesaOrigen) && !pedidosActivosPorMesa.containsKey(m)) {
+            if (!m.equals(mesaOrigen) && !estaMesaOcupadaOUnida(m)) {
                 destinos.add(m);
             }
         }
@@ -355,12 +451,14 @@ public class SalonMesasController {
             return;
         }
 
-        DialogService.crearChoiceDialog(
-                destinos.get(0),
+        SalonOperacionesModalHelper.mostrarSelectorMesaModal(
+                "TRANSFERIR MESA",
+                "badge-pill-warning",
+                "Transferir Mesa " + mesaOrigen,
+                "La comanda activa, sus ítems y montos se moverán íntegramente a la mesa destino seleccionada.",
+                "Seleccione Mesa Destino (Libre):",
                 destinos,
-                "Transferir Mesa",
-                "Mover comanda activa de Mesa " + mesaOrigen + " a otra mesa",
-                "Seleccione Mesa Destino:").showAndWait().ifPresent(dest -> {
+                "Confirmar Transferencia de Mesa").ifPresent(dest -> {
             int idActor = ActorContext.requireSessionUserId("transferirMesa");
             UiAsyncExecutor.ejecutarVoidAsync(
                 () -> salonService.transferirMesa(mesaOrigen, dest, idActor),
@@ -382,7 +480,7 @@ public class SalonMesasController {
         List<String> disponibles = new ArrayList<>();
         for (int i = 1; i <= 12; i++) {
             String m = String.format("%02d", i);
-            if (!m.equals(mesaPrincipal) && !pedidosActivosPorMesa.containsKey(m)) {
+            if (!m.equals(mesaPrincipal) && !estaMesaOcupadaOUnida(m)) {
                 disponibles.add(m);
             }
         }
@@ -391,12 +489,14 @@ public class SalonMesasController {
             return;
         }
 
-        DialogService.crearChoiceDialog(
-                disponibles.get(0),
+        SalonOperacionesModalHelper.mostrarSelectorMesaModal(
+                "UNIR MESAS",
+                "badge-pill-accent",
+                "Unir Mesas — Mesa Principal " + mesaPrincipal,
+                "Ambas mesas quedarán marcadas como OCUPADA bajo la misma cuenta consolidada hasta finalizar el cobro.",
+                "Seleccione Mesa Secundaria a Unificar:",
                 disponibles,
-                "Unir Mesas",
-                "Unir Mesa Secundaria con Mesa Principal " + mesaPrincipal,
-                "Seleccione mesa adicional a unificar:").showAndWait().ifPresent(sec -> {
+                "Unir Mesas Seleccionadas").ifPresent(sec -> {
             int idActor = ActorContext.requireSessionUserId("unirMesas");
             UiAsyncExecutor.ejecutarVoidAsync(
                 () -> salonService.unirMesas(mesaPrincipal, List.of(sec), idActor),
@@ -458,13 +558,15 @@ public class SalonMesasController {
             ToastService.mostrarAdvertencia("No hay mesas ocupadas actualmente para transferir.");
             return;
         }
-        List<String> ocupadas = new ArrayList<>(pedidosActivosPorMesa.keySet());
-        DialogService.crearChoiceDialog(
-                ocupadas.get(0),
+        List<String> ocupadas = pedidosActivosPorMesa.keySet().stream().sorted().toList();
+        SalonOperacionesModalHelper.mostrarSelectorMesaModal(
+                "TRANSFERIR MESA",
+                "badge-pill-warning",
+                "Transferir Comanda Entre Mesas",
+                "Seleccione la mesa que actualmente tiene la comanda activa a trasladar.",
+                "Mesa Origen (Con Comanda):",
                 ocupadas,
-                "Transferir Mesa",
-                "Seleccionar mesa con comanda activa a transferir",
-                "Mesa Origen:").showAndWait().ifPresent(this::ejecutarTransferenciaDesde);
+                "Continuar con Transferencia").ifPresent(this::ejecutarTransferenciaDesde);
     }
 
     @FXML
@@ -473,13 +575,15 @@ public class SalonMesasController {
             ToastService.mostrarAdvertencia("No hay mesas ocupadas actualmente para unir.");
             return;
         }
-        List<String> ocupadas = new ArrayList<>(pedidosActivosPorMesa.keySet());
-        DialogService.crearChoiceDialog(
-                ocupadas.get(0),
+        List<String> ocupadas = pedidosActivosPorMesa.keySet().stream().sorted().toList();
+        SalonOperacionesModalHelper.mostrarSelectorMesaModal(
+                "UNIR MESAS",
+                "badge-pill-accent",
+                "Unir Mesas en Cuenta Consolidada",
+                "Seleccione la mesa principal que agrupa el consumo de la cuenta.",
+                "Mesa Principal (Con Comanda):",
                 ocupadas,
-                "Unir Mesas",
-                "Seleccionar mesa principal con comanda activa",
-                "Mesa Principal:").showAndWait().ifPresent(this::ejecutarUnionDesde);
+                "Elegir Mesa Secundaria").ifPresent(this::ejecutarUnionDesde);
     }
 
     @FXML

@@ -28,11 +28,11 @@ class FlywayMigrationTest {
     }
 
     @Test
-    @DisplayName("R-02.8 & R-05 (1/3): BD vacía -> flyway.migrate() aplica V1..V26 sin error y registra success=1 en flyway_schema_history")
+    @DisplayName("R-02.8 & R-05 (1/3): BD vacía -> flyway.migrate() aplica V1..V27 sin error y registra success=1 en flyway_schema_history")
     void debeAplicarMigracionesV1AV4SobreBaseDeDatosVacia() throws Exception {
         MigrateResult result = MySqlIntegrationTestSupport.reiniciarEsquemaConFlyway();
-        assertEquals(26, result.migrationsExecuted);
-        assertEquals("26", result.targetSchemaVersion);
+        assertEquals(27, result.migrationsExecuted);
+        assertEquals("27", result.targetSchemaVersion);
 
         try (Connection conn = ConexionBD.getConnection();
              Statement st = conn.createStatement();
@@ -45,7 +45,18 @@ class FlywayMigrationTest {
             }
             assertTrue(versiones.containsAll(Set.of(
                 "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26")));
+                "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+                "21", "22", "23", "24", "25", "26", "27")));
+        }
+
+        // Verificar V27: categoría Cortesía en categoria_gasto
+        try (Connection conn = ConexionBD.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rsCortesia = st.executeQuery(
+                     "SELECT codigo, nombre, activo FROM categoria_gasto WHERE codigo = 'CORTESIA'")) {
+            assertTrue(rsCortesia.next(), "V27 debe asegurar la categoría de gasto CORTESIA");
+            assertEquals("Cortesía", rsCortesia.getString("nombre"));
+            assertTrue(rsCortesia.getBoolean("activo"));
         }
 
         // Verificar V26: actor técnico 'sistema' no interactivo (activo=0, pin IS NULL)
