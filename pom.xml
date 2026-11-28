@@ -12,7 +12,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
         <javafx.version>21.0.2</javafx.version>
-        <app.package.version>5.8.0</app.package.version>
+        <app.package.version>5.9.0</app.package.version>
         <odc.ossindex.enabled>false</odc.ossindex.enabled>
         <testfx.headless>true</testfx.headless>
         <testfx.robot>glass</testfx.robot>

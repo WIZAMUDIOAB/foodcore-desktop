@@ -69,9 +69,9 @@ class SubFaseCInfraestructuraTest {
     @DisplayName("Ítem 1: Empaquetador jpackage 5.8.0 dinámico y recursos pwa/keystore/scripts incluidos")
     void item1EmpaquetadoInstallerYRecursosVersion530() throws Exception {
         String pomXml = Files.readString(Path.of("pom.xml"), StandardCharsets.UTF_8);
-        assertTrue(pomXml.contains("<app.package.version>5.8.0</app.package.version>")
+        assertTrue(pomXml.contains("<app.package.version>5.9.0</app.package.version>")
                         && pomXml.contains("<appVersion>${app.package.version}</appVersion>"),
-                "pom.xml perfil release debe declarar appVersion dinámico 5.8.0");
+                "pom.xml perfil release debe declarar appVersion dinámico 5.9.0");
 
         String pkgPs1 = Files.readString(Path.of("scripts", "package-release.ps1"), StandardCharsets.UTF_8);
         assertTrue(pkgPs1.contains("pom.xml") && pkgPs1.contains("$PomXml.project.version"),
@@ -96,7 +96,7 @@ class SubFaseCInfraestructuraTest {
         assertTrue(Files.isRegularFile(Path.of("scripts", "restore-auto.sh")));
 
         String readme = Files.readString(Path.of("README.md"), StandardCharsets.UTF_8);
-        assertTrue(readme.contains("FoodCoreERP-5.8.0"));
+        assertTrue(readme.contains("FoodCoreERP-5.9.0"));
         assertTrue(readme.contains("backup-auto.ps1"));
         assertTrue(readme.contains("restore-auto.ps1"));
     }

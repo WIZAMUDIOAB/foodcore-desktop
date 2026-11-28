@@ -1,15 +1,15 @@
 ﻿# ==============================================================================
-# FoodCore ERP v5.8.0 - Empaquetador Nativo Reproducible jpackage (GA)
-# Incluye: fat-JAR (todos los modulos), pwa/, keystore.jks.example, scripts/
-# (excluyendo seed_full_operational.sql) y application.properties.example.
-# Excluye intencionalmente certificados de laboratorio (foodcore.cer) y semillas
-# operacionales; cada despliegue debe generar su propio TLS con init-client-keystore.ps1.
-# Auto-detecta WiX Toolset:
-#   - Si WiX esta instalado: genera instalador nativo dist/FoodCoreERP-<version>.msi
-#   - Si WiX NO esta instalado: genera dist/FoodCoreERP-<version>-windows-portable.zip
-#     (NUNCA renombra un .zip a .msi)
+# FoodCore ERP v5.9.0 - Empaquetador Nativo Reproducible jpackage + Inno Setup
+# Incluye: fat-JAR, pwa/, keystore.jks.example, scripts/, application.properties.example
+# y opcionalmente MySQL 8.0 Portable recortado (-MySqlPortableDir).
+# - Si Inno Setup 6 (ISCC.exe) esta instalado: genera FoodCoreERP-<version>-Setup.exe
+#   con accesos directos + reglas Firewall 8080/8443/9090 en una sola elevacion UAC.
+# - Genera paquete portable FoodCoreERP-<version>-windows-portable.zip cuando no hay Setup/MSI.
 # ==============================================================================
-param()
+param(
+    [string]$MySqlPortableDir = "",
+    [switch]$SkipDeb
+)
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -27,6 +27,11 @@ $JpkgOut     = Join-Path $TargetDir "jpackage-image"
 if (-not (Test-Path $DistDir)) {
     New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
 }
+# Limpiar artefactos previos de dist/ para evitar paquetes duplicados u obsoletos
+Get-ChildItem -Path $DistDir -File -ErrorAction SilentlyContinue | Where-Object {
+    $_.Name -like "FoodCoreERP-*" -or $_.Name -eq "SHA256SUMS.txt"
+} | Remove-Item -Force -ErrorAction SilentlyContinue
+
 if (Test-Path $JpkgInput) {
     Remove-Item -Recurse -Force $JpkgInput
 }
@@ -74,12 +79,76 @@ if (Test-Path $ScriptsSrc) {
     }
 }
 
+function Copy-TrimmedMySqlPortable {
+    param(
+        [string]$SourceMysqlDir,
+        [string]$DestMysqlDir
+    )
+    if (-not (Test-Path $SourceMysqlDir)) {
+        throw "No existe la ruta -MySqlPortableDir: $SourceMysqlDir"
+    }
+    $ResolvedSrc = (Resolve-Path $SourceMysqlDir).Path
+    $MysqldExe = Join-Path $ResolvedSrc "bin\mysqld.exe"
+    if (-not (Test-Path $MysqldExe)) {
+        throw "No se encontro bin\mysqld.exe dentro de $ResolvedSrc"
+    }
+
+    Write-Host "[mysql-portable] Empaquetando distribucion recortada desde $ResolvedSrc..."
+    New-Item -ItemType Directory -Path (Join-Path $DestMysqlDir "bin") -Force | Out-Null
+    Copy-Item $MysqldExe -Destination (Join-Path $DestMysqlDir "bin\mysqld.exe") -Force
+    $MysqlAdminExe = Join-Path $ResolvedSrc "bin\mysqladmin.exe"
+    if (Test-Path $MysqlAdminExe) {
+        Copy-Item $MysqlAdminExe -Destination (Join-Path $DestMysqlDir "bin\mysqladmin.exe") -Force
+    }
+    Get-ChildItem -Path (Join-Path $ResolvedSrc "bin") -Filter "*.dll" -File -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item $_.FullName -Destination (Join-Path $DestMysqlDir "bin\$($_.Name)") -Force }
+
+    $LibSrc = Join-Path $ResolvedSrc "lib"
+    if (Test-Path $LibSrc) {
+        $LibDest = Join-Path $DestMysqlDir "lib"
+        New-Item -ItemType Directory -Path $LibDest -Force | Out-Null
+        Get-ChildItem -Path $LibSrc -Filter "*.dll" -File -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName -Destination (Join-Path $LibDest $_.Name) -Force }
+        $PluginSrc = Join-Path $LibSrc "plugin"
+        if (Test-Path $PluginSrc) {
+            $PluginDest = Join-Path $LibDest "plugin"
+            New-Item -ItemType Directory -Path $PluginDest -Force | Out-Null
+            Get-ChildItem -Path $PluginSrc -File -ErrorAction SilentlyContinue | Where-Object {
+                $_.Extension -ne ".pdb" -and $_.Extension -ne ".lib"
+            } | ForEach-Object {
+                Copy-Item $_.FullName -Destination (Join-Path $PluginDest $_.Name) -Force
+            }
+        }
+    }
+
+    $ShareSrc = Join-Path $ResolvedSrc "share"
+    if (Test-Path $ShareSrc) {
+        Copy-Item $ShareSrc -Destination (Join-Path $DestMysqlDir "share") -Recurse -Force
+    }
+    Write-Host "[mysql-portable] MySQL 8.0 Portable recortado copiado a $DestMysqlDir"
+}
+
+function Find-InnoSetupCompiler {
+    $cmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+    if ($null -ne $cmd) {
+        return $cmd.Source
+    }
+    $candidates = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
 function Test-WixToolsetInstalled {
-    # WiX v4+ expone wix.exe en PATH
     if ($null -ne (Get-Command wix.exe -ErrorAction SilentlyContinue)) {
         return $true
     }
-    # WiX v3.x expone candle.exe y light.exe en PATH o en Program Files (x86)\WiX Toolset*
     $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
     $light  = Get-Command light.exe -ErrorAction SilentlyContinue
     if ($null -ne $candle -and $null -ne $light) {
@@ -104,14 +173,66 @@ function Test-WixToolsetInstalled {
     return $false
 }
 
+$SetupExePath    = Join-Path $DistDir "FoodCoreERP-$AppVersion-Setup.exe"
 $MsiPath         = Join-Path $DistDir "FoodCoreERP-$AppVersion.msi"
 $PortableZipPath = Join-Path $DistDir "FoodCoreERP-$AppVersion-windows-portable.zip"
 $DebPath         = Join-Path $DistDir "FoodCoreERP-$AppVersion.deb"
-$HasWix          = Test-WixToolsetInstalled
 $ShaEntries      = @()
 
-if ($HasWix) {
-    if (Test-Path $MsiPath) { Remove-Item -Force $MsiPath }
+Write-Host "[jpackage] Generando runtime image nativa FoodCoreERP $AppVersion (app-image)..."
+& jpackage --type app-image `
+    --name "FoodCoreERP" `
+    --app-version $AppVersion `
+    --vendor "FoodCore S.A.C." `
+    --input $JpkgInput `
+    --main-jar "foodcore-erp.jar" `
+    --main-class "com.foodcore.Launcher" `
+    --dest $JpkgOut
+
+if ($LASTEXITCODE -ne 0) {
+    throw "jpackage --type app-image fallo con codigo de salida $LASTEXITCODE"
+}
+
+$AppImageDir = Join-Path $JpkgOut "FoodCoreERP"
+if (-not (Test-Path $AppImageDir)) {
+    throw "No se genero la imagen esperada en $AppImageDir"
+}
+
+if (Test-Path (Join-Path $JpkgInput "pwa")) {
+    Copy-Item (Join-Path $JpkgInput "pwa") -Destination (Join-Path $AppImageDir "pwa") -Recurse -Force
+}
+if (Test-Path $KeystoreExampleSrc) {
+    Copy-Item $KeystoreExampleSrc -Destination (Join-Path $AppImageDir "keystore.jks.example") -Force
+}
+if (Test-Path $AppPropsSrc) {
+    Copy-Item $AppPropsSrc -Destination (Join-Path $AppImageDir "application.properties.example") -Force
+}
+$ScriptsDestImage = Join-Path $AppImageDir "scripts"
+if (Test-Path (Join-Path $JpkgInput "scripts")) {
+    Copy-Item (Join-Path $JpkgInput "scripts") -Destination $ScriptsDestImage -Recurse -Force
+}
+
+if (-not [string]::IsNullOrWhiteSpace($MySqlPortableDir)) {
+    Copy-TrimmedMySqlPortable -SourceMysqlDir $MySqlPortableDir -DestMysqlDir (Join-Path $AppImageDir "mysql")
+}
+
+$IsccExe = Find-InnoSetupCompiler
+$IssScript = Join-Path $PSScriptRoot "installer\FoodCoreERP.iss"
+if ($null -ne $IsccExe -and (Test-Path $IssScript)) {
+    Write-Host "[inno-setup] Compilando instalador 1-clic con reglas Firewall (8080/8443/9090)..."
+    & $IsccExe "/DMyAppVersion=$AppVersion" "/DSourceDir=$AppImageDir" "/DOutputDir=$DistDir" $IssScript
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SetupExePath)) {
+        throw "ISCC.exe fallo generando $SetupExePath (codigo $LASTEXITCODE)"
+    }
+    $HashSetup = (Get-FileHash -Path $SetupExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $ShaEntries += "$HashSetup  FoodCoreERP-$AppVersion-Setup.exe"
+    Write-Host "[inno-setup] Instalador generado exitosamente: $SetupExePath"
+} else {
+    Write-Warning "[inno-setup] Inno Setup 6 (ISCC.exe) no detectado. Se omite FoodCoreERP-$AppVersion-Setup.exe."
+}
+
+$HasWix = Test-WixToolsetInstalled
+if ($HasWix -and [string]::IsNullOrWhiteSpace($MySqlPortableDir)) {
     Write-Host "[jpackage] WiX Toolset detectado. Generando instalador nativo MSI FoodCoreERP $AppVersion..."
     & jpackage --type msi `
         --name "FoodCoreERP" `
@@ -133,52 +254,12 @@ if ($HasWix) {
             Move-Item -Path $generatedMsi.FullName -Destination $MsiPath -Force
         }
     }
-    if (-not (Test-Path $MsiPath)) {
-        throw "No se genero el instalador MSI esperado en $MsiPath"
-    }
     $HashMsi = (Get-FileHash -Path $MsiPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $ShaEntries += "$HashMsi  FoodCoreERP-$AppVersion.msi"
     Write-Host "[jpackage] Instalador nativo MSI generado exitosamente: $MsiPath"
-} else {
-    Write-Warning "[jpackage] WiX Toolset (wix.exe o candle.exe + light.exe) NO esta instalado en este equipo."
-    Write-Warning "[jpackage] No se generara un archivo .msi falso. Se generara el paquete portable honesto: FoodCoreERP-$AppVersion-windows-portable.zip"
-    Write-Warning "[jpackage] Para construir dist/FoodCoreERP-$AppVersion.msi nativo, instale WiX Toolset y vuelva a ejecutar package-release.ps1."
+}
 
-    if (Test-Path $PortableZipPath) { Remove-Item -Force $PortableZipPath }
-    Write-Host "[jpackage] Generando runtime image nativa FoodCoreERP $AppVersion (app-image)..."
-    & jpackage --type app-image `
-        --name "FoodCoreERP" `
-        --app-version $AppVersion `
-        --vendor "FoodCore S.A.C." `
-        --input $JpkgInput `
-        --main-jar "foodcore-erp.jar" `
-        --main-class "com.foodcore.Launcher" `
-        --dest $JpkgOut
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "jpackage --type app-image fallo con codigo de salida $LASTEXITCODE"
-    }
-
-    $AppImageDir = Join-Path $JpkgOut "FoodCoreERP"
-    if (-not (Test-Path $AppImageDir)) {
-        throw "No se genero la imagen esperada en $AppImageDir"
-    }
-
-    # Replicar carpetas auxiliares en la raiz de la imagen portable (sin foodcore.cer ni seed_full_operational.sql)
-    if (Test-Path (Join-Path $JpkgInput "pwa")) {
-        Copy-Item (Join-Path $JpkgInput "pwa") -Destination (Join-Path $AppImageDir "pwa") -Recurse -Force
-    }
-    if (Test-Path $KeystoreExampleSrc) {
-        Copy-Item $KeystoreExampleSrc -Destination (Join-Path $AppImageDir "keystore.jks.example") -Force
-    }
-    if (Test-Path $AppPropsSrc) {
-        Copy-Item $AppPropsSrc -Destination (Join-Path $AppImageDir "application.properties.example") -Force
-    }
-    $ScriptsDestImage = Join-Path $AppImageDir "scripts"
-    if (Test-Path (Join-Path $JpkgInput "scripts")) {
-        Copy-Item (Join-Path $JpkgInput "scripts") -Destination $ScriptsDestImage -Recurse -Force
-    }
-
+if (-not (Test-Path $SetupExePath)) {
     Compress-Archive -Path "$AppImageDir\*" -DestinationPath $PortableZipPath -Force
     $HashZip = (Get-FileHash -Path $PortableZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $ShaEntries += "$HashZip  FoodCoreERP-$AppVersion-windows-portable.zip"
@@ -186,7 +267,7 @@ if ($HasWix) {
 }
 
 # Generar tambien el paquete .deb nativo via WSL Debian si esta disponible
-if (Get-Command wsl -ErrorAction SilentlyContinue) {
+if (-not $SkipDeb -and (Get-Command wsl -ErrorAction SilentlyContinue)) {
     $WslHasJpackage = $false
     try {
         & wsl -d Debian --exec which jpackage | Out-Null
