@@ -12,6 +12,7 @@ import com.foodcore.model.enums.Permiso;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.FoodCorePaths;
 import com.foodcore.util.FormatoPersonalizacionUtil;
 
 import javax.print.Doc;
@@ -23,11 +24,11 @@ import javax.print.PrintServiceLookup;
 import javax.print.SimpleDoc;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -92,7 +93,7 @@ public class ImpresoraTermicaService {
     private final ConfiguracionImpresoraDAO configuracionImpresoraDAO;
 
     public ImpresoraTermicaService() {
-        this(new AutorizacionService(), Paths.get("logs", "tickets_emitidos.log"), null);
+        this(new AutorizacionService(), FoodCorePaths.logsDir().resolve("tickets_emitidos.log"), null);
     }
 
     public ImpresoraTermicaService(AutorizacionService autorizacionService, Path rutaLogFallback) {
@@ -400,6 +401,17 @@ public class ImpresoraTermicaService {
      * Formatea las líneas del ticket de pre-cuenta de consumo (§8 SPEC Sub-Fase 4C).
      */
     public List<String> formatearLineasPreCuenta(Pedido pedido, List<DetallePedido> detalles) throws NegocioException {
+        return formatearLineasPreCuenta(pedido, detalles, BigDecimal.ZERO, List.of());
+    }
+
+    /**
+     * Formatea las líneas del ticket de pre-cuenta incluyendo descuentos de promociones activas.
+     */
+    public List<String> formatearLineasPreCuenta(
+            Pedido pedido,
+            List<DetallePedido> detalles,
+            BigDecimal descuentoPromociones,
+            List<String> promocionesAplicadas) throws NegocioException {
         if (pedido == null) {
             throw new NegocioException("Los datos del pedido son obligatorios para emitir la pre-cuenta.");
         }
@@ -407,7 +419,13 @@ public class ImpresoraTermicaService {
             throw new NegocioException("La pre-cuenta debe contener al menos un ítem.");
         }
 
-        DesgloseFiscal desglose = DesgloseFiscal.desdeTotalConImpuestos(pedido.getTotal());
+        BigDecimal totalNeto = pedido.getTotal() != null
+                ? pedido.getTotal().setScale(2, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal descAplicado = descuentoPromociones != null && descuentoPromociones.compareTo(BigDecimal.ZERO) > 0
+                ? descuentoPromociones.setScale(2, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        DesgloseFiscal desglose = DesgloseFiscal.desdeTotalConImpuestos(totalNeto);
         List<String> lineas = new ArrayList<>();
 
         lineas.add(SEPARADOR_DOBLE);
@@ -448,10 +466,20 @@ public class ImpresoraTermicaService {
         }
 
         lineas.add(SEPARADOR_SIMPLE);
+        if (descAplicado.compareTo(BigDecimal.ZERO) > 0) {
+            lineas.add(alinearEtiquetaMonto("DESC. PROMOCIONES:", "-S/ " + descAplicado));
+            if (promocionesAplicadas != null) {
+                for (String promo : promocionesAplicadas) {
+                    if (promo != null && !promo.isBlank()) {
+                        agregarLineasEnvolventes(lineas, " * " + sanitizarTextoEscPos(promo), "   ");
+                    }
+                }
+            }
+        }
         lineas.add(alinearEtiquetaMonto("OP. GRAVADA :", "S/ " + desglose.getSubtotalGravado().setScale(2, java.math.RoundingMode.HALF_UP)));
         lineas.add(alinearEtiquetaMonto("I.G.V. (18%):", "S/ " + desglose.getIgv().setScale(2, java.math.RoundingMode.HALF_UP)));
         lineas.add(SEPARADOR_DOBLE);
-        lineas.add(alinearEtiquetaMonto("TOTAL ESTIMADO:", "S/ " + pedido.getTotal().setScale(2, java.math.RoundingMode.HALF_UP)));
+        lineas.add(alinearEtiquetaMonto("TOTAL ESTIMADO:", "S/ " + totalNeto));
         lineas.add(SEPARADOR_DOBLE);
         lineas.add(centrar("Solicite su Boleta o Factura"));
         lineas.add(centrar("al momento de pagar en caja"));
@@ -678,8 +706,18 @@ public class ImpresoraTermicaService {
     }
 
     public boolean imprimirPreCuenta(Pedido pedido, List<DetallePedido> detalles, String nombreImpresora) {
+        return imprimirPreCuenta(pedido, detalles, nombreImpresora, BigDecimal.ZERO, List.of());
+    }
+
+    public boolean imprimirPreCuenta(
+            Pedido pedido,
+            List<DetallePedido> detalles,
+            String nombreImpresora,
+            BigDecimal descuentoPromociones,
+            List<String> promocionesAplicadas) {
         try {
-            List<String> lineas = formatearLineasPreCuenta(pedido, detalles);
+            List<String> lineas = formatearLineasPreCuenta(
+                    pedido, detalles, descuentoPromociones, promocionesAplicadas);
             boolean logEscrito = escribirFallbackEnLogConEstado(lineas);
             if (nombreImpresora != null && !nombreImpresora.isBlank()) {
                 try {

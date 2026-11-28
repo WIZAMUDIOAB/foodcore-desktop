@@ -317,11 +317,19 @@ public class PromocionesController implements LifecycleAwareController {
         if (p == null) {
             return;
         }
+        boolean nuevo = !p.isActivo();
+        if (nuevo) {
+            try {
+                PromocionService.validarReglaPromocion(p);
+            } catch (IllegalArgumentException ex) {
+                ToastService.mostrarAdvertencia(ex.getMessage());
+                return;
+            }
+        }
         if (!mutacionEnCurso.compareAndSet(false, true)) {
             return;
         }
         int idPromocion = p.getIdPromocion();
-        boolean nuevo = !p.isActivo();
         if (trigger != null) {
             trigger.setDisable(true);
         }
@@ -373,6 +381,17 @@ public class PromocionesController implements LifecycleAwareController {
         cmbTipo.getItems().addAll("DOS_POR_UNO (2x1)", "TRES_POR_DOS (3x2)", "PORCENTAJE", "MONTO_FIJO");
         cmbTipo.setValue("DOS_POR_UNO (2x1)");
         TextField txtValor = new TextField("0.00");
+        txtValor.setDisable(true);
+        cmbTipo.valueProperty().addListener((obs, oldVal, newVal) -> {
+            boolean requiereValor = "PORCENTAJE".equals(newVal) || "MONTO_FIJO".equals(newVal);
+            txtValor.setDisable(!requiereValor);
+            if (!requiereValor) {
+                txtValor.setText("0.00");
+            } else if ("0.00".equals(txtValor.getText().trim())) {
+                txtValor.clear();
+                txtValor.setPromptText("PORCENTAJE".equals(newVal) ? "Ej. 15.00" : "Ej. 5.00");
+            }
+        });
         ComboBox<String> cmbAplica = new ComboBox<>();
         cmbAplica.getItems().addAll("PRODUCTO", "CATEGORIA", "TOTAL_ORDEN");
         cmbAplica.setValue("PRODUCTO");
@@ -395,29 +414,20 @@ public class PromocionesController implements LifecycleAwareController {
         dialog.getDialogPane().setContent(form);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
+        Button btnOk = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+        btnOk.addEventFilter(javafx.event.ActionEvent.ACTION, ev -> {
+            try {
+                Promocion candidata = construirPromocionDesdeModal(txtCod, txtNom, cmbTipo, txtValor, cmbAplica, txtMinimo);
+                PromocionService.validarReglaPromocion(candidata);
+            } catch (IllegalArgumentException ex) {
+                ToastService.mostrarAdvertencia(ex.getMessage());
+                ev.consume();
+            }
+        });
+
         dialog.setResultConverter(btn -> {
-            if (btn == ButtonType.OK && !txtNom.getText().isBlank()) {
-                String rawTipo = cmbTipo.getValue().split(" ")[0];
-                Promocion nueva = new Promocion();
-                nueva.setCodigo(txtCod.getText().trim());
-                nueva.setNombre(txtNom.getText().trim());
-                nueva.setTipoPromocion(rawTipo);
-                try {
-                    nueva.setValorDescuento(new BigDecimal(txtValor.getText().trim()));
-                } catch (NumberFormatException ex) {
-                    LOGGER.log(Level.FINE, "Valor de descuento no numérico, usando 0.00", ex);
-                    nueva.setValorDescuento(BigDecimal.ZERO);
-                }
-                nueva.setAplicaA(cmbAplica.getValue());
-                try {
-                    nueva.setMontoMinimo(new BigDecimal(txtMinimo.getText().trim()));
-                } catch (NumberFormatException ex) {
-                    LOGGER.log(Level.FINE, "Monto mínimo no numérico, usando 0.00", ex);
-                    nueva.setMontoMinimo(BigDecimal.ZERO);
-                }
-                nueva.setDiasSemana("LUN,MAR,MIE,JUE,VIE,SAB,DOM");
-                nueva.setActivo(true);
-                return nueva;
+            if (btn == ButtonType.OK) {
+                return construirPromocionDesdeModal(txtCod, txtNom, cmbTipo, txtValor, cmbAplica, txtMinimo);
             }
             return null;
         });
@@ -449,6 +459,40 @@ public class PromocionesController implements LifecycleAwareController {
                 }
             );
         });
+    }
+
+    private static Promocion construirPromocionDesdeModal(
+            TextField txtCod,
+            TextField txtNom,
+            ComboBox<String> cmbTipo,
+            TextField txtValor,
+            ComboBox<String> cmbAplica,
+            TextField txtMinimo) {
+        String rawTipo = cmbTipo.getValue() != null ? cmbTipo.getValue().split(" ")[0] : "";
+        Promocion nueva = new Promocion();
+        nueva.setCodigo(txtCod.getText() != null ? txtCod.getText().trim() : "");
+        nueva.setNombre(txtNom.getText() != null ? txtNom.getText().trim() : "");
+        nueva.setTipoPromocion(rawTipo);
+        String valorTxt = txtValor.getText() != null ? txtValor.getText().trim() : "";
+        if ("PORCENTAJE".equalsIgnoreCase(rawTipo) || "MONTO_FIJO".equalsIgnoreCase(rawTipo)) {
+            try {
+                nueva.setValorDescuento(new BigDecimal(valorTxt));
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Ingrese un valor numérico válido para el descuento.", ex);
+            }
+        } else {
+            nueva.setValorDescuento(BigDecimal.ZERO);
+        }
+        nueva.setAplicaA(cmbAplica.getValue());
+        String minTxt = txtMinimo.getText() != null ? txtMinimo.getText().trim() : "0.00";
+        try {
+            nueva.setMontoMinimo(minTxt.isEmpty() ? BigDecimal.ZERO : new BigDecimal(minTxt));
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Ingrese un valor numérico válido para el monto mínimo.", ex);
+        }
+        nueva.setDiasSemana("LUN,MAR,MIE,JUE,VIE,SAB,DOM");
+        nueva.setActivo(true);
+        return nueva;
     }
 
     public TableView<Promocion> getTblPromociones() {

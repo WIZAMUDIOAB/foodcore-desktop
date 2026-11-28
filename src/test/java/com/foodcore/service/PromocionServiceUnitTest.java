@@ -152,6 +152,75 @@ class PromocionServiceUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("Bloquea creación, actualización y activación de promociones con valor_descuento <= 0 en porcentaje/monto fijo")
+    void bloqueaPromocionesConDescuentoCeroONegativo() {
+        Promocion promoCeroPct = new Promocion();
+        promoCeroPct.setIdPromocion(55);
+        promoCeroPct.setNombre("Regla Muerta 0%");
+        promoCeroPct.setTipoPromocion("PORCENTAJE");
+        promoCeroPct.setValorDescuento(new BigDecimal("0.00"));
+        promoCeroPct.setAplicaA("TOTAL_ORDEN");
+
+        Promocion promoCeroFijo = new Promocion();
+        promoCeroFijo.setIdPromocion(56);
+        promoCeroFijo.setNombre("Regla Muerta S/ 0");
+        promoCeroFijo.setTipoPromocion("MONTO_FIJO");
+        promoCeroFijo.setValorDescuento(BigDecimal.ZERO);
+        promoCeroFijo.setAplicaA("TOTAL_ORDEN");
+
+        Promocion promo2x1 = new Promocion();
+        promo2x1.setIdPromocion(57);
+        promo2x1.setNombre("2x1 Valido");
+        promo2x1.setTipoPromocion("DOS_POR_UNO");
+        promo2x1.setValorDescuento(BigDecimal.ZERO);
+        promo2x1.setAplicaA("PRODUCTO");
+        promo2x1.setIdProductoAplica(1);
+
+        PromocionDAO dao = (PromocionDAO) Proxy.newProxyInstance(
+                PromocionDAO.class.getClassLoader(),
+                new Class<?>[]{PromocionDAO.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "buscarPorId" -> ((Integer) a[1]) == 55
+                            ? Optional.of(promoCeroPct)
+                            : Optional.of(promo2x1);
+                    case "listarActivas" -> List.of(promoCeroPct, promoCeroFijo);
+                    case "crear" -> 99;
+                    case "actualizar", "cambiarEstado" -> true;
+                    default -> List.of();
+                });
+        ProductoDAO productoDao = (ProductoDAO) Proxy.newProxyInstance(
+                ProductoDAO.class.getClassLoader(),
+                new Class<?>[]{ProductoDAO.class},
+                (p, m, a) -> List.of());
+
+        PromocionService svc = new PromocionService(dao, productoDao, PromocionServiceUnitTest::crearConexionMock);
+
+        assertThrows(IllegalArgumentException.class, () -> svc.crearPromocion(promoCeroPct));
+        assertThrows(IllegalArgumentException.class, () -> svc.actualizarPromocion(promoCeroFijo));
+        assertThrows(IllegalArgumentException.class, () -> svc.cambiarEstado(55, true));
+        // Desactivar una regla muerta heredada sigue permitido
+        assertTrue(svc.cambiarEstado(55, false));
+
+        // Porcentaje > 100 también rechazado
+        Promocion promoOver100 = new Promocion();
+        promoOver100.setNombre("150%");
+        promoOver100.setTipoPromocion("PORCENTAJE");
+        promoOver100.setValorDescuento(new BigDecimal("150.00"));
+        assertThrows(IllegalArgumentException.class, () -> svc.crearPromocion(promoOver100));
+
+        // 2x1 con valor 0 sí es válido
+        assertEquals(99, svc.crearPromocion(promo2x1));
+        assertTrue(svc.cambiarEstado(57, true));
+
+        // Evaluar promociones ignora reglas heredadas con valor 0
+        DetalleVenta dv = new DetalleVenta(0, 0, 1, "P", 2, new BigDecimal("25.00"), new BigDecimal("50.00"));
+        PromocionService.ResultadoEvaluacion res = svc.evaluarPromociones(
+                List.of(dv), new BigDecimal("50.00"), DayOfWeek.MONDAY, LocalTime.of(12, 0));
+        assertFalse(res.tieneDescuento());
+        assertEquals(0, new BigDecimal("50.00").compareTo(res.getTotalFinal()));
+    }
+
     private static Connection crearConexionMock() {
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
