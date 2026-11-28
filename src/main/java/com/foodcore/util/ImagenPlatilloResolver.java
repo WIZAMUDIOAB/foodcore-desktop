@@ -11,7 +11,7 @@ import java.util.stream.Stream;
  */
 public final class ImagenPlatilloResolver {
 
-    public static final Path DIRECTORIO_UPLOADS = Path.of("uploads", "platillos");
+    public static final Path DIRECTORIO_UPLOADS = FoodCorePaths.uploadsPlatillosDir();
     private static final String PREFIJO_RELATIVO = "uploads/platillos/";
 
     private ImagenPlatilloResolver() {

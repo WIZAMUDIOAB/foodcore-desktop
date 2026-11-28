@@ -50,6 +50,11 @@ public interface VentaCobroCoordinator {
 
     void imprimirPreCuenta(Pedido pedido, List<DetallePedido> detalles) throws Exception;
 
+    default void imprimirPreCuenta(Pedido pedido, List<DetallePedido> detalles, BigDecimal descuentoPromociones)
+            throws Exception {
+        imprimirPreCuenta(pedido, detalles);
+    }
+
     ValidacionAnulacionSupervisor validarAnulacionSupervisor(String idRaw, String motivo);
 
     Usuario anularVentaConSupervisor(int idVenta, boolean yaPreparado, SesionUsuario sesion,

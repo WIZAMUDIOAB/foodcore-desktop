@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.RolNormalizer;
+import com.foodcore.util.RuntimeConfigStore;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -80,6 +81,10 @@ public final class JwtService {
         String envVal = System.getenv("FOODCORE_JWT_SECRET");
         if (envVal != null) {
             return envVal.trim();
+        }
+        String runtimeSecret = RuntimeConfigStore.getProperty("jwt.secret");
+        if (runtimeSecret != null) {
+            return runtimeSecret;
         }
         Properties props = new Properties();
         cargarSiExiste(props, "/application.properties");

@@ -1,5 +1,7 @@
 package com.foodcore.offline;
 
+import com.foodcore.util.FoodCorePaths;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,23 +33,23 @@ public final class LocalDatabaseManager {
 
     private static final Logger LOGGER = Logger.getLogger(LocalDatabaseManager.class.getName());
     public static final int SCHEMA_VERSION = 2;
-    private static final String DEFAULT_DB_PATH = "data/offline/terminal_local.db";
-    private static String dbPath = DEFAULT_DB_PATH;
+    private static String dbPath;
 
     private LocalDatabaseManager() {}
 
     public static synchronized void setDbPath(String customPath) {
-        dbPath = customPath != null ? customPath : DEFAULT_DB_PATH;
+        dbPath = (customPath != null && !customPath.isBlank()) ? customPath : null;
     }
 
     public static synchronized String getDbPath() {
-        return dbPath;
+        return dbPath != null ? dbPath : FoodCorePaths.offlineDbFile().toString();
     }
 
     public static synchronized Connection getLocalConnection() throws SQLException {
         OfflineCryptoService.requireKey();
 
-        Path dbFilePath = Path.of(dbPath).toAbsolutePath().normalize();
+        String resolvedPath = getDbPath();
+        Path dbFilePath = Path.of(resolvedPath).toAbsolutePath().normalize();
         Path parent = dbFilePath.getParent();
         try {
             if (parent != null) {
@@ -65,7 +67,7 @@ public final class LocalDatabaseManager {
                     "No se pudo preparar permisos seguros para la base de datos local: " + dbFilePath, ex);
         }
 
-        String url = "jdbc:sqlite:" + dbPath;
+        String url = "jdbc:sqlite:" + resolvedPath;
         Connection conn = DriverManager.getConnection(url);
         try {
             ejecutarDdlSeguro(conn, "PRAGMA foreign_keys = ON;");

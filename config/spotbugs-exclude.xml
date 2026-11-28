@@ -122,4 +122,14 @@
         </Or>
         <Bug pattern="PATH_TRAVERSAL_IN"/>
     </Match>
+
+    <!-- Justificación FindSecBugs (Falso positivo): DefaultProcessRunner ejecuta exclusivamente el binario embebido validado (mysqld / mysqld.exe) vía ProcessBuilder sin intérprete shell ni entrada externa de usuario. Revisor: AppSec (Zero-Config v5.9.0) Fecha: 2026-11-28 -->
+    <Match>
+        <Class name="com.foodcore.config.EmbeddedDatabaseManager$DefaultProcessRunner"/>
+        <Or>
+            <Method name="start"/>
+            <Method name="runAndWait"/>
+        </Or>
+        <Bug pattern="COMMAND_INJECTION"/>
+    </Match>
 </FindBugsFilter>

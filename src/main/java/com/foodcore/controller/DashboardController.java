@@ -7,6 +7,7 @@ import com.foodcore.model.ResumenDashboard;
 import com.foodcore.model.ResumenSeguridadHoy;
 import com.foodcore.service.ReporteService;
 import com.foodcore.util.AnimationUtils;
+import com.foodcore.util.ChartDataAdapter;
 import com.foodcore.util.FormatoBiUiHelper;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UiHostContext;
@@ -22,6 +23,8 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.chart.AreaChart;
+import javafx.scene.chart.CategoryAxis;
+import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
@@ -58,6 +61,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -131,6 +135,7 @@ public class DashboardController implements LifecycleAwareController {
     private final ReporteService reporteService;
     private final AtomicLong cargaSeq = new AtomicLong(0);
     private volatile boolean vistaActiva = true;
+    private boolean suavizandoCurva;
     private ComparativaPeriodos ultimaComparativa;
     private ResumenSeguridadHoy ultimoResumenSeguridad = ResumenSeguridadHoy.normal();
 
@@ -160,8 +165,14 @@ public class DashboardController implements LifecycleAwareController {
             areaChartVentas.setLegendVisible(false);
             areaChartVentas.setHorizontalGridLinesVisible(false);
             areaChartVentas.setVerticalGridLinesVisible(false);
+            if (areaChartVentas.getXAxis() != null) {
+                areaChartVentas.getXAxis().setAnimated(false);
+            }
+            if (areaChartVentas.getYAxis() != null) {
+                areaChartVentas.getYAxis().setAnimated(false);
+            }
             areaChartVentas.needsLayoutProperty().addListener((obs, oldVal, needsLayout) -> {
-                if (!needsLayout) {
+                if (!needsLayout && !suavizandoCurva) {
                     suavizarCurvaBezierAreaChart();
                 }
             });
@@ -202,102 +213,107 @@ public class DashboardController implements LifecycleAwareController {
      * y aplica el gradiente naranja institucional sin líneas de cuadrícula (SPEC v3.0.3 §3).
      */
     public void suavizarCurvaBezierAreaChart() {
-        if (areaChartVentas == null) {
+        if (areaChartVentas == null || suavizandoCurva) {
             return;
         }
-        for (Node grid : areaChartVentas.lookupAll(
-                ".chart-vertical-grid-lines, .chart-horizontal-grid-lines, .chart-alternative-row-fill, .chart-alternative-column-fill")) {
-            grid.setVisible(false);
-            grid.setStyle("-fx-stroke: transparent; -fx-fill: transparent;");
-        }
-        Node plotBg = areaChartVentas.lookup(".chart-plot-background");
-        if (plotBg != null) {
-            plotBg.setStyle("-fx-background-color: transparent;");
-        }
-
-        for (XYChart.Series<String, Number> serie : areaChartVentas.getData()) {
-            if (!(serie.getNode() instanceof Group group) || group.getChildren().size() < 2) {
-                continue;
+        suavizandoCurva = true;
+        try {
+            for (Node grid : areaChartVentas.lookupAll(
+                    ".chart-vertical-grid-lines, .chart-horizontal-grid-lines, .chart-alternative-row-fill, .chart-alternative-column-fill")) {
+                grid.setVisible(false);
+                grid.setStyle("-fx-stroke: transparent; -fx-fill: transparent;");
             }
-            if (!(group.getChildren().get(0) instanceof Path fillPath)
-                    || !(group.getChildren().get(1) instanceof Path linePath)) {
-                continue;
+            Node plotBg = areaChartVentas.lookup(".chart-plot-background");
+            if (plotBg != null) {
+                plotBg.setStyle("-fx-background-color: transparent;");
             }
 
-            boolean oscuro = UiHostContext.isDarkModeActivo();
-            linePath.setStroke(Color.web(oscuro ? "#F97316" : "#EA580C"));
-            linePath.setStrokeWidth(3.0);
-            linePath.setStrokeLineCap(StrokeLineCap.ROUND);
-            linePath.setStrokeLineJoin(StrokeLineJoin.ROUND);
-
-            fillPath.setStroke(Color.TRANSPARENT);
-            fillPath.setFill(new LinearGradient(
-                    0.0, 0.0, 0.0, 1.0, true, CycleMethod.NO_CYCLE,
-                    new Stop(0.0, oscuro ? Color.rgb(249, 115, 22, 0.20) : Color.rgb(234, 88, 12, 0.20)),
-                    new Stop(1.0, oscuro ? Color.rgb(249, 115, 22, 0.00) : Color.rgb(234, 88, 12, 0.00))
-            ));
-
-            boolean yaSuavizado = linePath.getElements().stream().anyMatch(e -> e instanceof CubicCurveTo);
-            if (yaSuavizado || linePath.getElements().size() < 2) {
-                continue;
-            }
-
-            List<double[]> puntos = new ArrayList<>();
-            for (PathElement el : linePath.getElements()) {
-                if (el instanceof MoveTo m) {
-                    puntos.add(new double[]{m.getX(), m.getY()});
-                } else if (el instanceof LineTo l) {
-                    puntos.add(new double[]{l.getX(), l.getY()});
+            for (XYChart.Series<String, Number> serie : areaChartVentas.getData()) {
+                if (!(serie.getNode() instanceof Group group) || group.getChildren().size() < 2) {
+                    continue;
                 }
-            }
-            if (puntos.size() < 2) {
-                continue;
-            }
+                if (!(group.getChildren().get(0) instanceof Path fillPath)
+                        || !(group.getChildren().get(1) instanceof Path linePath)) {
+                    continue;
+                }
 
-            double baselineY = areaChartVentas.getYAxis().getZeroPosition();
-            if (Double.isNaN(baselineY) || baselineY <= 0.0) {
-                baselineY = areaChartVentas.getYAxis().getHeight();
-                for (PathElement el : fillPath.getElements()) {
-                    if (el instanceof LineTo l && l.getY() > baselineY) {
-                        baselineY = l.getY();
+                boolean oscuro = UiHostContext.isDarkModeActivo();
+                linePath.setStroke(Color.web(oscuro ? "#F97316" : "#EA580C"));
+                linePath.setStrokeWidth(3.0);
+                linePath.setStrokeLineCap(StrokeLineCap.ROUND);
+                linePath.setStrokeLineJoin(StrokeLineJoin.ROUND);
+
+                fillPath.setStroke(Color.TRANSPARENT);
+                fillPath.setFill(new LinearGradient(
+                        0.0, 0.0, 0.0, 1.0, true, CycleMethod.NO_CYCLE,
+                        new Stop(0.0, oscuro ? Color.rgb(249, 115, 22, 0.20) : Color.rgb(234, 88, 12, 0.20)),
+                        new Stop(1.0, oscuro ? Color.rgb(249, 115, 22, 0.00) : Color.rgb(234, 88, 12, 0.00))
+                ));
+
+                boolean yaSuavizado = linePath.getElements().stream().anyMatch(e -> e instanceof CubicCurveTo);
+                if (yaSuavizado || linePath.getElements().size() < 2) {
+                    continue;
+                }
+
+                List<double[]> puntos = new ArrayList<>();
+                for (PathElement el : linePath.getElements()) {
+                    if (el instanceof MoveTo m) {
+                        puntos.add(new double[]{m.getX(), m.getY()});
+                    } else if (el instanceof LineTo l) {
+                        puntos.add(new double[]{l.getX(), l.getY()});
                     }
                 }
+                if (puntos.size() < 2) {
+                    continue;
+                }
+
+                double baselineY = areaChartVentas.getYAxis().getZeroPosition();
+                if (Double.isNaN(baselineY) || baselineY <= 0.0) {
+                    baselineY = areaChartVentas.getYAxis().getHeight();
+                    for (PathElement el : fillPath.getElements()) {
+                        if (el instanceof LineTo l && l.getY() > baselineY) {
+                            baselineY = l.getY();
+                        }
+                    }
+                }
+
+                List<PathElement> nuevosLineElements = new ArrayList<>();
+                List<PathElement> nuevosFillElements = new ArrayList<>();
+
+                double x0 = puntos.get(0)[0];
+                double y0 = puntos.get(0)[1];
+                nuevosLineElements.add(new MoveTo(x0, y0));
+                nuevosFillElements.add(new MoveTo(x0, y0));
+
+                for (int i = 0; i < puntos.size() - 1; i++) {
+                    double[] p0 = puntos.get(i);
+                    double[] p1 = puntos.get(i + 1);
+                    double dx = (p1[0] - p0[0]) * 0.45;
+
+                    CubicCurveTo bezierLine = new CubicCurveTo(
+                            p0[0] + dx, p0[1],
+                            p1[0] - dx, p1[1],
+                            p1[0], p1[1]
+                    );
+                    CubicCurveTo bezierFill = new CubicCurveTo(
+                            p0[0] + dx, p0[1],
+                            p1[0] - dx, p1[1],
+                            p1[0], p1[1]
+                    );
+                    nuevosLineElements.add(bezierLine);
+                    nuevosFillElements.add(bezierFill);
+                }
+
+                double xLast = puntos.get(puntos.size() - 1)[0];
+                nuevosFillElements.add(new LineTo(xLast, baselineY));
+                nuevosFillElements.add(new LineTo(x0, baselineY));
+                nuevosFillElements.add(new ClosePath());
+
+                linePath.getElements().setAll(nuevosLineElements);
+                fillPath.getElements().setAll(nuevosFillElements);
             }
-
-            List<PathElement> nuevosLineElements = new ArrayList<>();
-            List<PathElement> nuevosFillElements = new ArrayList<>();
-
-            double x0 = puntos.get(0)[0];
-            double y0 = puntos.get(0)[1];
-            nuevosLineElements.add(new MoveTo(x0, y0));
-            nuevosFillElements.add(new MoveTo(x0, y0));
-
-            for (int i = 0; i < puntos.size() - 1; i++) {
-                double[] p0 = puntos.get(i);
-                double[] p1 = puntos.get(i + 1);
-                double dx = (p1[0] - p0[0]) * 0.45;
-
-                CubicCurveTo bezierLine = new CubicCurveTo(
-                        p0[0] + dx, p0[1],
-                        p1[0] - dx, p1[1],
-                        p1[0], p1[1]
-                );
-                CubicCurveTo bezierFill = new CubicCurveTo(
-                        p0[0] + dx, p0[1],
-                        p1[0] - dx, p1[1],
-                        p1[0], p1[1]
-                );
-                nuevosLineElements.add(bezierLine);
-                nuevosFillElements.add(bezierFill);
-            }
-
-            double xLast = puntos.get(puntos.size() - 1)[0];
-            nuevosFillElements.add(new LineTo(xLast, baselineY));
-            nuevosFillElements.add(new LineTo(x0, baselineY));
-            nuevosFillElements.add(new ClosePath());
-
-            linePath.getElements().setAll(nuevosLineElements);
-            fillPath.getElements().setAll(nuevosFillElements);
+        } finally {
+            suavizandoCurva = false;
         }
     }
 
@@ -379,6 +395,7 @@ public class DashboardController implements LifecycleAwareController {
     }
 
     public void cargarMetricasDashboardSincrono() {
+        cargaSeq.incrementAndGet();
         DashboardSnapshot snapshot = construirDashboardSnapshot();
         UiAsyncExecutor.runOnFxIfActive(() -> vistaActiva, () -> aplicarDashboardSnapshot(snapshot));
     }
@@ -438,23 +455,109 @@ public class DashboardController implements LifecycleAwareController {
             );
         }
 
-        if (areaChartVentas != null) {
-            areaChartVentas.getData().clear();
-            XYChart.Series<String, Number> serie = new XYChart.Series<>();
-            serie.setName("Ventas por Hora");
-            for (Map.Entry<String, BigDecimal> entry : s.ventasPorHora().entrySet()) {
-                serie.getData().add(new XYChart.Data<>(entry.getKey(), entry.getValue()));
-            }
-            areaChartVentas.getData().add(serie);
-            areaChartVentas.applyCss();
-            areaChartVentas.layout();
-            suavizarCurvaBezierAreaChart();
-        }
+        actualizarGraficoVentasPorHora(s.ventasPorHora());
 
         itemsVentasMozo.setAll(s.filasMozo());
         itemsRentabilidad.setAll(s.filasRentabilidad());
         renderizarAlertasVencimiento(s.alertasPersonal());
         renderizarAlertasSeguridad(s.seguridadHoy());
+    }
+
+    /**
+     * Reemplaza limpiamente la serie de ventas por hora y fija una escala Y determinista
+     * evitando que el {@link NumberAxis} acumule cotas al refrescar KPIs repetidamente.
+     */
+    void actualizarGraficoVentasPorHora(Map<String, BigDecimal> ventasPorHora) {
+        if (areaChartVentas == null) {
+            return;
+        }
+        Map<String, BigDecimal> datosLimpios = new TreeMap<>();
+        BigDecimal maxMonto = BigDecimal.ZERO;
+        if (ventasPorHora != null) {
+            for (Map.Entry<String, BigDecimal> entry : ventasPorHora.entrySet()) {
+                if (entry.getKey() == null || entry.getKey().isBlank()) {
+                    continue;
+                }
+                BigDecimal valor = entry.getValue() != null && entry.getValue().compareTo(BigDecimal.ZERO) > 0
+                        ? entry.getValue().setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                datosLimpios.put(entry.getKey(), valor);
+                if (valor.compareTo(maxMonto) > 0) {
+                    maxMonto = valor;
+                }
+            }
+        }
+
+        CategoryAxis xAxis = areaChartVentas.getXAxis() instanceof CategoryAxis ca ? ca : null;
+        NumberAxis yAxis = areaChartVentas.getYAxis() instanceof NumberAxis na ? na : null;
+        if (yAxis != null) {
+            yAxis.setAutoRanging(false);
+            yAxis.setLowerBound(0.0);
+        }
+
+        if (datosLimpios.isEmpty() || maxMonto.compareTo(BigDecimal.ZERO) <= 0) {
+            areaChartVentas.getData().clear();
+            if (xAxis != null) {
+                xAxis.setAutoRanging(false);
+                xAxis.setCategories(FXCollections.observableArrayList());
+            }
+            if (yAxis != null) {
+                yAxis.setUpperBound(100.0);
+                yAxis.setTickUnit(20.0);
+            }
+            areaChartVentas.applyCss();
+            areaChartVentas.layout();
+            return;
+        }
+
+        double upperBound = calcularLimiteSuperiorEjeY(maxMonto);
+        if (yAxis != null) {
+            yAxis.setUpperBound(upperBound);
+            yAxis.setTickUnit(upperBound / 5.0);
+        }
+        if (xAxis != null) {
+            xAxis.setAutoRanging(false);
+            xAxis.setCategories(FXCollections.observableArrayList(datosLimpios.keySet()));
+        }
+
+        XYChart.Series<String, Number> serie = new XYChart.Series<>();
+        serie.setName("Ventas por Hora");
+        for (Map.Entry<String, BigDecimal> entry : datosLimpios.entrySet()) {
+            serie.getData().add(ChartDataAdapter.xyPoint(entry.getKey(), entry.getValue()));
+        }
+        areaChartVentas.getData().setAll(serie);
+        areaChartVentas.applyCss();
+        areaChartVentas.layout();
+        suavizarCurvaBezierAreaChart();
+    }
+
+    static double calcularLimiteSuperiorEjeY(BigDecimal maxMonto) {
+        if (maxMonto == null || maxMonto.compareTo(BigDecimal.ZERO) <= 0) {
+            return 100.0;
+        }
+        double raw = maxMonto.doubleValue();
+        double target = Math.max(10.0, raw * 1.15);
+        double magnitude = Math.pow(10.0, Math.floor(Math.log10(target)));
+        double normalized = target / magnitude;
+        double step;
+        if (normalized <= 1.0) {
+            step = 1.0;
+        } else if (normalized <= 2.0) {
+            step = 2.0;
+        } else if (normalized <= 2.5) {
+            step = 2.5;
+        } else if (normalized <= 3.0) {
+            step = 3.0;
+        } else if (normalized <= 4.0) {
+            step = 4.0;
+        } else if (normalized <= 5.0) {
+            step = 5.0;
+        } else if (normalized <= 8.0) {
+            step = 8.0;
+        } else {
+            step = 10.0;
+        }
+        return step * magnitude;
     }
 
     private record DashboardSnapshot(

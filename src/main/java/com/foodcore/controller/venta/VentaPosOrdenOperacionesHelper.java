@@ -452,11 +452,13 @@ public class VentaPosOrdenOperacionesHelper {
                     Alert.AlertType.WARNING);
             return;
         }
+        host.recalcularTotales();
         Pedido p = new Pedido();
         Integer pedidoActivoId = host.getPedidoActivoId();
         p.setIdPedido(pedidoActivoId != null ? pedidoActivoId : SECURE_RANDOM.nextInt(9000) + 1000);
         p.setNumeroMesa(host.getMesaSeleccionadaActual());
         p.setTotal(host.getTotalNetoActual());
+        BigDecimal descuentoAplicado = host.getDescuentoActivo();
 
         List<DetallePedido> detalles = new ArrayList<>();
         for (DetalleVenta dv : itemsVenta) {
@@ -466,7 +468,7 @@ public class VentaPosOrdenOperacionesHelper {
         setBotonDisable(controles.btnPreCuenta(), true);
         UiAsyncExecutor.ejecutarAsync(
             () -> {
-                cobroCoordinator.imprimirPreCuenta(p, detalles);
+                cobroCoordinator.imprimirPreCuenta(p, detalles, descuentoAplicado);
                 return Boolean.TRUE;
             },
             ok -> {

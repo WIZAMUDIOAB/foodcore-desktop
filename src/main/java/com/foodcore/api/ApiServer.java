@@ -31,9 +31,9 @@ import io.javalin.Javalin;
 import io.javalin.http.Context;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
-import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyStore;
 import java.sql.Connection;
 import java.util.Arrays;
@@ -241,7 +241,7 @@ public class ApiServer implements LocalApiEndpointPort {
     }
 
     public static String resolverKeystorePasswordObligatorio() {
-        return resolverKeystorePasswordObligatorio(System::getenv);
+        return ApiTlsConfigurator.resolverKeystorePasswordConRuntime();
     }
 
     static String resolverKeystorePasswordObligatorio(Function<String, String> envReader) {
@@ -250,14 +250,11 @@ public class ApiServer implements LocalApiEndpointPort {
 
     private void servirCertificadoSsl(Context ctx) {
         try {
-            String configuredCert = ApiTlsConfigurator.leerVariableOPropiedad(ENV_CERT_PATH);
-            if (configuredCert != null) {
-                File certFile = new File(configuredCert);
-                if (certFile.exists() && certFile.isFile()) {
-                    ctx.contentType("application/x-x509-ca-cert");
-                    ctx.result(Files.readAllBytes(certFile.toPath()));
-                    return;
-                }
+            Path certPath = tlsConfigurator.resolverRutaCertActiva(tlsConfigurator.resolverRutaKeystoreActiva());
+            if (Files.isRegularFile(certPath)) {
+                ctx.contentType("application/x-x509-ca-cert");
+                ctx.result(Files.readAllBytes(certPath));
+                return;
             }
             if (!tlsConfigurator.servirCertificadoDesdeMemoriaOClasspath(ctx)) {
                 ctx.status(404);
@@ -272,20 +269,7 @@ public class ApiServer implements LocalApiEndpointPort {
         String keystorePassword = resolverKeystorePasswordObligatorio();
         char[] passwordChars = keystorePassword.toCharArray();
         try {
-            KeyStore ks;
-            String configuredPath = ApiTlsConfigurator.leerVariableOPropiedad(ENV_KEYSTORE_PATH);
-            if (configuredPath != null) {
-                File configuredFile = new File(configuredPath);
-                if (!configuredFile.exists() || !configuredFile.isFile()) {
-                    throw new IllegalStateException(
-                            "No se encontró el keystore HTTPS configurado en "
-                            + ENV_KEYSTORE_PATH + ": " + configuredPath
-                    );
-                }
-                ks = KeyStore.getInstance(configuredFile, passwordChars);
-            } else {
-                ks = tlsConfigurator.cargarKeystorePorDefecto(passwordChars);
-            }
+            KeyStore ks = tlsConfigurator.asegurarYCargarKeystore(passwordChars);
             if (ks == null) {
                 LOGGER.warning("No se encontró keystore.jks para SSL HTTPS. El servidor funcionará solo en HTTP.");
                 return null;

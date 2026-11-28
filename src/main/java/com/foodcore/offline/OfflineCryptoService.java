@@ -1,6 +1,7 @@
 package com.foodcore.offline;
 
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.RuntimeConfigStore;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -42,6 +43,18 @@ public final class OfflineCryptoService {
      * Falla explícitamente si falta o está vacía (sin fallback hardcodeado).
      */
     public static String requireKey() {
+        String sysProp = System.getProperty(ENV_OFFLINE_DB_KEY);
+        if (sysProp != null && !sysProp.isBlank()) {
+            return sysProp.trim();
+        }
+        String envVal = System.getenv(ENV_OFFLINE_DB_KEY);
+        if (envVal != null && !envVal.isBlank()) {
+            return envVal.trim();
+        }
+        String runtimeKey = RuntimeConfigStore.getProperty("offline.db.key");
+        if (runtimeKey != null && !runtimeKey.isBlank()) {
+            return runtimeKey;
+        }
         return ConexionBD.resolverValorObligatorio(null, ENV_OFFLINE_DB_KEY, ENV_OFFLINE_DB_KEY);
     }
 

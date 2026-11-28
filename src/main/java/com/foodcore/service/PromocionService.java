@@ -68,6 +68,7 @@ public class PromocionService {
     }
 
     public int crearPromocion(Promocion promo) {
+        validarReglaPromocion(promo);
         try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.crear(conn, promo);
         } catch (SQLException e) {
@@ -76,6 +77,7 @@ public class PromocionService {
     }
 
     public boolean actualizarPromocion(Promocion promo) {
+        validarReglaPromocion(promo);
         try (Connection conn = connectionSupplier.getConnection()) {
             return promocionDAO.actualizar(conn, promo);
         } catch (SQLException e) {
@@ -85,9 +87,47 @@ public class PromocionService {
 
     public boolean cambiarEstado(int idPromocion, boolean activo) {
         try (Connection conn = connectionSupplier.getConnection()) {
+            if (activo) {
+                Optional<Promocion> existente = promocionDAO.buscarPorId(conn, idPromocion);
+                if (existente.isPresent()) {
+                    validarReglaPromocion(existente.get());
+                }
+            }
             return promocionDAO.cambiarEstado(conn, idPromocion, activo);
         } catch (SQLException e) {
             throw new RuntimeException("Error al cambiar estado de promocion: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Valida que la promoción no sea una regla muerta (ej. porcentaje/monto <= 0 o porcentaje > 100%).
+     */
+    public static void validarReglaPromocion(Promocion promo) {
+        if (promo == null) {
+            throw new IllegalArgumentException("La promoción no puede ser nula.");
+        }
+        if (promo.getNombre() == null || promo.getNombre().isBlank()) {
+            throw new IllegalArgumentException("El nombre de la promoción es obligatorio.");
+        }
+        String tipo = promo.getTipoPromocion() != null ? promo.getTipoPromocion().trim() : "";
+        if (tipo.isEmpty()) {
+            throw new IllegalArgumentException("El tipo de promoción es obligatorio.");
+        }
+        BigDecimal valor = promo.getValorDescuento();
+        if ("PORCENTAJE".equalsIgnoreCase(tipo)) {
+            if (valor == null || valor.compareTo(BigDecimal.ZERO) <= 0
+                    || valor.compareTo(new BigDecimal("100")) > 0) {
+                throw new IllegalArgumentException(
+                        "Para promociones de porcentaje, el valor del descuento debe ser mayor a 0% y hasta 100%.");
+            }
+        } else if ("MONTO_FIJO".equalsIgnoreCase(tipo)) {
+            if (valor == null || valor.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(
+                        "Para promociones de monto fijo, el valor del descuento debe ser mayor a S/ 0.00.");
+            }
+        }
+        if (promo.getMontoMinimo() != null && promo.getMontoMinimo().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El monto mínimo de la promoción no puede ser negativo.");
         }
     }
 
@@ -147,6 +187,9 @@ public class PromocionService {
                     }
                 }
             } else if ("PORCENTAJE".equalsIgnoreCase(promo.getTipoPromocion())) {
+                if (promo.getValorDescuento() == null || promo.getValorDescuento().compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
                 BigDecimal porcentaje = promo.getValorDescuento().divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
                 if ("PRODUCTO".equalsIgnoreCase(promo.getAplicaA()) && promo.getIdProductoAplica() != null) {
                     for (DetalleVenta d : items) {
@@ -168,7 +211,8 @@ public class PromocionService {
                     }
                 }
             } else if ("MONTO_FIJO".equalsIgnoreCase(promo.getTipoPromocion())) {
-                if (promo.getMontoMinimo() == null || subtotalTotal.compareTo(promo.getMontoMinimo()) >= 0) {
+                if (promo.getValorDescuento() != null && promo.getValorDescuento().compareTo(BigDecimal.ZERO) > 0
+                        && (promo.getMontoMinimo() == null || subtotalTotal.compareTo(promo.getMontoMinimo()) >= 0)) {
                     desc = promo.getValorDescuento();
                 }
             }

@@ -197,6 +197,12 @@ public class DefaultVentaCobroCoordinator implements VentaCobroCoordinator {
     }
 
     @Override
+    public void imprimirPreCuenta(Pedido pedido, List<DetallePedido> detalles, BigDecimal descuentoPromociones)
+            throws Exception {
+        impresoraSupplier.get().imprimirPreCuenta(pedido, detalles, null, descuentoPromociones, List.of());
+    }
+
+    @Override
     public ValidacionAnulacionSupervisor validarAnulacionSupervisor(String idRaw, String motivo) {
         if (idRaw == null || idRaw.trim().isEmpty()) {
             return new ValidacionAnulacionSupervisor(false, 0, null, "Dato requerido",

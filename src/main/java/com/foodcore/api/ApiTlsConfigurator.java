@@ -1,5 +1,9 @@
 package com.foodcore.api;
 
+import com.foodcore.net.LanNetworkDetector;
+import com.foodcore.util.FoodCorePaths;
+import com.foodcore.util.RuntimeConfigStore;
+import com.foodcore.util.TlsKeystoreManager;
 import io.javalin.http.Context;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -15,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
@@ -36,8 +41,20 @@ final class ApiTlsConfigurator {
         this.certificadoActivo = null;
     }
 
+    static String resolverKeystorePasswordConRuntime() {
+        String configured = leerConfiguracionTls(
+                ApiConstants.ENV_KEYSTORE_PASS,
+                RuntimeConfigStore.KEY_TLS_PASS,
+                System::getenv);
+        return validarPasswordKeystore(configured);
+    }
+
     static String resolverKeystorePasswordObligatorio(Function<String, String> envReader) {
         String configured = leerVariableOPropiedad(ApiConstants.ENV_KEYSTORE_PASS, envReader);
+        return validarPasswordKeystore(configured);
+    }
+
+    private static String validarPasswordKeystore(String configured) {
         if (configured == null || configured.isBlank() || configured.startsWith("${")) {
             throw new IllegalStateException(
                     "Variable de entorno obligatoria no configurada: " + ApiConstants.ENV_KEYSTORE_PASS
@@ -51,6 +68,26 @@ final class ApiTlsConfigurator {
             );
         }
         return configured;
+    }
+
+    static String leerConfiguracionTls(
+            String envName,
+            String runtimeConfigKey,
+            Function<String, String> envReader) {
+        String sysProp = System.getProperty(envName);
+        if (sysProp != null) {
+            String trimmed = sysProp.trim();
+            return trimmed.isEmpty() ? null : trimmed;
+        }
+        String envVal = envReader != null ? envReader.apply(envName) : null;
+        if (envVal != null) {
+            String trimmed = envVal.trim();
+            return trimmed.isEmpty() ? null : trimmed;
+        }
+        if (RuntimeConfigStore.isLoaded() && runtimeConfigKey != null) {
+            return RuntimeConfigStore.getProperty(runtimeConfigKey);
+        }
+        return null;
     }
 
     static String leerVariableOPropiedad(String name) {
@@ -80,8 +117,42 @@ final class ApiTlsConfigurator {
         ServerConnector sslConnector = new ServerConnector(server,
                 new SslConnectionFactory(sslContextFactory, HttpVersion.HTTP_1_1.asString()),
                 new HttpConnectionFactory(httpsConfig));
+        sslConnector.setHost("0.0.0.0");
         sslConnector.setPort(httpsPort);
         return sslConnector;
+    }
+
+    KeyStore asegurarYCargarKeystore(char[] passwordChars) throws IOException, GeneralSecurityException {
+        Path keystorePath = resolverRutaKeystoreActiva();
+        Path certPath = resolverRutaCertActiva(keystorePath);
+        String lanIp = LanNetworkDetector.detectarIpLanPrincipal();
+        return TlsKeystoreManager.ensureKeystoreReady(keystorePath, certPath, passwordChars, lanIp);
+    }
+
+    Path resolverRutaKeystoreActiva() {
+        String configuredPath = leerConfiguracionTls(
+                ApiConstants.ENV_KEYSTORE_PATH,
+                RuntimeConfigStore.KEY_TLS_KEYSTORE_PATH,
+                System::getenv);
+        if (configuredPath != null) {
+            return Path.of(configuredPath).toAbsolutePath().normalize();
+        }
+        return FoodCorePaths.keystoreFile().toAbsolutePath().normalize();
+    }
+
+    Path resolverRutaCertActiva(Path keystorePath) {
+        String configuredCert = leerConfiguracionTls(
+                ApiConstants.ENV_CERT_PATH,
+                RuntimeConfigStore.KEY_TLS_CERT_PATH,
+                System::getenv);
+        if (configuredCert != null) {
+            return Path.of(configuredCert).toAbsolutePath().normalize();
+        }
+        Path parent = keystorePath != null ? keystorePath.getParent() : null;
+        if (parent != null) {
+            return parent.resolve("foodcore.cer");
+        }
+        return FoodCorePaths.certFile().toAbsolutePath().normalize();
     }
 
     SslContextFactory.Server construirDesdeKeystore(KeyStore ks, String keystorePassword) {
@@ -111,6 +182,12 @@ final class ApiTlsConfigurator {
         if (certEnMemoria != null && certEnMemoria.length > 0) {
             ctx.contentType("application/x-x509-ca-cert");
             ctx.result(certEnMemoria);
+            return true;
+        }
+        Path defaultCert = FoodCorePaths.certFile();
+        if (Files.isRegularFile(defaultCert)) {
+            ctx.contentType("application/x-x509-ca-cert");
+            ctx.result(Files.readAllBytes(defaultCert));
             return true;
         }
         try (InputStream is = ApiTlsConfigurator.class.getResourceAsStream("/foodcore.cer")) {

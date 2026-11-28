@@ -5,6 +5,7 @@ import com.foodcore.model.DetallePedido;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Pedido;
 import com.foodcore.service.ImpresoraTermicaService;
+import com.foodcore.service.PromocionService;
 import com.foodcore.service.SalonService;
 import com.foodcore.service.ReservasService;
 import com.foodcore.model.ReservaMesa;
@@ -59,24 +60,49 @@ public class SalonMesasController {
     private final SalonService salonService;
     private final ReservasService reservasService;
     private final ImpresoraTermicaService impresoraService;
+    private final PromocionService promocionService;
     private final Map<String, Pedido> pedidosActivosPorMesa = new HashMap<>();
     private final Map<String, ReservaMesa> reservasProximasPorMesa = new HashMap<>();
 
+    public record LiquidacionMesa(
+            List<DetalleVenta> itemsParaFacturar,
+            BigDecimal subtotalBruto,
+            BigDecimal descuentoPromociones,
+            BigDecimal totalNeto,
+            List<String> promocionesAplicadas) {
+    }
+
     private record DatosSalon(Map<String, Pedido> pedidosActivos, Map<String, ReservaMesa> reservasProximas) {
+    }
+
+    private record PreCuentaMesa(
+            Pedido pedidoActualizado,
+            List<DetallePedido> detalles,
+            LiquidacionMesa liquidacion) {
     }
 
     public SalonMesasController() {
         this(AppContainer.getDefault().resolve(SalonService.class),
                 AppContainer.getDefault().resolve(ReservasService.class),
-                AppContainer.getDefault().resolve(ImpresoraTermicaService.class));
+                AppContainer.getDefault().resolve(ImpresoraTermicaService.class),
+                AppContainer.getDefault().resolve(PromocionService.class));
     }
 
     public SalonMesasController(SalonService salonService,
                                 ReservasService reservasService,
                                 ImpresoraTermicaService impresoraService) {
+        this(salonService, reservasService, impresoraService,
+                AppContainer.getDefault().resolve(PromocionService.class));
+    }
+
+    public SalonMesasController(SalonService salonService,
+                                ReservasService reservasService,
+                                ImpresoraTermicaService impresoraService,
+                                PromocionService promocionService) {
         this.salonService = java.util.Objects.requireNonNull(salonService, "salonService");
         this.reservasService = java.util.Objects.requireNonNull(reservasService, "reservasService");
         this.impresoraService = java.util.Objects.requireNonNull(impresoraService, "impresoraService");
+        this.promocionService = java.util.Objects.requireNonNull(promocionService, "promocionService");
     }
 
     @FXML
@@ -390,13 +416,31 @@ public class SalonMesasController {
 
     public void emitirPreCuentaMesa(String mesa, Pedido pedido) {
         UiAsyncExecutor.ejecutarAsync(
-            () -> salonService.listarDetallesPedido(pedido.getIdPedido()),
-            detalles -> {
+            () -> {
+                List<DetallePedido> detalles = salonService.listarDetallesPedido(pedido.getIdPedido());
                 if (detalles.isEmpty()) {
+                    return new PreCuentaMesa(pedido, List.of(), null);
+                }
+                LiquidacionMesa liq = calcularLiquidacionMesaConPromociones(pedido, detalles);
+                Pedido pedidoPreCuenta = new Pedido();
+                pedidoPreCuenta.setIdPedido(pedido.getIdPedido());
+                pedidoPreCuenta.setNumeroMesa(pedido.getNumeroMesa());
+                pedidoPreCuenta.setFechaHora(pedido.getFechaHora());
+                pedidoPreCuenta.setClienteNombre(pedido.getClienteNombre());
+                pedidoPreCuenta.setTotal(liq.totalNeto());
+                return new PreCuentaMesa(pedidoPreCuenta, detalles, liq);
+            },
+            res -> {
+                if (res.detalles().isEmpty()) {
                     ToastService.mostrarAdvertencia("La comanda no tiene platos registrados.");
                     return;
                 }
-                impresoraService.imprimirPreCuenta(pedido, detalles, null);
+                impresoraService.imprimirPreCuenta(
+                        res.pedidoActualizado(),
+                        res.detalles(),
+                        null,
+                        res.liquidacion().descuentoPromociones(),
+                        res.liquidacion().promocionesAplicadas());
                 ToastService.mostrarExito(
                         "Pre-cuenta emitida para Mesa " + mesa + " (Comanda #" + pedido.getIdPedido() + ").");
             },
@@ -457,28 +501,59 @@ public class SalonMesasController {
         }
     }
 
+    LiquidacionMesa calcularLiquidacionMesaConPromociones(Pedido pedido, List<DetallePedido> detallesPed) {
+        List<DetalleVenta> itemsParaFacturar = new ArrayList<>();
+        BigDecimal bruto = BigDecimal.ZERO;
+        if (detallesPed != null) {
+            for (DetallePedido dp : detallesPed) {
+                BigDecimal sub = dp.getSubtotal() != null
+                        ? dp.getSubtotal().setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                DetalleVenta dv = new DetalleVenta(
+                    0,
+                    0,
+                    dp.getIdProducto(),
+                    dp.getCantidad(),
+                    dp.getPrecioUnitario(),
+                    sub
+                );
+                dv.setNombreProducto(dp.getNombreProducto());
+                dv.setNotasPreparacion(dp.getNotasPreparacion());
+                itemsParaFacturar.add(dv);
+                bruto = bruto.add(sub);
+            }
+        }
+        if (bruto.compareTo(BigDecimal.ZERO) <= 0 && pedido != null && pedido.getTotal() != null) {
+            bruto = pedido.getTotal().setScale(2, RoundingMode.HALF_UP);
+        }
+        PromocionService.ResultadoEvaluacion eval = promocionService.evaluarPromociones(itemsParaFacturar, bruto);
+        BigDecimal descuento = eval.tieneDescuento()
+                ? eval.getDescuentoTotal().setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalNeto = eval.getTotalFinal() != null
+                ? eval.getTotalFinal().setScale(2, RoundingMode.HALF_UP)
+                : bruto.subtract(descuento).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        return new LiquidacionMesa(
+                List.copyOf(itemsParaFacturar),
+                bruto.setScale(2, RoundingMode.HALF_UP),
+                descuento,
+                totalNeto,
+                eval.getPromocionesAplicadas());
+    }
+
     private void abrirLiquidacionFiscalMesa(String mesa, Pedido pedido) {
         UiAsyncExecutor.ejecutarAsync(
-            () -> salonService.listarDetallesPedido(pedido.getIdPedido()),
-            detallesPed -> {
+            () -> {
+                List<DetallePedido> detallesPed = salonService.listarDetallesPedido(pedido.getIdPedido());
                 if (detallesPed.isEmpty()) {
+                    return null;
+                }
+                return calcularLiquidacionMesaConPromociones(pedido, detallesPed);
+            },
+            liq -> {
+                if (liq == null || liq.itemsParaFacturar().isEmpty()) {
                     ToastService.mostrarAdvertencia("El pedido no contiene ítems para facturar.");
                     return;
-                }
-
-                List<DetalleVenta> itemsParaFacturar = new ArrayList<>();
-                for (DetallePedido dp : detallesPed) {
-                    DetalleVenta dv = new DetalleVenta(
-                        0,
-                        0,
-                        dp.getIdProducto(),
-                        dp.getCantidad(),
-                        dp.getPrecioUnitario(),
-                        dp.getSubtotal()
-                    );
-                    dv.setNombreProducto(dp.getNombreProducto());
-                    dv.setNotasPreparacion(dp.getNotasPreparacion());
-                    itemsParaFacturar.add(dv);
                 }
 
                 try {
@@ -488,8 +563,15 @@ public class SalonMesasController {
 
                     CobroModalController ctrl = loader.getController();
                     ctrl.setIdPedidoAsociado(pedido.getIdPedido());
-                    ctrl.initData(pedido.getTotal(), "EFECTIVO", itemsParaFacturar, () ->
-                        UiAsyncExecutor.ejecutarVoidAsync(
+                    ctrl.initData(
+                        liq.totalNeto(),
+                        liq.descuentoPromociones(),
+                        BigDecimal.ZERO,
+                        0,
+                        null,
+                        "EFECTIVO",
+                        new ArrayList<>(liq.itemsParaFacturar()),
+                        () -> UiAsyncExecutor.ejecutarVoidAsync(
                             () -> salonService.liberarMesas(pedido.getIdPedido()),
                             this::cargarMesas,
                             ex -> {
