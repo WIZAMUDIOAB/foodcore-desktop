@@ -3,6 +3,7 @@ package com.foodcore.config;
 import com.foodcore.util.FoodCorePaths;
 import com.foodcore.util.RuntimeConfigStore;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,12 +21,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FoodCorePathsAndLockUnitTest {
 
+    private String prevDataDir;
+    private String prevLogDir;
+
+    @BeforeEach
+    void guardarPropiedades() {
+        prevDataDir = System.getProperty(FoodCorePaths.PROP_DATA_DIR);
+        prevLogDir = System.getProperty(LoggingBootstrap.PROP_LOG_DIR);
+    }
+
     @AfterEach
     void limpiarConfig() {
         SingleInstanceLock.releaseGlobal();
         RuntimeConfigStore.clear();
-        System.clearProperty(FoodCorePaths.PROP_DATA_DIR);
-        System.clearProperty(LoggingBootstrap.PROP_LOG_DIR);
+        restaurar(FoodCorePaths.PROP_DATA_DIR, prevDataDir);
+        restaurar(LoggingBootstrap.PROP_LOG_DIR, prevLogDir);
+    }
+
+    private static void restaurar(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
     }
 
     @Test
@@ -137,8 +155,12 @@ class FoodCorePathsAndLockUnitTest {
         Path resolvedDefault = LoggingBootstrap.configureLogDirectory();
         assertEquals(tempDir.resolve("logs").toAbsolutePath().normalize(), resolvedDefault);
 
+        // Restaurar directorio real antes de inicializar el LoggerContext singleton de SLF4J/Logback
+        restaurar(FoodCorePaths.PROP_DATA_DIR, prevDataDir);
+        restaurar(LoggingBootstrap.PROP_LOG_DIR, prevLogDir);
+        Path activeLogs = LoggingBootstrap.configureLogDirectory();
         LoggingBootstrap.installBridge();
         LoggingBootstrap.installBridge();
-        assertEquals(resolvedDefault.toString(), System.getProperty(LoggingBootstrap.PROP_LOG_DIR));
+        assertEquals(activeLogs.toString(), System.getProperty(LoggingBootstrap.PROP_LOG_DIR));
     }
 }
