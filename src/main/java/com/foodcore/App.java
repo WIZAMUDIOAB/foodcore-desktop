@@ -3,10 +3,16 @@ package com.foodcore;
 import atlantafx.base.theme.PrimerLight;
 import com.foodcore.api.ApiServer;
 import com.foodcore.config.AppContainer;
+import com.foodcore.config.EmbeddedDatabaseManager;
 import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
+import com.foodcore.config.SingleInstanceLock;
+import com.foodcore.config.ZeroConfigBootstrap;
+import com.foodcore.controller.ExternalDbWizardDialog;
 import com.foodcore.controller.SplashController;
+import com.foodcore.controller.StartupErrorDialog;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.FoodCorePaths;
 import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
 import com.foodcore.util.UiHostContext;
@@ -49,7 +55,7 @@ public class App extends Application {
 
     private static final Logger LOGGER = Logger.getLogger(App.class.getName());
     private static final String PREF_KEY_DARK_MODE = "foodcore.ui.darkMode";
-    private static final java.time.Duration BOOTSTRAP_TIMEOUT_DEFAULT = java.time.Duration.ofSeconds(60);
+    private static final java.time.Duration BOOTSTRAP_TIMEOUT_DEFAULT = java.time.Duration.ofSeconds(120);
     private static final AtomicBoolean SHUTDOWN_HOOK_REGISTRADO = new AtomicBoolean(false);
     private static Stage primaryStage;
     private static volatile boolean darkModeActivo = leerPreferenciaModoOscuro();
@@ -86,8 +92,47 @@ public class App extends Application {
         stage.setMaximized(true);
         stage.show();
 
+        if (!EmbeddedDatabaseManager.getInstance().isEmbeddedMysqlAvailable()
+                && !ZeroConfigBootstrap.hasValidDatabaseConfig()) {
+            try {
+                ZeroConfigBootstrap.ensureBaseConfig();
+                boolean configurado = ExternalDbWizardDialog.showAndWaitFromBackground();
+                if (!configurado) {
+                    splash.spinner().setVisible(false);
+                    splash.spinner().setManaged(false);
+                    String msg = "Configuración de base de datos MySQL cancelada por el usuario.";
+                    splash.statusLabel().setText(msg);
+                    StartupErrorDialog.showFatalError(
+                            "Configuración requerida",
+                            "No se configuró una base de datos MySQL",
+                            msg,
+                            FoodCorePaths.logFile(),
+                            null
+                    );
+                    return;
+                }
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (IOException | java.security.GeneralSecurityException | RuntimeException ex) {
+                LOGGER.log(Level.SEVERE, "Error preparando configuración inicial", ex);
+                StartupErrorDialog.showFatalError(
+                        "Error al iniciar FoodCore ERP",
+                        "No se pudo preparar la configuración inicial",
+                        ex.getMessage(),
+                        FoodCorePaths.logFile(),
+                        ex
+                );
+                return;
+            }
+        }
+
         Task<Void> bootstrapTask = crearBootstrapTask(
             () -> {
+                ZeroConfigBootstrap.ensureBaseConfig();
+                if (EmbeddedDatabaseManager.getInstance().isEmbeddedMysqlAvailable()) {
+                    EmbeddedDatabaseManager.getInstance().ensureReady();
+                }
                 ConexionBD.validarVariablesEntornoObligatorias();
                 FlywayMigrator.migrateOnBootstrap();
             },
@@ -122,6 +167,13 @@ public class App extends Application {
                 ? cause.getMessage()
                 : "Error inesperado al inicializar servicios.";
             splash.statusLabel().setText("No se pudo iniciar FoodCore ERP: " + detail);
+            StartupErrorDialog.showFatalError(
+                    "Error al iniciar FoodCore ERP",
+                    "No se pudieron inicializar los servicios de base de datos o red",
+                    detail,
+                    FoodCorePaths.logFile(),
+                    cause
+            );
         });
 
         UiAsyncExecutor.ejecutar(bootstrapTask);
@@ -488,9 +540,15 @@ public class App extends Application {
         AppContainer.getDefault().close();
         try {
             ConexionBD.closePool();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Aviso al cerrar pool HikariCP durante el cierre", e);
         }
+        try {
+            EmbeddedDatabaseManager.getInstance().stop();
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener MySQL embebido durante el cierre", e);
+        }
+        SingleInstanceLock.releaseGlobal();
     }
 
     @Override

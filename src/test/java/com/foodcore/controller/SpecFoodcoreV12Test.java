@@ -186,8 +186,9 @@ class SpecFoodcoreV12Test {
 
         MenuController menuCtrl = menuCtrlRef.get();
         String rutaRelativaFoto = menuCtrl.copiarImagenAUploads(tempImg);
-        archivoUploadCreado = Path.of(rutaRelativaFoto);
+        archivoUploadCreado = MenuController.resolverImagenPlatilloSegura(rutaRelativaFoto);
         assertTrue(rutaRelativaFoto.startsWith("uploads/platillos/"));
+        assertNotNull(archivoUploadCreado);
         assertTrue(Files.isRegularFile(archivoUploadCreado));
 
         Producto burgerFoto = menuCtrl.guardarPlatilloEnBD(

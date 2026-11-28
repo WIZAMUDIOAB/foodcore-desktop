@@ -5,6 +5,7 @@ import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.dao.impl.ComboDAOImpl;
 import com.foodcore.dao.impl.ProductoPersonalizacionDAOImpl;
 import com.foodcore.model.Producto;
+import com.foodcore.net.LanNetworkDetector;
 import com.foodcore.util.ConexionBD;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -37,39 +38,27 @@ public class MenuQrService {
     }
 
     /**
-     * Retorna dinámicamente la IP de red local del servidor para acceso desde smartphones (v4.3.2).
+     * Retorna dinámicamente la IP física de red local (RFC 1918) del servidor para acceso desde smartphones.
      */
     public static String obtenerIpServidor() {
-        try {
-            java.net.InetAddress localHost = java.net.InetAddress.getLocalHost();
-            String host = localHost.getHostAddress();
-            if (host != null && !host.equals("127.0.0.1") && !host.startsWith("127.")) {
-                return host;
-            }
-            java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
-            while (interfaces.hasMoreElements()) {
-                java.net.NetworkInterface iface = interfaces.nextElement();
-                if (iface.isLoopback() || !iface.isUp()) {
-                    continue;
-                }
-                java.util.Enumeration<java.net.InetAddress> addresses = iface.getInetAddresses();
-                while (addresses.hasMoreElements()) {
-                    java.net.InetAddress addr = addresses.nextElement();
-                    if (addr instanceof java.net.Inet4Address && !addr.isLoopbackAddress()) {
-                        return addr.getHostAddress();
-                    }
-                }
-            }
-            return host != null ? host : "127.0.0.1";
-        } catch (Exception e) {
-            return "127.0.0.1";
-        }
+        return LanNetworkDetector.detectarIpLanPrincipal();
     }
 
     /**
      * Construye la URL de red oficial para acceder al Menú Digital desde smartphones (v4.3.2).
      */
     public static String construirUrlMenuDigital(int puertoHttps) {
+        return construirUrlMenuDigitalConIp(null, puertoHttps);
+    }
+
+    /**
+     * Construye la URL de Menú Digital usando una IP LAN seleccionada manualmente en UI
+     * o priorizando el túnel público cuando no se fuerza una interfaz local específica.
+     */
+    public static String construirUrlMenuDigitalConIp(String ipSeleccionada, int puertoHttps) {
+        if (ipSeleccionada != null && !ipSeleccionada.isBlank()) {
+            return "https://" + ipSeleccionada.trim() + ":" + puertoHttps + "/api/public/menu-digital";
+        }
         String urlTunel = TunnelService.construirUrlPublicaEndpoint("/api/public/menu-digital");
         if (!urlTunel.isBlank()) {
             return urlTunel;

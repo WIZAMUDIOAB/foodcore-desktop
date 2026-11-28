@@ -59,6 +59,7 @@ final class ApiRouteRegistrar {
 
         config.jetty.addConnector((server, httpConfig) -> {
             ServerConnector httpConnector = new ServerConnector(server, new HttpConnectionFactory(httpConfig));
+            httpConnector.setHost("0.0.0.0");
             httpConnector.setPort(httpPort);
             return httpConnector;
         });
@@ -144,6 +145,8 @@ final class ApiRouteRegistrar {
     }
 
     static void registrarRutasPwaYCertificado(JavalinConfig config, Consumer<Context> sslCertHandler) {
+        config.routes.get("/mozo", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/index.html"));
+        config.routes.get("/mozo/", ctx -> PublicMenuServerHelper.servirPwaHtmlConBase(ctx, "pwa/index.html", "/"));
         config.routes.get("/kds", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/kds/index.html"));
         config.routes.get("/kds/", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/kds/index.html"));
         config.routes.get("/dashboard", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/dashboard/index.html"));

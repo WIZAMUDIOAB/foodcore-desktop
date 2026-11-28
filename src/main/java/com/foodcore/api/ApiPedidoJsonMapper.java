@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foodcore.model.DetallePedido;
 import com.foodcore.model.Pedido;
 import com.foodcore.model.Producto;
+import com.foodcore.util.FoodCorePaths;
 import io.javalin.http.Context;
 
 import java.io.IOException;
@@ -30,7 +31,8 @@ final class ApiPedidoJsonMapper {
 
     private static final Logger LOGGER = Logger.getLogger(ApiPedidoJsonMapper.class.getName());
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
-    static final Path UPLOADS_PLATILLOS_DIR = Path.of("uploads", "platillos");
+    static final Path UPLOADS_PLATILLOS_DIR = FoodCorePaths.uploadsPlatillosDir();
+    static final Path UPLOADS_PLATILLOS_FALLBACK_DIR = Path.of("uploads", "platillos");
     private static final Set<String> EXTENSIONES_IMAGEN_PERMITIDAS = Set.of(".png", ".jpg", ".jpeg", ".webp");
 
     private ApiPedidoJsonMapper() {

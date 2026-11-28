@@ -2,6 +2,7 @@ package com.foodcore.api;
 
 import com.foodcore.api.security.ApiSecurityFilter;
 import com.foodcore.api.security.CorsPolicy;
+import com.foodcore.net.LanNetworkDetector;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.staticfiles.Location;
@@ -12,6 +13,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -30,6 +32,14 @@ final class PublicMenuServerHelper {
             + "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
     private PublicMenuServerHelper() {
+    }
+
+    static String detectarIpLanPrincipal() {
+        return LanNetworkDetector.detectarIpLanPrincipal();
+    }
+
+    static List<LanNetworkDetector.NetworkCandidate> detectarCandidatosLan() {
+        return LanNetworkDetector.detectarCandidatosLan();
     }
 
     static int leerPuertoPublicoMenuConfigurado() {
@@ -155,24 +165,37 @@ final class PublicMenuServerHelper {
     }
 
     static void servirPwaHtml(Context ctx, String ruta) {
+        servirPwaHtmlConBase(ctx, ruta, null);
+    }
+
+    static void servirPwaHtmlConBase(Context ctx, String ruta, String baseHref) {
         try {
-            File f = new File(ruta);
-            if (f.exists()) {
-                ctx.contentType("text/html; charset=UTF-8");
-                ctx.result(Files.readString(f.toPath(), StandardCharsets.UTF_8));
+            String html = leerRecursoPwaHtml(ruta);
+            if (html == null) {
+                ctx.status(404).result("PWA no encontrada: " + ruta);
                 return;
             }
-            try (InputStream is = PublicMenuServerHelper.class.getResourceAsStream("/" + ruta)) {
-                if (is != null) {
-                    ctx.contentType("text/html; charset=UTF-8");
-                    ctx.result(new String(is.readAllBytes(), StandardCharsets.UTF_8));
-                    return;
-                }
+            if (baseHref != null && !baseHref.isBlank() && html.contains("<head>") && !html.contains("<base ")) {
+                html = html.replaceFirst("<head>", "<head>\n  <base href=\"" + baseHref + "\" />");
             }
-            ctx.status(404).result("PWA no encontrada: " + ruta);
+            ctx.contentType("text/html; charset=UTF-8");
+            ctx.result(html);
         } catch (Exception e) {
             LOGGER.log(Level.FINE, "Error sirviendo " + ruta, e);
             ctx.status(500).result("Error interno sirviendo PWA");
         }
+    }
+
+    private static String leerRecursoPwaHtml(String ruta) throws Exception {
+        File f = new File(ruta);
+        if (f.exists()) {
+            return Files.readString(f.toPath(), StandardCharsets.UTF_8);
+        }
+        try (InputStream is = PublicMenuServerHelper.class.getResourceAsStream("/" + ruta)) {
+            if (is != null) {
+                return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        return null;
     }
 }

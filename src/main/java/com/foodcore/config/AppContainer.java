@@ -133,6 +133,7 @@ import com.foodcore.events.OutboxRepository;
 import com.foodcore.net.ServidorSockets;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
+import com.foodcore.util.FoodCorePaths;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXMLLoader;
 import javafx.util.Callback;
@@ -140,7 +141,6 @@ import javafx.util.Callback;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -290,7 +290,7 @@ public final class AppContainer implements AutoCloseable {
         reg.put(TotpService.class, totpService);
         reg.put(TerminalAuthService.class, new TerminalAuthService(encriptador, null, terminalDAO));
         reg.put(ImpresoraTermicaService.class, new ImpresoraTermicaService(
-                autorizacionService, Paths.get("logs", "tickets_emitidos.log"), configImpresoraDAO));
+                autorizacionService, FoodCorePaths.logsDir().resolve("tickets_emitidos.log"), configImpresoraDAO));
 
         // Servicios compartidos
         AuditoriaConsultaService auditoriaConsultaService = new AuditoriaConsultaService(auditoriaDAO);
@@ -318,7 +318,7 @@ public final class AppContainer implements AutoCloseable {
         PlanillaService planillaService =
                 new PlanillaServiceImpl(expedienteUsuarioDAO, movimientoPagoDAO, cierreContableService);
         ExpedienteEmpleadoService expedienteService = new ExpedienteEmpleadoServiceImpl(
-                expedienteUsuarioDAO, documentoEmpleadoDAO, Paths.get("uploads", "expedientes"));
+                expedienteUsuarioDAO, documentoEmpleadoDAO, FoodCorePaths.uploadsExpedientesDir());
         AusenciasVacacionesService ausenciasService =
                 new AusenciasVacacionesServiceImpl(tx, solicitudAusenciaDAO, vacacionesDAO, expedienteUsuarioDAO);
 
