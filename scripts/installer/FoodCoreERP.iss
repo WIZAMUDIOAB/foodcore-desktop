@@ -46,15 +46,43 @@ Name: "{group}\Desinstalar FoodCore ERP"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\FoodCore ERP"; Filename: "{app}\FoodCoreERP.exe"; Tasks: desktopicon
 
 [Run]
+; Limpiar posibles bloqueos automáticos previos de Windows Firewall en perfil Público
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCoreERP"" profile=public"; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Java(TM) Platform SE binary"" profile=public"; Flags: runhidden waituntilterminated
+
+; Reglas por puerto TCP (cualquier perfil de red)
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP HTTP (8080)"""; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP HTTP (8080)"" dir=in action=allow protocol=TCP localport=8080 profile=any"; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP HTTPS (8443)"""; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP HTTPS (8443)"" dir=in action=allow protocol=TCP localport=8443 profile=any"; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP KDS Socket (9090)"""; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP KDS Socket (9090)"" dir=in action=allow protocol=TCP localport=9090 profile=any"; Flags: runhidden waituntilterminated
+
+; Reglas explícitas por programa (FoodCoreERP.exe y runtime Java embebido)
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP App (FoodCoreERP.exe)"""; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP App (FoodCoreERP.exe)"" dir=in action=allow program=""{app}\FoodCoreERP.exe"" profile=any"; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP Java Runtime (javaw.exe)"""; Flags: runhidden waituntilterminated; Check: ExisteRuntimeJavaw
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP Java Runtime (javaw.exe)"" dir=in action=allow program=""{app}\runtime\bin\javaw.exe"" profile=any"; Flags: runhidden waituntilterminated; Check: ExisteRuntimeJavaw
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP Java CLI (java.exe)"""; Flags: runhidden waituntilterminated; Check: ExisteRuntimeJava
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""FoodCore ERP Java CLI (java.exe)"" dir=in action=allow program=""{app}\runtime\bin\java.exe"" profile=any"; Flags: runhidden waituntilterminated; Check: ExisteRuntimeJava
+
 Filename: "{app}\FoodCoreERP.exe"; Description: "Iniciar FoodCore ERP"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP HTTP (8080)"""; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP HTTPS (8443)"""; Flags: runhidden waituntilterminated
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP KDS Socket (9090)"""; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP App (FoodCoreERP.exe)"""; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP Java Runtime (javaw.exe)"""; Flags: runhidden waituntilterminated
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""FoodCore ERP Java CLI (java.exe)"""; Flags: runhidden waituntilterminated
+
+[Code]
+function ExisteRuntimeJavaw: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\runtime\bin\javaw.exe'));
+end;
+
+function ExisteRuntimeJava: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\runtime\bin\java.exe'));
+end;
