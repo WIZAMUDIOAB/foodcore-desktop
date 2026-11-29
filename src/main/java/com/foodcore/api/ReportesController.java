@@ -92,19 +92,29 @@ public class ReportesController {
         int mesasOcupadas = 0;
         int mesasTotales = 12;
         boolean bdConsultada = false;
+        BigDecimal variacionVentasPct = null;
+        BigDecimal variacionTicketPct = null;
         RangoDia rango = calcularRangoDiaLima(clock);
 
         try (Connection conn = connectionSupplier.getConnection()) {
             if (conn != null) {
                 bdConsultada = true;
                 DashboardDiaKpiDTO dto = reporteDAO.obtenerKpisDia(conn, rango.inicio(), rango.finExclusivo());
-                totalVentas = normalizarMoneda(dto.totalVentas());
-                transacciones = dto.transacciones();
-                ticketPromedio = normalizarMoneda(dto.ticketPromedio());
-                platoTop = dto.platoTop() != null ? dto.platoTop() : "";
-                platoTopCant = dto.platoTopUnidades();
-                mesasOcupadas = dto.mesasOcupadas();
-                mesasTotales = dto.mesasTotales() > 0 ? dto.mesasTotales() : 12;
+                if (dto != null) {
+                    totalVentas = normalizarMoneda(dto.totalVentas());
+                    transacciones = dto.transacciones();
+                    ticketPromedio = normalizarMoneda(dto.ticketPromedio());
+                    platoTop = dto.platoTop() != null ? dto.platoTop() : "";
+                    platoTopCant = dto.platoTopUnidades();
+                    mesasOcupadas = dto.mesasOcupadas();
+                    mesasTotales = dto.mesasTotales() > 0 ? dto.mesasTotales() : 12;
+                }
+                DashboardDiaKpiDTO dtoAyer = reporteDAO.obtenerKpisDia(
+                        conn, rango.inicio().minusDays(1), rango.inicio());
+                if (dtoAyer != null) {
+                    variacionVentasPct = calcularVariacionPct(totalVentas, dtoAyer.totalVentas());
+                    variacionTicketPct = calcularVariacionPct(ticketPromedio, dtoAyer.ticketPromedio());
+                }
             }
         } catch (SQLException | RuntimeException e) {
             LOGGER.log(Level.FINE, "Aviso consultando KPIs del día en BD", e);
@@ -128,8 +138,27 @@ public class ReportesController {
         resp.put("mesas_ocupadas", mesasOcupadas);
         resp.put("mesas_totales", mesasTotales);
         resp.put("mesas_libres", Math.max(0, mesasTotales - mesasOcupadas));
+        if (variacionVentasPct != null) {
+            resp.put("variacion_ventas_pct", variacionVentasPct);
+        } else {
+            resp.putNull("variacion_ventas_pct");
+        }
+        if (variacionTicketPct != null) {
+            resp.put("variacion_ticket_pct", variacionTicketPct);
+        } else {
+            resp.putNull("variacion_ticket_pct");
+        }
 
         ctx.status(200).contentType("application/json; charset=UTF-8").result(resp.toString());
+    }
+
+    private static BigDecimal calcularVariacionPct(BigDecimal actual, BigDecimal anterior) {
+        if (actual == null || anterior == null || anterior.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return actual.subtract(anterior)
+                .multiply(new BigDecimal("100"))
+                .divide(anterior, 1, RoundingMode.HALF_UP);
     }
 
     public void handleDashboardVentasPorHora(Context ctx) {

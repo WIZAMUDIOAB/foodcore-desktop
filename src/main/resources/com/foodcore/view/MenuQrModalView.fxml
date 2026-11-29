@@ -6,52 +6,87 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox alignment="CENTER" prefHeight="580.0" prefWidth="500.0" spacing="0.0" styleClass="card, modal-card" stylesheets="@../../../css/foodcore.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodcore.controller.MenuQrModalController">
+<VBox alignment="CENTER" prefHeight="680.0" prefWidth="600.0" spacing="0.0" styleClass="card, modal-card" stylesheets="@../../../css/foodcore.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodcore.controller.MenuQrModalController">
+
+    <fx:define>
+        <ToggleGroup fx:id="tgCanalAcceso" />
+    </fx:define>
 
     <!-- Header Modal -->
     <VBox spacing="4.0" styleClass="modal-header">
-        <padding><Insets top="24.0" right="24.0" bottom="16.0" left="24.0" /></padding>
+        <padding><Insets top="20.0" right="24.0" bottom="14.0" left="24.0" /></padding>
         <HBox alignment="CENTER_LEFT" spacing="8.0">
-            <Label styleClass="h2" text="Menú Digital QR Dinámico" />
-            <Label styleClass="badge-pill-success" text="ZXING 3.5" />
+            <Label styleClass="h2" text="Centro de Accesos QR &amp; Móvil" />
+            <Label styleClass="badge-pill-success" text="v5.9.0" />
         </HBox>
-        <Label styleClass="text-secondary" text="Escanee con cualquier smartphone para ver la carta actualizada" />
+        <Label styleClass="text-secondary" text="Genere códigos QR y enlaces rápidos para clientes, mozos, gerencia y cocina KDS" />
     </VBox>
 
     <!-- BODY -->
     <ScrollPane fitToWidth="true" styleClass="edge-to-edge" VBox.vgrow="ALWAYS">
         <content>
-            <VBox alignment="CENTER" spacing="16.0" styleClass="modal-body">
-                <padding><Insets top="0.0" right="24.0" bottom="24.0" left="24.0" /></padding>
+            <VBox alignment="CENTER" spacing="14.0" styleClass="modal-body">
+                <padding><Insets top="4.0" right="24.0" bottom="20.0" left="24.0" /></padding>
+
+                <!-- Selector de Canal (4 modos unificados) -->
+                <HBox alignment="CENTER" maxWidth="1.7976931348623157E308" spacing="8.0">
+                    <ToggleButton fx:id="btnModoMenuClientes" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#handleCambiarModoAcceso" selected="true" styleClass="qr-mode-btn" text="Menú Clientes" toggleGroup="$tgCanalAcceso" HBox.hgrow="ALWAYS" />
+                    <ToggleButton fx:id="btnModoAppMozo" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#handleCambiarModoAcceso" styleClass="qr-mode-btn" text="App Mozo" toggleGroup="$tgCanalAcceso" HBox.hgrow="ALWAYS" />
+                    <ToggleButton fx:id="btnModoDashboard" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#handleCambiarModoAcceso" styleClass="qr-mode-btn" text="Dashboard Admin" toggleGroup="$tgCanalAcceso" HBox.hgrow="ALWAYS" />
+                    <ToggleButton fx:id="btnModoKds" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#handleCambiarModoAcceso" styleClass="qr-mode-btn" text="Cocina KDS" toggleGroup="$tgCanalAcceso" HBox.hgrow="ALWAYS" />
+                </HBox>
 
                 <!-- Contenedor del Código QR -->
-                <VBox alignment="CENTER" prefHeight="260.0" prefWidth="260.0" spacing="10.0" styleClass="qr-modal-box">
-                    <ImageView fx:id="imgCodigoQr" fitHeight="220.0" fitWidth="220.0" pickOnBounds="true" preserveRatio="true" />
-                    <Label fx:id="lblEstadoQr" styleClass="text-caption-muted" text="Código QR activo y sincronizado" />
+                <VBox alignment="CENTER" maxWidth="1.7976931348623157E308" spacing="8.0" styleClass="qr-modal-box">
+                    <ImageView fx:id="imgCodigoQr" fitHeight="200.0" fitWidth="200.0" pickOnBounds="true" preserveRatio="true" />
+                    <Label fx:id="lblEstadoQr" styleClass="text-caption-muted" text="Código QR activo y sincronizado" wrapText="true" />
                 </VBox>
 
-                <!-- URL de Red Local para Clientes (v4.3.2) -->
-                <VBox maxWidth="1.7976931348623157E308" spacing="8.0" styleClass="card">
-                    <Label styleClass="label-form" text="INTERFAZ DE RED LAN (RESPALDO MULTI-TARJETA)" />
-                    <HBox alignment="CENTER_LEFT" spacing="8.0">
-                        <ComboBox fx:id="cmbIpRedLocal" maxWidth="1.7976931348623157E308" onAction="#handleSeleccionIpRed" styleClass="input-field" HBox.hgrow="ALWAYS" />
-                        <Button graphicTextGap="6.0" mnemonicParsing="false" onAction="#handleRedetectarIps" styleClass="btn-secondary" text="Detectar">
-                            <graphic><FontIcon iconLiteral="fth-refresh-cw" iconSize="14" /></graphic>
-                        </Button>
+                <!-- Configuración de Red LAN, Protocolo y Túnel -->
+                <VBox maxWidth="1.7976931348623157E308" spacing="10.0" styleClass="card">
+                    <VBox spacing="4.0">
+                        <Label styleClass="label-form" text="INTERFAZ DE RED LAN (WI-FI / ETHERNET FÍSICA)" />
+                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                            <ComboBox fx:id="cmbIpRedLocal" maxWidth="1.7976931348623157E308" onAction="#handleSeleccionIpRed" styleClass="input-field" HBox.hgrow="ALWAYS" />
+                            <Button graphicTextGap="6.0" mnemonicParsing="false" onAction="#handleRedetectarIps" styleClass="btn-secondary" text="Detectar">
+                                <graphic><FontIcon iconLiteral="fth-refresh-cw" iconSize="14" /></graphic>
+                            </Button>
+                        </HBox>
+                    </VBox>
+
+                    <HBox spacing="12.0">
+                        <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                            <Label styleClass="label-form" text="PROTOCOLO DE CONEXIÓN LAN" />
+                            <ComboBox fx:id="cmbProtocoloRed" maxWidth="1.7976931348623157E308" onAction="#handleSeleccionProtocolo" styleClass="input-field" />
+                        </VBox>
+                        <VBox spacing="4.0">
+                            <Label styleClass="label-form" text="TÚNEL CLOUDFLARE (EXTERNO)" />
+                            <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                <ToggleButton fx:id="tglTunelPublico" mnemonicParsing="false" onAction="#handleToggleTunelPublico" styleClass="qr-mode-btn" text="Túnel Público" />
+                                <Label fx:id="lblEstadoTunel" styleClass="text-caption-muted" text="Inactivo" />
+                            </HBox>
+                        </VBox>
                     </HBox>
-                    <Label styleClass="label-form" text="ENLACE DEL MENÚ DIGITAL QR (TÚNEL PÚBLICO / WI-FI)" />
-                    <HBox alignment="CENTER_LEFT" spacing="8.0">
-                        <TextField fx:id="txtUrlMenu" editable="false" styleClass="input-field" HBox.hgrow="ALWAYS" />
-                        <Button graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleAbrirEnNavegador" styleClass="btn-secondary" text="Probar">
-                            <graphic><FontIcon iconLiteral="fth-globe" iconSize="16" /></graphic>
-                        </Button>
-                    </HBox>
+
+                    <VBox spacing="4.0">
+                        <Label fx:id="lblTituloEnlace" styleClass="label-form" text="ENLACE DE ACCESO (MENÚ CLIENTES)" />
+                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                            <TextField fx:id="txtUrlMenu" editable="false" styleClass="input-field" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="btnCopiarUrl" graphicTextGap="6.0" mnemonicParsing="false" onAction="#handleCopiarUrl" styleClass="btn-secondary" text="Copiar enlace">
+                                <graphic><FontIcon iconLiteral="fth-copy" iconSize="14" /></graphic>
+                            </Button>
+                            <Button graphicTextGap="6.0" mnemonicParsing="false" onAction="#handleAbrirEnNavegador" styleClass="btn-secondary" text="Probar">
+                                <graphic><FontIcon iconLiteral="fth-globe" iconSize="14" /></graphic>
+                            </Button>
+                        </HBox>
+                    </VBox>
                 </VBox>
             </VBox>
         </content>
@@ -59,9 +94,9 @@
 
     <!-- FOOTER -->
     <HBox alignment="CENTER_RIGHT" spacing="12.0" styleClass="modal-footer">
-        <padding><Insets top="16.0" right="24.0" bottom="24.0" left="24.0" /></padding>
-        <Button graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleCerrar" prefHeight="42.0" styleClass="btn-secondary" text="Cerrar" />
-        <Button fx:id="btnImprimirQr" graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleImprimirQr" prefHeight="42.0" styleClass="btn-primary" text="Imprimir QR en Ticketera">
+        <padding><Insets top="14.0" right="24.0" bottom="18.0" left="24.0" /></padding>
+        <Button graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleCerrar" prefHeight="40.0" styleClass="btn-secondary" text="Cerrar" />
+        <Button fx:id="btnImprimirQr" graphicTextGap="8.0" mnemonicParsing="false" onAction="#handleImprimirQr" prefHeight="40.0" styleClass="btn-primary" text="Imprimir QR en Ticketera">
             <graphic><FontIcon iconLiteral="fth-printer" iconSize="16" /></graphic>
         </Button>
     </HBox>

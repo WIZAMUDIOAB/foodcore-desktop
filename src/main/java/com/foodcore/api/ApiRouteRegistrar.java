@@ -7,6 +7,7 @@ import com.foodcore.dao.HealthCheckDAO;
 import com.foodcore.util.ConexionBD;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import io.javalin.http.HttpStatus;
 import io.javalin.http.staticfiles.Location;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.ServerConnector;
@@ -145,12 +146,27 @@ final class ApiRouteRegistrar {
     }
 
     static void registrarRutasPwaYCertificado(JavalinConfig config, Consumer<Context> sslCertHandler) {
-        config.routes.get("/mozo", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/index.html"));
-        config.routes.get("/mozo/", ctx -> PublicMenuServerHelper.servirPwaHtmlConBase(ctx, "pwa/index.html", "/"));
-        config.routes.get("/kds", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/kds/index.html"));
-        config.routes.get("/kds/", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/kds/index.html"));
-        config.routes.get("/dashboard", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/dashboard/index.html"));
-        config.routes.get("/dashboard/", ctx -> PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/dashboard/index.html"));
+        config.routes.get("/mozo", ctx -> {
+            if (!ctx.path().endsWith("/")) {
+                ctx.redirect("/mozo/", HttpStatus.FOUND);
+                return;
+            }
+            PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/index.html");
+        });
+        config.routes.get("/kds", ctx -> {
+            if (!ctx.path().endsWith("/")) {
+                ctx.redirect("/kds/", HttpStatus.FOUND);
+                return;
+            }
+            PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/kds/index.html");
+        });
+        config.routes.get("/dashboard", ctx -> {
+            if (!ctx.path().endsWith("/")) {
+                ctx.redirect("/dashboard/", HttpStatus.FOUND);
+                return;
+            }
+            PublicMenuServerHelper.servirPwaHtml(ctx, "pwa/dashboard/index.html");
+        });
         config.routes.get("/foodcore.cer", sslCertHandler::accept);
 
         config.routes.get("/", ctx -> {

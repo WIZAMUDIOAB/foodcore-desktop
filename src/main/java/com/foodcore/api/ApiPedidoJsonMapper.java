@@ -35,6 +35,10 @@ final class ApiPedidoJsonMapper {
     static final Path UPLOADS_PLATILLOS_FALLBACK_DIR = Path.of("uploads", "platillos");
     private static final Set<String> EXTENSIONES_IMAGEN_PERMITIDAS = Set.of(".png", ".jpg", ".jpeg", ".webp");
 
+    static Path uploadsPlatillosDirActual() {
+        return FoodCorePaths.uploadsPlatillosDir();
+    }
+
     private ApiPedidoJsonMapper() {
     }
 
@@ -274,7 +278,8 @@ final class ApiPedidoJsonMapper {
         if (cleanSlashes.startsWith("uploads/platillos/") && !esRutaImagenSospechosa(cleanSlashes)) {
             return "/" + cleanSlashes;
         }
-        if (resolverArchivoImagenConfinado(UPLOADS_PLATILLOS_DIR, cleanSlashes).isPresent()) {
+        if (resolverArchivoImagenConfinado(uploadsPlatillosDirActual(), cleanSlashes).isPresent()
+                || resolverArchivoImagenConfinado(UPLOADS_PLATILLOS_FALLBACK_DIR, cleanSlashes).isPresent()) {
             return "/api/productos/" + p.getIdProducto() + "/imagen";
         }
         return "";

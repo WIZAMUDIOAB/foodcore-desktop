@@ -21,10 +21,77 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class MenuQrService {
+
+    public enum CanalAccesoMovil {
+        MENU_CLIENTES("Menú Clientes", "/api/public/menu-digital", true),
+        APP_MOZO("App Mozo", "/mozo/", false),
+        DASHBOARD_ADMIN("Dashboard Admin", "/dashboard/", false),
+        COCINA_KDS("Cocina KDS", "/kds/", false);
+
+        private final String etiqueta;
+        private final String rutaEndpoint;
+        private final boolean soportaTunelPublico;
+
+        CanalAccesoMovil(String etiqueta, String rutaEndpoint, boolean soportaTunelPublico) {
+            this.etiqueta = etiqueta;
+            this.rutaEndpoint = rutaEndpoint;
+            this.soportaTunelPublico = soportaTunelPublico;
+        }
+
+        public String getEtiqueta() {
+            return etiqueta;
+        }
+
+        public String getRutaEndpoint() {
+            return rutaEndpoint;
+        }
+
+        public boolean soportaTunelPublico() {
+            return soportaTunelPublico;
+        }
+
+        @Override
+        public String toString() {
+            return etiqueta;
+        }
+    }
+
+    public enum ProtocoloLan {
+        HTTP_8080("HTTP (8080 - LAN rápido)", "http", 8080),
+        HTTPS_8443("HTTPS (8443 - Certificado SSL)", "https", 8443);
+
+        private final String etiqueta;
+        private final String esquema;
+        private final int puerto;
+
+        ProtocoloLan(String etiqueta, String esquema, int puerto) {
+            this.etiqueta = etiqueta;
+            this.esquema = esquema;
+            this.puerto = puerto;
+        }
+
+        public String getEtiqueta() {
+            return etiqueta;
+        }
+
+        public String getEsquema() {
+            return esquema;
+        }
+
+        public int getPuerto() {
+            return puerto;
+        }
+
+        @Override
+        public String toString() {
+            return etiqueta;
+        }
+    }
 
     private static final Logger LOGGER = Logger.getLogger(MenuQrService.class.getName());
     private final ProductoDAO productoDAO;
@@ -65,6 +132,31 @@ public class MenuQrService {
         }
         String ip = obtenerIpServidor();
         return "https://" + ip + ":" + puertoHttps + "/api/public/menu-digital";
+    }
+
+    /**
+     * Construye la URL unificada para cualquiera de los 4 canales móviles/web (Clientes, Mozo,
+     * Dashboard Admin o Cocina KDS) priorizando HTTP 8080 en LAN por defecto o túnel Cloudflare
+     * cuando está habilitado para Menú Clientes.
+     */
+    public static String construirUrlAcceso(
+            CanalAccesoMovil canal,
+            String ipSeleccionada,
+            ProtocoloLan protocolo,
+            boolean usarTunelSiDisponible) {
+        CanalAccesoMovil canalEfectivo = canal != null ? canal : CanalAccesoMovil.MENU_CLIENTES;
+        ProtocoloLan protoEfectivo = protocolo != null ? protocolo : ProtocoloLan.HTTP_8080;
+        if (usarTunelSiDisponible && canalEfectivo.soportaTunelPublico()) {
+            String urlTunel = TunnelService.construirUrlPublicaEndpoint(canalEfectivo.getRutaEndpoint());
+            if (!urlTunel.isBlank()) {
+                return urlTunel;
+            }
+        }
+        String ip = (ipSeleccionada != null && !ipSeleccionada.isBlank())
+                ? ipSeleccionada.trim()
+                : obtenerIpServidor();
+        return protoEfectivo.getEsquema() + "://" + ip + ":" + protoEfectivo.getPuerto()
+                + canalEfectivo.getRutaEndpoint();
     }
 
     /**
@@ -120,7 +212,7 @@ public class MenuQrService {
             LOGGER.log(Level.WARNING, "Error al consultar BD para menu digital, generando con datos demo: " + e.getMessage());
         }
 
-        if (productos.isEmpty()) {
+        if (productos == null || productos.isEmpty()) {
             productos = List.of(
                     new Producto(1, 1, "HAM-01", "Hamburguesa Clásica", "Carne 180g, queso cheddar fundido, cebolla caramelizada", new java.math.BigDecimal("18.50"), java.math.BigDecimal.ZERO, true),
                     new Producto(2, 2, "ALI-01", "Alitas BBQ x6", "Crujientes alitas con salsa barbacoa artesanal", new java.math.BigDecimal("22.00"), java.math.BigDecimal.ZERO, true),
@@ -255,6 +347,8 @@ public class MenuQrService {
             .append("    .card-hidden { display: none !important; }\n")
             .append("    .card-img-wrap { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-md); margin-bottom: 12px; background: linear-gradient(135deg, var(--bg-sidebar) 0%, var(--bg-canvas) 100%); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: center; }\n")
             .append("    .card-img-wrap .parallax-img { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-muted); will-change: transform; }\n")
+            .append("    .card-img-wrap img.dish-photo { width: 100%; height: 100%; object-fit: cover; display: block; }\n")
+            .append("    .card-img-wrap .dish-fallback { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; color: var(--text-muted); }\n")
             .append("    .card-cat-badge { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--brand-primary); background: var(--brand-soft); padding: 2px 10px; border-radius: 9999px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.03em; }\n")
             .append("    .card-title { font-size: 15px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; line-height: 1.3; }\n")
             .append("    .card-desc { font-size: 14px; font-weight: 400; color: var(--text-secondary); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\n")
@@ -327,10 +421,18 @@ public class MenuQrService {
             String pReg = basePrecio.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
             String pGra = basePrecio.add(new java.math.BigDecimal("5.00")).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
             String pDob = basePrecio.add(new java.math.BigDecimal("9.00")).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+            String imgUrl = resolverUrlImagenPublica(p);
+            String fallbackSvg = "<svg width=\"36\" height=\"36\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\"/><path d=\"M7 2v20\"/><path d=\"M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7\"/></svg>";
+            String mediaHtml = !imgUrl.isEmpty()
+                    ? "<img class=\"dish-photo parallax-img\" src=\"" + escapeHtml(imgUrl) + "\" alt=\""
+                        + escapeHtml(p.getNombre()) + "\" loading=\"lazy\" /><div class=\"dish-fallback\" style=\"display:none;\" aria-hidden=\"true\">"
+                        + fallbackSvg + "</div>"
+                    : "<div class=\"dish-fallback parallax-img\" role=\"img\" aria-label=\""
+                        + escapeHtml(p.getNombre()) + "\">" + fallbackSvg + "</div>";
             html.append("      <div class=\"card morph-in\" data-category=\"").append(escapeHtml(catName))
                 .append("\" data-base-price=\"").append(pReg).append("\">\n")
                 .append("        <div>\n")
-                .append("          <div class=\"card-img-wrap\"><div class=\"parallax-img\" role=\"img\" aria-label=\"").append(escapeHtml(p.getNombre())).append("\"><svg width=\"36\" height=\"36\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\"/><path d=\"M7 2v20\"/><path d=\"M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7\"/></svg></div></div>\n")
+                .append("          <div class=\"card-img-wrap\">").append(mediaHtml).append("</div>\n")
                 .append("          <span class=\"card-cat-badge\" data-category=\"").append(escapeHtml(catName)).append("\">").append(escapeHtml(catName)).append("</span>\n")
                 .append("          <div class=\"card-title\">").append(escapeHtml(p.getNombre())).append("</div>\n")
                 .append("          <div class=\"card-desc\">")
@@ -499,6 +601,13 @@ public class MenuQrService {
             .append("      }\n")
             .append("      document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => setLanguage(b.dataset.lang)));\n")
             .append("      try { const saved = window.localStorage.getItem(LANG_STORAGE_KEY); if (saved === 'en' || saved === 'es') setLanguage(saved); } catch (_e) {}\n")
+            .append("      document.querySelectorAll('.card-img-wrap img.dish-photo').forEach(img => {\n")
+            .append("        img.addEventListener('error', () => {\n")
+            .append("          img.style.display = 'none';\n")
+            .append("          const fb = img.parentElement ? img.parentElement.querySelector('.dish-fallback') : null;\n")
+            .append("          if (fb) { fb.style.display = 'flex'; }\n")
+            .append("        }, { once: true });\n")
+            .append("      });\n")
             .append("      function updateParallax() {\n")
             .append("        const scrollY = window.scrollY || window.pageYOffset || 0;\n")
             .append("        const heroY = (scrollY * 0.5).toFixed(2);\n")
@@ -541,6 +650,35 @@ public class MenuQrService {
         }
         Files.writeString(destinoHtml.toPath(), construirMenuDigitalHtmlDinamico(), StandardCharsets.UTF_8);
         return destinoHtml;
+    }
+
+    static String resolverUrlImagenPublica(Producto p) {
+        if (p == null || p.getImagenUrl() == null || p.getImagenUrl().isBlank()) {
+            return "";
+        }
+        String raw = p.getImagenUrl().trim();
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            return raw;
+        }
+        String clean = raw.replace('\\', '/');
+        if (clean.contains("\0") || clean.contains("..")) {
+            return "";
+        }
+        String nombreArchivo;
+        if (clean.startsWith("/uploads/platillos/")) {
+            nombreArchivo = clean.substring("/uploads/platillos/".length());
+        } else if (clean.startsWith("uploads/platillos/")) {
+            nombreArchivo = clean.substring("uploads/platillos/".length());
+        } else if (!clean.contains("/")) {
+            nombreArchivo = clean;
+        } else {
+            return "";
+        }
+        if (!nombreArchivo.matches("^[A-Za-z0-9._-]+\\.(?i)(png|jpg|jpeg|webp)$")) {
+            return "";
+        }
+        return "/uploads/platillos/" + nombreArchivo;
     }
 
     private String escapeHtml(String text) {

@@ -506,6 +506,10 @@ body {
   color: var(--text-secondary);
 }
 
+.trend-down {
+  color: var(--status-danger);
+}
+
 /* CHART CARD */
 .chart-card {
   background: var(--bg-surface);

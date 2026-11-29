@@ -136,7 +136,7 @@ public class SalonApiController {
                 return;
             }
             Optional<Path> confinada = ApiPedidoJsonMapper.resolverArchivoImagenConfinado(
-                    ApiPedidoJsonMapper.UPLOADS_PLATILLOS_DIR, rutaImg);
+                    ApiPedidoJsonMapper.uploadsPlatillosDirActual(), rutaImg);
             if (confinada.isEmpty()) {
                 confinada = ApiPedidoJsonMapper.resolverArchivoImagenConfinado(
                         ApiPedidoJsonMapper.UPLOADS_PLATILLOS_FALLBACK_DIR, rutaImg);
@@ -161,7 +161,7 @@ public class SalonApiController {
             return;
         }
         Optional<Path> target = ApiPedidoJsonMapper.resolverArchivoImagenConfinado(
-                ApiPedidoJsonMapper.UPLOADS_PLATILLOS_DIR, rawArchivo);
+                ApiPedidoJsonMapper.uploadsPlatillosDirActual(), rawArchivo);
         if (target.isEmpty()) {
             target = ApiPedidoJsonMapper.resolverArchivoImagenConfinado(
                     ApiPedidoJsonMapper.UPLOADS_PLATILLOS_FALLBACK_DIR, rawArchivo);

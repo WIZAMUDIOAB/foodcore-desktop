@@ -64,9 +64,16 @@ public final class ImagenPlatilloResolver {
     }
 
     /**
-     * Resuelve una imagen dentro del directorio canónico {@link #DIRECTORIO_UPLOADS}.
+     * Resuelve una imagen dentro del directorio canónico activo de uploads.
      */
     public static Path resolverImagenPlatilloSegura(String imagenUrl) {
-        return resolverImagenSegura(DIRECTORIO_UPLOADS, imagenUrl);
+        Path actual = FoodCorePaths.uploadsPlatillosDir();
+        Path resolved = resolverImagenSegura(actual, imagenUrl);
+        if (resolved != null) {
+            return resolved;
+        }
+        return !actual.equals(DIRECTORIO_UPLOADS)
+                ? resolverImagenSegura(DIRECTORIO_UPLOADS, imagenUrl)
+                : null;
     }
 }

@@ -4,6 +4,7 @@ import com.foodcore.api.security.AuthRateLimiter;
 import com.foodcore.api.security.CorsPolicy;
 import com.foodcore.api.security.JwtService;
 import com.foodcore.config.ZeroConfigBootstrap;
+import com.foodcore.util.FoodCorePaths;
 import com.foodcore.util.RuntimeConfigStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,7 @@ import java.util.Properties;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ApiServerLanRoutesUnitTest {
@@ -39,12 +41,14 @@ class ApiServerLanRoutesUnitTest {
     private String prevPassProp;
     private String prevKeystoreProp;
     private String prevCertProp;
+    private String prevDataDirProp;
 
     @BeforeEach
     void guardarPropiedades() {
         prevPassProp = System.getProperty(ApiServer.ENV_KEYSTORE_PASS);
         prevKeystoreProp = System.getProperty(ApiServer.ENV_KEYSTORE_PATH);
         prevCertProp = System.getProperty(ApiServer.ENV_CERT_PATH);
+        prevDataDirProp = System.getProperty(FoodCorePaths.PROP_DATA_DIR);
     }
 
     @AfterEach
@@ -53,6 +57,7 @@ class ApiServerLanRoutesUnitTest {
         restaurarPropiedad(ApiServer.ENV_KEYSTORE_PASS, prevPassProp);
         restaurarPropiedad(ApiServer.ENV_KEYSTORE_PATH, prevKeystoreProp);
         restaurarPropiedad(ApiServer.ENV_CERT_PATH, prevCertProp);
+        restaurarPropiedad(FoodCorePaths.PROP_DATA_DIR, prevDataDirProp);
     }
 
     private static void restaurarPropiedad(String key, String previous) {
@@ -69,6 +74,7 @@ class ApiServerLanRoutesUnitTest {
         Properties props = ZeroConfigBootstrap.ensureBaseConfig(tempDir, k -> null, k -> null);
         Path keystorePath = tempDir.resolve("certs").resolve("keystore.jks");
         Path certPath = tempDir.resolve("certs").resolve("foodcore.cer");
+        System.setProperty(FoodCorePaths.PROP_DATA_DIR, tempDir.toAbsolutePath().toString());
         System.setProperty(ApiServer.ENV_KEYSTORE_PASS, props.getProperty(ZeroConfigBootstrap.KEY_TLS_PASS));
         System.setProperty(ApiServer.ENV_KEYSTORE_PATH, keystorePath.toAbsolutePath().toString());
         System.setProperty(ApiServer.ENV_CERT_PATH, certPath.toAbsolutePath().toString());
@@ -94,17 +100,43 @@ class ApiServerLanRoutesUnitTest {
             assertTrue(Files.isRegularFile(tempDir.resolve("certs").resolve("keystore.jks")));
             assertTrue(Files.isRegularFile(tempDir.resolve("certs").resolve("foodcore.cer")));
 
+            Path uploadsDir = tempDir.resolve("uploads").resolve("platillos");
+            Files.createDirectories(uploadsDir);
+            Files.write(uploadsDir.resolve("burger-royal.png"), new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
+
             HttpClient client = crearHttpClientTrustAll();
             for (String base : new String[]{"http://127.0.0.1:" + httpPort, "https://127.0.0.1:" + httpsPort}) {
                 HttpResponse<String> health = get(client, base + "/api/health");
                 assertEquals(200, health.statusCode());
                 assertTrue(health.body().contains("UP"));
 
-                assertEquals(200, get(client, base + "/mozo").statusCode());
+                HttpResponse<String> rMozo = get(client, base + "/mozo");
+                assertEquals(302, rMozo.statusCode());
+                assertEquals("/mozo/", rMozo.headers().firstValue("Location").orElse(""));
+
+                HttpResponse<String> rDash = get(client, base + "/dashboard");
+                assertEquals(302, rDash.statusCode());
+                assertEquals("/dashboard/", rDash.headers().firstValue("Location").orElse(""));
+
+                HttpResponse<String> rKds = get(client, base + "/kds");
+                assertEquals(302, rKds.statusCode());
+                assertEquals("/kds/", rKds.headers().firstValue("Location").orElse(""));
+
+                HttpResponse<String> dashHtml = get(client, base + "/dashboard/");
+                assertEquals(200, dashHtml.statusCode());
+                assertTrue(dashHtml.body().contains("/dashboard/css/dashboard.css"));
+                assertTrue(dashHtml.body().contains("/dashboard/js/dashboard.js"));
+                assertFalse(dashHtml.body().contains("+14.2%"));
+                assertFalse(dashHtml.body().contains("+5.8%"));
+
+                HttpResponse<String> kdsHtml = get(client, base + "/kds/");
+                assertEquals(200, kdsHtml.statusCode());
+                assertTrue(kdsHtml.body().contains("/kds/css/kds.css"));
+                assertTrue(kdsHtml.body().contains("/kds/js/kds.js"));
+
                 assertEquals(200, get(client, base + "/mozo/").statusCode());
-                assertEquals(200, get(client, base + "/dashboard").statusCode());
-                assertEquals(200, get(client, base + "/kds").statusCode());
                 assertEquals(200, get(client, base + "/api/public/menu-digital").statusCode());
+                assertEquals(200, get(client, base + "/uploads/platillos/burger-royal.png").statusCode());
             }
         } finally {
             server.detener();
