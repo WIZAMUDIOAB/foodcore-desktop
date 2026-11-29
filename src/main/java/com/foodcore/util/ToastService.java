@@ -1,6 +1,5 @@
 package com.foodcore.util;
 
-import com.foodcore.App;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
@@ -12,7 +11,6 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -29,12 +27,16 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.lang.ref.WeakReference;
 import java.net.URL;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Servicio centralizado de notificaciones Toast animadas (Sub-Fase F - F6)
  * con contenedor {@link HBox}, borde izquierdo semántico, icono Feather y botón de cierre.
  */
 public final class ToastService {
+
+    private static final Logger LOGGER = Logger.getLogger(ToastService.class.getName());
 
     /** Tipos semánticos soportados para notificaciones Toast. */
     public enum TipoToast {
@@ -210,9 +212,9 @@ public final class ToastService {
 
         if (!Platform.isFxApplicationThread()) {
             try {
-                Platform.runLater(() -> mostrarToast(hostPane, mensaje, tipoEfectivo));
-            } catch (IllegalStateException ignored) {
-                // Entorno unitario sin toolkit JavaFX inicializado
+                UiAsyncExecutor.runOnFx(() -> mostrarToast(hostPane, mensaje, tipoEfectivo));
+            } catch (IllegalStateException ex) {
+                LOGGER.log(Level.FINEST, "Toolkit JavaFX no inicializado para desplegar Toast.", ex);
             }
             return;
         }
@@ -334,7 +336,7 @@ public final class ToastService {
                 return host;
             }
         }
-        Stage primary = App.getPrimaryStage();
+        Stage primary = UiHostContext.getPrimaryStage();
         if (primary != null && primary.getScene() != null) {
             Parent root = primary.getScene().getRoot();
             if (root instanceof StackPane sp) {
@@ -352,7 +354,7 @@ public final class ToastService {
                 return w;
             }
         }
-        return App.getPrimaryStage();
+        return UiHostContext.getPrimaryStage();
     }
 
     private static void aplicarEstilosToast(HBox toast) {
@@ -363,7 +365,7 @@ public final class ToastService {
                 toast.getStylesheets().add(lightUrl);
             }
         }
-        if (App.isDarkModeActivo()) {
+        if (UiHostContext.isDarkModeActivo()) {
             URL dark = ToastService.class.getResource("/css/dark-theme.css");
             if (dark != null) {
                 String darkUrl = dark.toExternalForm();

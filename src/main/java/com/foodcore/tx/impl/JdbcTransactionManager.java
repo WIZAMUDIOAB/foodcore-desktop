@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -36,13 +37,19 @@ public class JdbcTransactionManager implements TransactionManager {
     }
 
     private final ConnectionSupplier connectionSupplier;
+    private final LongConsumer backoffSleeper;
 
     public JdbcTransactionManager() {
         this(ConexionBD::getConnection);
     }
 
     public JdbcTransactionManager(ConnectionSupplier connectionSupplier) {
+        this(connectionSupplier, JdbcTransactionManager::dormirBackoffPorDefecto);
+    }
+
+    JdbcTransactionManager(ConnectionSupplier connectionSupplier, LongConsumer backoffSleeper) {
         this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "El proveedor de conexiones no puede ser nulo.");
+        this.backoffSleeper = Objects.requireNonNull(backoffSleeper, "La estrategia de backoff no puede ser nula.");
     }
 
     @Override
@@ -100,35 +107,51 @@ public class JdbcTransactionManager implements TransactionManager {
 
     private <T> T executeOnce(CheckedWork<T> work, String idOperacion, int intento) throws NegocioException, SQLException {
         try (Connection conn = connectionSupplier.getConnection()) {
-            boolean prevAutoCommit = conn.getAutoCommit();
-            conn.setAutoCommit(false);
+            return ejecutarEnConexion(conn, work, idOperacion, intento);
+        }
+    }
+
+    @Override
+    public <T> T executeInConnection(Connection conn, CheckedWork<T> work) throws NegocioException, SQLException {
+        Objects.requireNonNull(conn, "La conexión SQL es obligatoria.");
+        Objects.requireNonNull(work, "La unidad de trabajo transaccional no puede ser nula.");
+        String idOperacion = UUID.randomUUID().toString();
+        return ejecutarEnConexion(conn, work, idOperacion, 1);
+    }
+
+    private <T> T ejecutarEnConexion(Connection conn, CheckedWork<T> work, String idOperacion, int intento)
+            throws NegocioException, SQLException {
+        boolean prevAutoCommit = conn.getAutoCommit();
+        conn.setAutoCommit(false);
+        try {
+            T resultado = work.apply(conn);
+            conn.commit();
+            LOGGER.info(String.format(
+                "[idOperacion=%s] [intento=%d] Transacción ACID confirmada (COMMIT).",
+                idOperacion, intento
+            ));
+            return resultado;
+        } catch (NegocioException ne) {
+            rollbackSilencioso(conn, idOperacion, intento, ne);
+            throw ne;
+        } catch (SQLException se) {
+            rollbackSilencioso(conn, idOperacion, intento, se);
+            throw se;
+        } catch (RuntimeException re) {
+            rollbackSilencioso(conn, idOperacion, intento, re);
+            throw re;
+        } catch (Exception ex) {
+            rollbackSilencioso(conn, idOperacion, intento, ex);
+            throw new NegocioException(CodigoError.ERROR_TRANSACCIONAL,
+                "Fallo inesperado en transacción [idOperacion=" + idOperacion + "]: " + ex.getMessage(), ex);
+        } finally {
             try {
-                T resultado = work.apply(conn);
-                conn.commit();
-                LOGGER.info(String.format(
-                    "[idOperacion=%s] [intento=%d] Transacción ACID confirmada (COMMIT).",
-                    idOperacion, intento
-                ));
-                return resultado;
-            } catch (NegocioException ne) {
-                rollbackSilencioso(conn, idOperacion, intento, ne);
-                throw ne;
-            } catch (SQLException se) {
-                rollbackSilencioso(conn, idOperacion, intento, se);
-                throw se;
-            } catch (RuntimeException re) {
-                rollbackSilencioso(conn, idOperacion, intento, re);
-                throw re;
-            } catch (Exception ex) {
-                rollbackSilencioso(conn, idOperacion, intento, ex);
-                throw new NegocioException(CodigoError.ERROR_TRANSACCIONAL,
-                    "Fallo inesperado en transacción [idOperacion=" + idOperacion + "]: " + ex.getMessage(), ex);
-            } finally {
-                try {
-                    conn.setAutoCommit(prevAutoCommit);
-                } catch (SQLException ignored) {
-                    // La conexión se cierra en el bloque try-with-resources
-                }
+                conn.setAutoCommit(prevAutoCommit);
+            } catch (SQLException autoCommitEx) {
+                LOGGER.log(Level.WARNING, String.format(
+                        "[idOperacion=%s] [intento=%d] No se pudo restaurar autoCommit previo (%s).",
+                        idOperacion, intento, prevAutoCommit
+                ), autoCommitEx);
             }
         }
     }
@@ -148,6 +171,10 @@ public class JdbcTransactionManager implements TransactionManager {
     }
 
     private void dormirBackoff(long esperaMs) {
+        backoffSleeper.accept(esperaMs);
+    }
+
+    private static void dormirBackoffPorDefecto(long esperaMs) {
         try {
             Thread.sleep(esperaMs);
         } catch (InterruptedException ie) {

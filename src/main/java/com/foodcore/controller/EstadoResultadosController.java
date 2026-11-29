@@ -1,11 +1,11 @@
 package com.foodcore.controller;
 
+import com.foodcore.config.AppContainer;
 import com.foodcore.model.CierreContable;
 import com.foodcore.model.EstadoResultadosReporte;
 import com.foodcore.model.EstadoResultadosReporte.GastoPorCategoria;
 import com.foodcore.model.EstadoResultadosReporte.LineaPnl;
-import com.foodcore.model.Usuario;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.CierreContableService;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.FinanzasBiService;
@@ -94,13 +94,16 @@ public class EstadoResultadosController {
     private EstadoResultadosReporte ultimoReporte;
 
     public EstadoResultadosController() {
-        this(new FinanzasBiService(), new ExportacionContableService(), new CierreContableService());
+        this(AppContainer.getDefault().resolve(FinanzasBiService.class),
+                AppContainer.getDefault().resolve(ExportacionContableService.class),
+                AppContainer.getDefault().resolve(CierreContableService.class));
     }
 
     public EstadoResultadosController(
             FinanzasBiService finanzasBiService,
             ExportacionContableService exportacionService) {
-        this(finanzasBiService, exportacionService, new CierreContableService());
+        this(finanzasBiService, exportacionService,
+                AppContainer.getDefault().resolve(CierreContableService.class));
     }
 
     public EstadoResultadosController(
@@ -311,8 +314,7 @@ public class EstadoResultadosController {
             return;
         }
 
-        Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsr = usr != null ? usr.getIdUsuario() : 1;
+        int idUsr = ActorContext.requireSessionUserId("cerrarPeriodoContable");
         if (btnCerrarMes != null) {
             btnCerrarMes.setDisable(true);
         }
@@ -361,9 +363,10 @@ public class EstadoResultadosController {
 
         lblPnlUtilidadNeta.setText("S/ " + rep.utilidadNeta());
         if (rep.utilidadNeta().compareTo(BigDecimal.ZERO) < 0) {
-            lblPnlUtilidadNeta.setStyle("-fx-text-fill: #DC2626;");
+            lblPnlUtilidadNeta.getStyleClass().removeAll("fc-text-danger");
+            lblPnlUtilidadNeta.getStyleClass().add("fc-text-danger");
         } else {
-            lblPnlUtilidadNeta.setStyle("");
+            lblPnlUtilidadNeta.getStyleClass().remove("fc-text-danger");
         }
         lblPnlGastosOperativosSub.setText(
                 "Gastos op.: S/ " + rep.gastosOperativos() + " · Margen neto: " + rep.margenNetoPct() + "%"

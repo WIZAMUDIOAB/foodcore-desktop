@@ -1,12 +1,11 @@
 package com.foodcore.controller;
 
-import com.foodcore.dao.ClienteDAO;
-import com.foodcore.dao.impl.ClienteDAOImpl;
+import com.foodcore.config.AppContainer;
 import com.foodcore.model.Cliente;
 import com.foodcore.model.CompraClienteResumen;
+import com.foodcore.service.ClienteGestionService;
 import com.foodcore.service.FidelizacionService;
 import com.foodcore.service.FinanzasService;
-import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ConfiguracionFidelizacion;
 import com.foodcore.util.ExportFileChooserHelper;
 import com.foodcore.util.ExportFileChooserHelper.FormatoExportacion;
@@ -32,12 +31,14 @@ import javafx.scene.layout.VBox;
 
 import java.io.File;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
-import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -108,7 +109,9 @@ public class ClientesController {
     @FXML private Label lblModalTitulo;
     @FXML private ComboBox<String> cbModalTipoCliente;
     @FXML private ComboBox<String> cbModalTipoDoc;
+    @FXML private Label lblModalNumeroDoc;
     @FXML private TextField txtModalNumeroDoc;
+    @FXML private Label lblModalRazonSocial;
     @FXML private TextField txtModalRazonSocial;
     @FXML private TextField txtModalContacto;
     @FXML private TextField txtModalTelefono;
@@ -119,9 +122,9 @@ public class ClientesController {
     @FXML private TextField txtModalDiasCredito;
     @FXML private Label lblModalError;
 
-    private final ClienteDAO clienteDAO = new ClienteDAOImpl();
-    private final FinanzasService finanzasService = new FinanzasService();
-    private final FidelizacionService fidelizacionService = new FidelizacionService();
+    private final ClienteGestionService clienteGestionService;
+    private final FinanzasService finanzasService;
+    private final FidelizacionService fidelizacionService;
 
     private final ObservableList<Cliente> listaTodosClientes = FXCollections.observableArrayList();
     private final ObservableList<Cliente> listaCorporativos = FXCollections.observableArrayList();
@@ -131,8 +134,25 @@ public class ClientesController {
     private final ObservableList<CompraClienteResumen> historialCompras = FXCollections.observableArrayList();
     private PaginadorTablaHelper<Cliente> paginadorCorporativos;
     private PaginadorTablaHelper<Cliente> paginadorMinoristas;
+    private final AtomicBoolean guardandoCliente = new AtomicBoolean(false);
+    private final AtomicBoolean cambiandoEstado = new AtomicBoolean(false);
     private Cliente clienteSeleccionado = null;
     private boolean modoEdicion = false;
+
+    public ClientesController() {
+        this(AppContainer.getDefault().resolve(ClienteGestionService.class),
+                AppContainer.getDefault().finanzasService(),
+                AppContainer.getDefault().fidelizacionService());
+    }
+
+    public ClientesController(ClienteGestionService clienteGestionService,
+                              FinanzasService finanzasService,
+                              FidelizacionService fidelizacionService) {
+        this.clienteGestionService =
+                java.util.Objects.requireNonNull(clienteGestionService, "clienteGestionService");
+        this.finanzasService = java.util.Objects.requireNonNull(finanzasService, "finanzasService");
+        this.fidelizacionService = java.util.Objects.requireNonNull(fidelizacionService, "fidelizacionService");
+    }
 
     @FXML
     public void initialize() {
@@ -166,8 +186,8 @@ public class ClientesController {
         colRazonSocial.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getRazonSocial()));
         colContacto.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getContacto() != null ? c.getValue().getContacto() : "-"));
         colTelefono.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getTelefono() != null ? c.getValue().getTelefono() : "-"));
-        colLimiteCredito.setCellValueFactory(c -> new SimpleStringProperty(String.format("S/ %.2f", c.getValue().getLimiteCredito())));
-        colSaldoDeudor.setCellValueFactory(c -> new SimpleStringProperty(String.format("S/ %.2f", c.getValue().getSaldoDeudor())));
+        colLimiteCredito.setCellValueFactory(c -> new SimpleStringProperty(String.format(Locale.US, "S/ %.2f", c.getValue().getLimiteCredito())));
+        colSaldoDeudor.setCellValueFactory(c -> new SimpleStringProperty(String.format(Locale.US, "S/ %.2f", c.getValue().getSaldoDeudor())));
         colPuntos.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getPuntosAcumulados() + " pts"));
         colEstado.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().isActivo() ? "ACTIVO" : "INACTIVO"));
         tblClientes.setItems(listaCorporativosPagina);
@@ -315,10 +335,45 @@ public class ClientesController {
     private void configurarModal() {
         cbModalTipoDoc.setItems(FXCollections.observableArrayList("RUC", "DNI"));
         cbModalTipoDoc.setValue("RUC");
+        cbModalTipoDoc.valueProperty().addListener((obs, oldV, newV) -> {
+            boolean cambioTipo = oldV != null && newV != null && !oldV.equalsIgnoreCase(newV);
+            aplicarFormatoDocumentoModal(newV, cambioTipo);
+        });
         if (cbModalTipoCliente != null) {
             cbModalTipoCliente.setItems(FXCollections.observableArrayList("CORPORATIVO", "MINORISTA"));
             cbModalTipoCliente.setValue("CORPORATIVO");
             cbModalTipoCliente.valueProperty().addListener((obs, oldV, newV) -> aplicarEstiloModalSegmento(newV));
+        }
+        aplicarFormatoDocumentoModal(cbModalTipoDoc.getValue(), false);
+    }
+
+    private void aplicarFormatoDocumentoModal(String tipoDoc, boolean limpiarSiIncompatible) {
+        boolean esDni = "DNI".equalsIgnoreCase(tipoDoc);
+        int maxDigitos = esDni ? 8 : 11;
+        if (lblModalNumeroDoc != null) {
+            lblModalNumeroDoc.setText(esDni ? "Número de DNI (8 dígitos)" : "Número de RUC (11 dígitos)");
+        }
+        if (lblModalRazonSocial != null) {
+            lblModalRazonSocial.setText(esDni ? "Nombre Completo" : "Razón Social");
+        }
+        if (txtModalRazonSocial != null) {
+            txtModalRazonSocial.setPromptText(esDni ? "Nombre completo del cliente" : "Razón social de la empresa");
+        }
+        if (txtModalNumeroDoc != null) {
+            String docActual = txtModalNumeroDoc.getText() != null ? txtModalNumeroDoc.getText().trim() : "";
+            txtModalNumeroDoc.setTextFormatter(new javafx.scene.control.TextFormatter<>(change -> {
+                String nuevo = change.getControlNewText();
+                return nuevo.matches("\\d{0," + maxDigitos + "}") ? change : null;
+            }));
+            txtModalNumeroDoc.setPromptText(esDni ? "DNI (8 dígitos)" : "RUC (11 dígitos)");
+            if (limpiarSiIncompatible && !modoEdicion && !docActual.isEmpty() && docActual.length() != maxDigitos) {
+                txtModalNumeroDoc.clear();
+            } else if (docActual.length() > maxDigitos) {
+                txtModalNumeroDoc.setText(docActual.substring(0, maxDigitos));
+            }
+        }
+        if (lblModalError != null) {
+            lblModalError.setText("");
         }
     }
 
@@ -343,11 +398,7 @@ public class ClientesController {
 
     public void cargarClientesAsync() {
         UiAsyncExecutor.ejecutarAsync(
-            () -> {
-                try (Connection conn = ConexionBD.getConnection()) {
-                    return clienteDAO.listarTodos(conn);
-                }
-            },
+            clienteGestionService::listarTodos,
             todos -> {
                 listaTodosClientes.setAll(todos);
                 aplicarListasDesdeMaestro(todos);
@@ -360,8 +411,8 @@ public class ClientesController {
      * Carga síncrona determinística de clientes para pruebas de integración y capturas (v5.0.0).
      */
     public void cargarDatosSincrono() {
-        try (Connection conn = ConexionBD.getConnection()) {
-            List<Cliente> todos = clienteDAO.listarTodos(conn);
+        try {
+            List<Cliente> todos = clienteGestionService.listarTodos();
             listaTodosClientes.setAll(todos);
             aplicarListasDesdeMaestro(todos);
         } catch (Exception ex) {
@@ -505,9 +556,9 @@ public class ClientesController {
         }
         lblDetalleLimite.setText(esMin
                 ? "Minorista (Sin línea de crédito)"
-                : "S/ " + String.format("%.2f", c.getLimiteCredito()) + " (" + c.getDiasCredito() + " días)");
+                : "S/ " + String.format(Locale.US, "%.2f", c.getLimiteCredito()) + " (" + c.getDiasCredito() + " días)");
         lblDetallePuntos.setText(c.getPuntosAcumulados() + " Puntos Acumulados");
-        lblDetalleSaldoDeudor.setText(String.format("S/ %.2f", c.getSaldoDeudor()));
+        lblDetalleSaldoDeudor.setText(String.format(Locale.US, "S/ %.2f", c.getSaldoDeudor()));
         lblDetalleComprobantes.setText(c.getComprobantesPendientes() + " facturas pendientes de cobro");
         cargarHistorialComprasAsync(c.getIdCliente());
     }
@@ -575,7 +626,9 @@ public class ClientesController {
 
     @FXML
     public void handleEditarSeleccionado() {
-        if (clienteSeleccionado == null) return;
+        if (clienteSeleccionado == null) {
+            return;
+        }
         modoEdicion = true;
         lblModalTitulo.setText("Editar Cliente #" + clienteSeleccionado.getIdCliente());
         if (cbModalTipoCliente != null) {
@@ -590,7 +643,9 @@ public class ClientesController {
         if (dpModalFechaNacimiento != null) {
             dpModalFechaNacimiento.setValue(clienteSeleccionado.getFechaNacimiento());
         }
-        txtModalLimite.setText(String.valueOf(clienteSeleccionado.getLimiteCredito()));
+        txtModalLimite.setText(clienteSeleccionado.getLimiteCredito() != null
+                ? clienteSeleccionado.getLimiteCredito().toPlainString()
+                : "0.00");
         txtModalDiasCredito.setText(String.valueOf(clienteSeleccionado.getDiasCredito()));
         if (boxModalCredito != null) {
             boolean esMin = clienteSeleccionado.isMinorista();
@@ -608,6 +663,9 @@ public class ClientesController {
 
     @FXML
     public void handleGuardarCliente() {
+        if (!guardandoCliente.compareAndSet(false, true)) {
+            return;
+        }
         String num = txtModalNumeroDoc.getText().trim();
         String razon = txtModalRazonSocial.getText().trim();
         String segmento = cbModalTipoCliente != null && cbModalTipoCliente.getValue() != null
@@ -616,70 +674,86 @@ public class ClientesController {
         String tipoDoc = cbModalTipoDoc.getValue() != null ? cbModalTipoDoc.getValue() : ("MINORISTA".equals(segmento) ? "DNI" : "RUC");
 
         if (num.isEmpty()) {
+            guardandoCliente.set(false);
             lblModalError.setText("El número de documento es obligatorio");
             return;
         }
         if ("DNI".equalsIgnoreCase(tipoDoc) && !num.matches("\\d{8}")) {
+            guardandoCliente.set(false);
             lblModalError.setText("El DNI debe contener exactamente 8 dígitos numéricos");
             return;
         }
+        if ("RUC".equalsIgnoreCase(tipoDoc) && !num.matches("\\d{11}")) {
+            guardandoCliente.set(false);
+            lblModalError.setText("El RUC debe contener exactamente 11 dígitos numéricos");
+            return;
+        }
         if (razon.isEmpty()) {
+            guardandoCliente.set(false);
             lblModalError.setText("La razón social o nombre completo es obligatorio");
             return;
         }
-        double lim = 0.0;
+        BigDecimal lim = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         int dias = "MINORISTA".equalsIgnoreCase(segmento) ? 0 : 30;
         try {
-            lim = Double.parseDouble(txtModalLimite.getText().trim());
+            String limTexto = txtModalLimite.getText() != null
+                    ? txtModalLimite.getText().trim().replace(',', '.')
+                    : "";
+            if (!limTexto.isEmpty()) {
+                lim = new BigDecimal(limTexto).setScale(2, RoundingMode.HALF_UP);
+            }
             dias = Integer.parseInt(txtModalDiasCredito.getText().trim());
-        } catch (Exception ignored) {
+        } catch (NumberFormatException ex) {
+            LOGGER.log(Level.FINE, "Valor de crédito inválido en modal de cliente; usando valores por defecto", ex);
         }
 
         final String contacto = txtModalContacto.getText() != null ? txtModalContacto.getText().trim() : "";
         final String telefono = txtModalTelefono.getText() != null ? txtModalTelefono.getText().trim() : "";
         final String email = txtModalEmail.getText() != null ? txtModalEmail.getText().trim() : "";
         final LocalDate fechaNacimiento = dpModalFechaNacimiento != null ? dpModalFechaNacimiento.getValue() : null;
-        final double limFinal = lim;
+        final BigDecimal limFinal = lim;
         final int diasFinal = dias;
         final boolean edicion = modoEdicion && clienteSeleccionado != null;
         final Cliente objEdicion = clienteSeleccionado;
 
         UiAsyncExecutor.ejecutarVoidAsync(
             () -> {
-                try (Connection conn = ConexionBD.getConnection()) {
-                    if (edicion) {
-                        objEdicion.setTipoCliente(segmento);
-                        objEdicion.setTipoDocumento(tipoDoc);
-                        objEdicion.setNumeroDocumento(num);
-                        objEdicion.setRazonSocial(razon);
-                        objEdicion.setContacto(contacto.isEmpty() ? razon : contacto);
-                        objEdicion.setTelefono(telefono);
-                        objEdicion.setEmail(email);
-                        objEdicion.setFechaNacimiento(fechaNacimiento);
-                        objEdicion.setLimiteCredito(limFinal);
-                        objEdicion.setDiasCredito(diasFinal);
-                        clienteDAO.actualizar(conn, objEdicion);
-                    } else {
-                        Cliente nuevo = new Cliente();
-                        nuevo.setTipoCliente(segmento);
-                        nuevo.setTipoDocumento(tipoDoc);
-                        nuevo.setNumeroDocumento(num);
-                        nuevo.setRazonSocial(razon);
-                        nuevo.setContacto(contacto.isEmpty() ? razon : contacto);
-                        nuevo.setTelefono(telefono);
-                        nuevo.setEmail(email);
-                        nuevo.setFechaNacimiento(fechaNacimiento);
-                        nuevo.setLimiteCredito(limFinal);
-                        nuevo.setDiasCredito(diasFinal);
-                        clienteDAO.insertar(conn, nuevo);
-                    }
+                if (edicion) {
+                    objEdicion.setTipoCliente(segmento);
+                    objEdicion.setTipoDocumento(tipoDoc);
+                    objEdicion.setNumeroDocumento(num);
+                    objEdicion.setRazonSocial(razon);
+                    objEdicion.setContacto(contacto.isEmpty() ? razon : contacto);
+                    objEdicion.setTelefono(telefono);
+                    objEdicion.setEmail(email);
+                    objEdicion.setFechaNacimiento(fechaNacimiento);
+                    objEdicion.setLimiteCredito(limFinal);
+                    objEdicion.setDiasCredito(diasFinal);
+                    clienteGestionService.actualizarCliente(objEdicion);
+                } else {
+                    Cliente nuevo = new Cliente();
+                    nuevo.setTipoCliente(segmento);
+                    nuevo.setTipoDocumento(tipoDoc);
+                    nuevo.setNumeroDocumento(num);
+                    nuevo.setRazonSocial(razon);
+                    nuevo.setContacto(contacto.isEmpty() ? razon : contacto);
+                    nuevo.setTelefono(telefono);
+                    nuevo.setEmail(email);
+                    nuevo.setFechaNacimiento(fechaNacimiento);
+                    nuevo.setLimiteCredito(limFinal);
+                    nuevo.setDiasCredito(diasFinal);
+                    clienteGestionService.insertarCliente(nuevo);
                 }
             },
             () -> {
+                guardandoCliente.set(false);
                 modalCliente.setVisible(false);
                 cargarClientesAsync();
             },
-            ex -> lblModalError.setText("Error al guardar: " + (ex != null ? ex.getMessage() : "desconocido"))
+            ex -> {
+                guardandoCliente.set(false);
+                lblModalError.setText("Error al guardar: " + (ex != null ? ex.getMessage() : "desconocido"));
+            }
         );
     }
 
@@ -701,23 +775,38 @@ public class ClientesController {
 
     @FXML
     public void handleCambiarEstado() {
-        if (clienteSeleccionado == null) return;
+        if (clienteSeleccionado == null || !cambiandoEstado.compareAndSet(false, true)) {
+            return;
+        }
         final int idCli = clienteSeleccionado.getIdCliente();
         final boolean nuevoEstado = !clienteSeleccionado.isActivo();
+        if (btnCambiarEstado != null) {
+            btnCambiarEstado.setDisable(true);
+        }
         UiAsyncExecutor.ejecutarVoidAsync(
+            () -> clienteGestionService.cambiarEstado(idCli, nuevoEstado),
             () -> {
-                try (Connection conn = ConexionBD.getConnection()) {
-                    clienteDAO.cambiarEstado(conn, idCli, nuevoEstado);
+                cambiandoEstado.set(false);
+                if (btnCambiarEstado != null) {
+                    btnCambiarEstado.setDisable(false);
                 }
+                cargarClientesAsync();
             },
-            this::cargarClientesAsync,
-            ex -> LOGGER.log(Level.WARNING, "Error al cambiar estado", ex)
+            ex -> {
+                cambiandoEstado.set(false);
+                if (btnCambiarEstado != null) {
+                    btnCambiarEstado.setDisable(false);
+                }
+                LOGGER.log(Level.WARNING, "Error al cambiar estado", ex);
+            }
         );
     }
 
     @FXML
     public void handleGenerarEstadoCuentaPdf() {
-        if (clienteSeleccionado == null) return;
+        if (clienteSeleccionado == null) {
+            return;
+        }
         final int idCli = clienteSeleccionado.getIdCliente();
         final String numDoc = clienteSeleccionado.getNumeroDocumento();
         Optional<File> elegidoOpt = ExportFileChooserHelper.elegirDestinoExportacion(

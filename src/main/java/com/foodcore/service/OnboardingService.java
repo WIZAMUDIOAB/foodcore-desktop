@@ -1,23 +1,33 @@
 package com.foodcore.service;
 
+import com.foodcore.dao.CategoriaDAO;
+import com.foodcore.dao.ConfiguracionRestauranteDAO;
+import com.foodcore.dao.MesaDAO;
+import com.foodcore.dao.ProductoDAO;
+import com.foodcore.dao.impl.CategoriaDAOImpl;
+import com.foodcore.dao.impl.ConfiguracionRestauranteDAOImpl;
+import com.foodcore.dao.impl.MesaDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
+import com.foodcore.model.Categoria;
+import com.foodcore.tx.impl.JdbcTransactionManager.ConnectionSupplier;
 import com.foodcore.util.ConexionBD;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Servicio de configuración inicial guiada (Onboarding Wizard - Sub-Fase E E2).
- * Verifica si {@code configuracion_restaurante} está vacía y valida/persiste los 4 pasos.
+ * Verifica si {@code configuracion_restaurante} está vacía y valida/persiste los 4 pasos
+ * delegando en los DAOs correspondientes.
  */
 public class OnboardingService {
 
@@ -26,11 +36,40 @@ public class OnboardingService {
             "Hamburguesas", "Platos de Fondo", "Bebidas", "Entradas", "Postres"
     );
 
+    private final ConfiguracionRestauranteDAO configuracionRestauranteDAO;
+    private final CategoriaDAO categoriaDAO;
+    private final ProductoDAO productoDAO;
+    private final MesaDAO mesaDAO;
+    private final ConnectionSupplier connectionSupplier;
+
+    public OnboardingService() {
+        this(
+                new ConfiguracionRestauranteDAOImpl(),
+                new CategoriaDAOImpl(),
+                new ProductoDAOImpl(),
+                new MesaDAOImpl(),
+                ConexionBD::getConnection
+        );
+    }
+
+    public OnboardingService(ConfiguracionRestauranteDAO configuracionRestauranteDAO,
+                             CategoriaDAO categoriaDAO,
+                             ProductoDAO productoDAO,
+                             MesaDAO mesaDAO,
+                             ConnectionSupplier connectionSupplier) {
+        this.configuracionRestauranteDAO = Objects.requireNonNull(
+                configuracionRestauranteDAO, "ConfiguracionRestauranteDAO requerido");
+        this.categoriaDAO = Objects.requireNonNull(categoriaDAO, "CategoriaDAO requerido");
+        this.productoDAO = Objects.requireNonNull(productoDAO, "ProductoDAO requerido");
+        this.mesaDAO = Objects.requireNonNull(mesaDAO, "MesaDAO requerido");
+        this.connectionSupplier = Objects.requireNonNull(connectionSupplier, "ConnectionSupplier requerido");
+    }
+
     public boolean necesitaOnboarding() {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return necesitaOnboarding(conn);
         } catch (SQLException | RuntimeException ex) {
-            LOGGER.log(Level.FINE, "No se pudo consultar configuracion_restaurante para onboarding", ex);
+            LOGGER.log(Level.WARNING, "No se pudo consultar configuracion_restaurante para onboarding", ex);
             return false;
         }
     }
@@ -39,30 +78,17 @@ public class OnboardingService {
         if (conn == null) {
             return false;
         }
-        String sql = "SELECT COUNT(*) FROM configuracion_restaurante";
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            return rs.next() && rs.getInt(1) == 0;
-        }
+        return configuracionRestauranteDAO.contarConfiguraciones(conn) == 0;
     }
 
     public List<String> listarCategoriasSugeridas() {
         Set<String> categorias = new LinkedHashSet<>();
-        String sql = "SELECT nombre FROM categoria WHERE activo = 1 ORDER BY nombre ASC";
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             if (conn != null) {
-                try (PreparedStatement ps = conn.prepareStatement(sql);
-                     ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        String n = rs.getString("nombre");
-                        if (n != null && !n.isBlank()) {
-                            categorias.add(n.trim());
-                        }
-                    }
-                }
+                categorias.addAll(categoriaDAO.listarNombresActivos(conn));
             }
         } catch (SQLException | RuntimeException ex) {
-            LOGGER.log(Level.FINE, "Usando categorías sugeridas por defecto en onboarding", ex);
+            LOGGER.log(Level.WARNING, "Usando categorías sugeridas por defecto en onboarding", ex);
         }
         categorias.addAll(CATEGORIAS_SUGERIDAS);
         return new ArrayList<>(categorias);
@@ -139,39 +165,15 @@ public class OnboardingService {
         String nombreLimpio = nombre.trim();
         BigDecimal costoEstimado = precioValidado.multiply(new BigDecimal("0.40"));
 
-        if (idProductoExistente > 0) {
-            String sqlUpd = "UPDATE producto SET id_categoria = ?, nombre = ?, precio_venta = ?, "
-                    + "costo_estimado = ?, disponible = 1, activo = 1 WHERE id_producto = ?";
-            try (PreparedStatement ps = conn.prepareStatement(sqlUpd)) {
-                ps.setInt(1, idCategoria);
-                ps.setString(2, nombreLimpio);
-                ps.setBigDecimal(3, precioValidado);
-                ps.setBigDecimal(4, costoEstimado);
-                ps.setInt(5, idProductoExistente);
-                if (ps.executeUpdate() > 0) {
-                    return idProductoExistente;
-                }
-            }
+        if (idProductoExistente > 0 && productoDAO.actualizarPlatilloOnboarding(
+                conn, idProductoExistente, idCategoria, nombreLimpio, precioValidado, costoEstimado)) {
+            return idProductoExistente;
         }
 
         String codigo = "ONB-" + String.format("%05d", Math.floorMod(System.nanoTime(), 100_000L));
-        String sqlIns = "INSERT INTO producto (id_categoria, codigo, nombre, descripcion, precio_venta, "
-                + "costo_estimado, disponible, activo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)";
-        try (PreparedStatement ps = conn.prepareStatement(sqlIns, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, idCategoria);
-            ps.setString(2, codigo);
-            ps.setString(3, nombreLimpio);
-            ps.setString(4, "Platillo inicial creado en Onboarding Wizard");
-            ps.setBigDecimal(5, precioValidado);
-            ps.setBigDecimal(6, costoEstimado);
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-        }
-        throw new SQLException("No se pudo generar el ID del platillo en Onboarding.");
+        return productoDAO.insertarPlatilloOnboarding(
+                conn, idCategoria, codigo, nombreLimpio,
+                "Platillo inicial creado en Onboarding Wizard", precioValidado, costoEstimado);
     }
 
     /**
@@ -179,14 +181,7 @@ public class OnboardingService {
      */
     public void guardarPrimeraMesa(Connection conn, String numeroMesa, int capacidad) throws SQLException {
         validarPasoMesa(numeroMesa, String.valueOf(capacidad));
-        String sql = "INSERT INTO mesa (numero, capacidad, estado, version, activo) "
-                + "VALUES (?, ?, 'LIBRE', 0, 1) "
-                + "ON DUPLICATE KEY UPDATE capacidad = VALUES(capacidad), activo = 1";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, numeroMesa.trim());
-            ps.setInt(2, capacidad);
-            ps.executeUpdate();
-        }
+        mesaDAO.upsertMesaInicial(conn, numeroMesa.trim(), capacidad);
     }
 
     /**
@@ -195,44 +190,44 @@ public class OnboardingService {
     public void finalizarOnboarding(Connection conn, String nombre, String ruc,
                                     String direccion, String telefono) throws SQLException {
         validarPasoRestaurante(nombre, ruc, direccion, telefono);
-        String sql = "INSERT INTO configuracion_restaurante "
-                + "(id_config, nombre_restaurante, direccion, telefono, ruc, nombre_impresora) "
-                + "VALUES (1, ?, ?, ?, ?, 'EPSON-TM-T20III') "
-                + "ON DUPLICATE KEY UPDATE "
-                + "nombre_restaurante = VALUES(nombre_restaurante), "
-                + "direccion = VALUES(direccion), "
-                + "telefono = VALUES(telefono), "
-                + "ruc = VALUES(ruc)";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, nombre.trim());
-            ps.setString(2, direccion.trim());
-            ps.setString(3, telefono.trim());
-            ps.setString(4, ruc.trim());
-            ps.executeUpdate();
+        configuracionRestauranteDAO.guardarConfiguracionOnboarding(
+                conn, nombre.trim(), direccion.trim(), telefono.trim(), ruc.trim());
+    }
+
+    public int guardarPrimerPlatillo(int idProductoExistente, String nombre,
+                                     BigDecimal precio, String categoriaNombre) throws SQLException {
+        try (Connection conn = abrirConexionObligatoria()) {
+            return guardarPrimerPlatillo(conn, idProductoExistente, nombre, precio, categoriaNombre);
         }
     }
 
+    public void guardarPrimeraMesa(String numeroMesa, int capacidad) throws SQLException {
+        try (Connection conn = abrirConexionObligatoria()) {
+            guardarPrimeraMesa(conn, numeroMesa, capacidad);
+        }
+    }
+
+    public void finalizarOnboarding(String nombre, String ruc,
+                                    String direccion, String telefono) throws SQLException {
+        try (Connection conn = abrirConexionObligatoria()) {
+            finalizarOnboarding(conn, nombre, ruc, direccion, telefono);
+        }
+    }
+
+    private Connection abrirConexionObligatoria() throws SQLException {
+        Connection conn = connectionSupplier.getConnection();
+        if (conn == null) {
+            throw new SQLException("Sin conexión activa a base de datos.");
+        }
+        return conn;
+    }
+
     private int resolverOCrearCategoria(Connection conn, String categoriaNombre) throws SQLException {
-        String sqlBuscar = "SELECT id_categoria FROM categoria WHERE UPPER(nombre) = UPPER(?) LIMIT 1";
-        try (PreparedStatement ps = conn.prepareStatement(sqlBuscar)) {
-            ps.setString(1, categoriaNombre);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt("id_categoria");
-                }
-            }
+        Optional<Integer> existente = categoriaDAO.buscarIdPorNombreIgnoreCase(conn, categoriaNombre);
+        if (existente.isPresent()) {
+            return existente.get();
         }
-        String sqlInsert = "INSERT INTO categoria (nombre, descripcion, activo) VALUES (?, ?, 1)";
-        try (PreparedStatement ps = conn.prepareStatement(sqlInsert, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setString(1, categoriaNombre);
-            ps.setString(2, "Categoría creada en configuración inicial");
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-        }
-        throw new SQLException("No se pudo crear la categoría '" + categoriaNombre + "'.");
+        Categoria nueva = new Categoria(0, categoriaNombre, "Categoría creada en configuración inicial", true);
+        return categoriaDAO.crear(conn, nueva);
     }
 }

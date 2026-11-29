@@ -3,24 +3,32 @@ package com.foodcore.controller;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.foodcore.dao.ClienteDAO;
-import com.foodcore.dao.impl.ClienteDAOImpl;
+import com.foodcore.config.AppContainer;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.Cliente;
 import com.foodcore.model.ComprobantePago;
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Venta;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
+import com.foodcore.service.ClienteGestionService;
 import com.foodcore.service.VentaService;
-import com.foodcore.util.ConexionBD;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.math.BigDecimal;
@@ -28,6 +36,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CobroModalController {
 
@@ -37,11 +47,17 @@ public class CobroModalController {
     @FXML private RadioButton rbTicket;
     @FXML private RadioButton rbBoleta;
     @FXML private RadioButton rbFactura;
+    @FXML private ToggleGroup tgComprobante;
+    @FXML private Label lblDocCliente;
     @FXML private TextField txtDocCliente;
+    @FXML private Label lblNombreCliente;
     @FXML private TextField txtNombreCliente;
+    @FXML private VBox boxDireccionCliente;
+    @FXML private TextField txtDireccionCliente;
     @FXML private ComboBox<String> cmbMetodoPago;
     @FXML private TextField txtMontoRecibido;
     @FXML private Label lblVuelto;
+    @FXML private Button btnCancelarCobro;
 
     private Integer idPedidoAsociado = null;
     private BigDecimal totalVenta = BigDecimal.ZERO;
@@ -51,8 +67,21 @@ public class CobroModalController {
     private Cliente clienteAsociado = null;
     private List<DetalleVenta> itemsVenta;
     private Runnable onVentaExitosa;
-    private final VentaService ventaService = new VentaService();
-    private final ClienteDAO clienteDAO = new ClienteDAOImpl();
+    private final AtomicBoolean cobroEnCurso = new AtomicBoolean(false);
+    private String idempotencyKeyModal;
+    private final VentaService ventaService;
+    private final ClienteGestionService clienteGestionService;
+
+    public CobroModalController() {
+        this(AppContainer.getDefault().ventaService(),
+                AppContainer.getDefault().resolve(ClienteGestionService.class));
+    }
+
+    public CobroModalController(VentaService ventaService, ClienteGestionService clienteGestionService) {
+        this.ventaService = java.util.Objects.requireNonNull(ventaService, "ventaService no puede ser nulo");
+        this.clienteGestionService =
+                java.util.Objects.requireNonNull(clienteGestionService, "clienteGestionService no puede ser nulo");
+    }
 
     @FXML
     public void initialize() {
@@ -64,18 +93,131 @@ public class CobroModalController {
             if (!"EFECTIVO".equals(sel)) {
                 txtMontoRecibido.setText(totalVenta.toString());
                 lblVuelto.setText("S/ 0.00");
-                lblVuelto.setStyle("-fx-text-fill: #2a9d8f; -fx-font-weight: bold;");
+                lblVuelto.getStyleClass().remove("fc-text-danger-bold");
+                if (!lblVuelto.getStyleClass().contains("fc-text-success-bold")) {
+                    lblVuelto.getStyleClass().add("fc-text-success-bold");
+                }
             }
         });
 
-        rbFactura.setOnAction(e -> {
-            if (rbFactura.isSelected() && "00000000".equals(txtDocCliente.getText())) {
-                txtDocCliente.clear();
-                txtNombreCliente.clear();
-                txtDocCliente.setPromptText("RUC (11 dígitos)");
-                txtNombreCliente.setPromptText("Razón Social");
+        configurarSelectorComprobante();
+    }
+
+    private void configurarSelectorComprobante() {
+        if (tgComprobante != null) {
+            tgComprobante.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+                if (newToggle != null) {
+                    aplicarModoComprobante(true);
+                }
+            });
+        } else {
+            if (rbTicket != null) {
+                rbTicket.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
             }
-        });
+            if (rbBoleta != null) {
+                rbBoleta.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
+            }
+            if (rbFactura != null) {
+                rbFactura.selectedProperty().addListener((obs, o, selected) -> {
+                    if (selected) {
+                        aplicarModoComprobante(true);
+                    }
+                });
+            }
+        }
+        aplicarModoComprobante(false);
+    }
+
+    private void aplicarModoComprobante(boolean alCambiarSeleccion) {
+        boolean esFactura = rbFactura != null && rbFactura.isSelected();
+        boolean esBoleta = rbBoleta != null && rbBoleta.isSelected();
+        int maxDigitos = esFactura ? 11 : (esBoleta ? 8 : 11);
+
+        if (txtDocCliente != null) {
+            String valorActual = txtDocCliente.getText() != null ? txtDocCliente.getText().trim() : "";
+            txtDocCliente.setTextFormatter(new TextFormatter<>(change -> {
+                String nuevo = change.getControlNewText();
+                return nuevo.matches("\\d{0," + maxDigitos + "}") ? change : null;
+            }));
+
+            if (esFactura) {
+                if (alCambiarSeleccion && ("00000000".equals(valorActual) || valorActual.length() == 8)) {
+                    txtDocCliente.clear();
+                } else {
+                    txtDocCliente.setText(valorActual.length() > 11 ? valorActual.substring(0, 11) : valorActual);
+                }
+                txtDocCliente.setPromptText("RUC (11 dígitos)");
+            } else if (esBoleta) {
+                if (alCambiarSeleccion && ("00000000".equals(valorActual) || valorActual.length() > 8)) {
+                    txtDocCliente.clear();
+                } else if (!"00000000".equals(valorActual) && valorActual.length() <= 8) {
+                    txtDocCliente.setText(valorActual);
+                } else {
+                    txtDocCliente.clear();
+                }
+                txtDocCliente.setPromptText("DNI (8 dígitos)");
+            } else {
+                txtDocCliente.setPromptText("00000000");
+                if (valorActual.isBlank()) {
+                    txtDocCliente.setText("00000000");
+                }
+            }
+        }
+
+        if (txtNombreCliente != null) {
+            String nombreActual = txtNombreCliente.getText() != null ? txtNombreCliente.getText().trim() : "";
+            if (esFactura) {
+                if (alCambiarSeleccion && "CLIENTES VARIOS".equalsIgnoreCase(nombreActual)) {
+                    txtNombreCliente.clear();
+                }
+                txtNombreCliente.setPromptText("Razón Social");
+            } else if (esBoleta) {
+                if (alCambiarSeleccion && "CLIENTES VARIOS".equalsIgnoreCase(nombreActual)) {
+                    txtNombreCliente.clear();
+                }
+                txtNombreCliente.setPromptText("Nombre completo del cliente");
+            } else {
+                txtNombreCliente.setPromptText("CLIENTES VARIOS");
+                if (nombreActual.isBlank()) {
+                    txtNombreCliente.setText("CLIENTES VARIOS");
+                }
+            }
+        }
+
+        if (lblDocCliente != null) {
+            lblDocCliente.setText(esFactura ? "RUC (11 dígitos)"
+                    : (esBoleta ? "DNI (8 dígitos)" : "Documento (Opcional)"));
+        }
+        if (lblNombreCliente != null) {
+            lblNombreCliente.setText(esFactura ? "Razón Social"
+                    : (esBoleta ? "Nombre del Cliente" : "Razón Social / Nombre"));
+        }
+        if (boxDireccionCliente != null) {
+            boxDireccionCliente.setVisible(esFactura);
+            boxDireccionCliente.setManaged(esFactura);
+            if (!esFactura && txtDireccionCliente != null) {
+                txtDireccionCliente.clear();
+            }
+        }
+    }
+
+    @FXML
+    public void handleCancelarCobro() {
+        if (btnCancelarCobro != null && btnCancelarCobro.getScene() != null
+                && btnCancelarCobro.getScene().getWindow() instanceof Stage stage) {
+            stage.close();
+        } else if (lblTotalCobro != null && lblTotalCobro.getScene() != null
+                && lblTotalCobro.getScene().getWindow() instanceof Stage stage) {
+            stage.close();
+        }
     }
 
     public void initData(BigDecimal total, String metodoPreseleccionado, List<DetalleVenta> items, Runnable onExitosa) {
@@ -97,6 +239,8 @@ public class CobroModalController {
         this.clienteAsociado = clienteAsociado;
         this.itemsVenta = items;
         this.onVentaExitosa = onExitosa;
+        this.idempotencyKeyModal = UUID.randomUUID().toString();
+        this.cobroEnCurso.set(false);
 
         lblTotalCobro.setText("S/ " + this.totalVenta);
         if (metodoPreseleccionado != null) {
@@ -104,16 +248,19 @@ public class CobroModalController {
         }
         if (clienteAsociado != null) {
             if (clienteAsociado.getNumeroDocumento() != null && !clienteAsociado.getNumeroDocumento().isBlank()) {
-                txtDocCliente.setText(clienteAsociado.getNumeroDocumento().trim());
-                if ("RUC".equalsIgnoreCase(clienteAsociado.getTipoDocumento())) {
+                String doc = clienteAsociado.getNumeroDocumento().trim();
+                if ("RUC".equalsIgnoreCase(clienteAsociado.getTipoDocumento()) || doc.length() == 11) {
                     rbFactura.setSelected(true);
-                } else if (clienteAsociado.getNumeroDocumento().trim().length() == 8) {
+                } else if (doc.length() == 8) {
                     rbBoleta.setSelected(true);
                 }
+                txtDocCliente.setText(doc);
             }
             if (clienteAsociado.getRazonSocial() != null && !clienteAsociado.getRazonSocial().isBlank()) {
                 txtNombreCliente.setText(clienteAsociado.getRazonSocial().trim());
             }
+        } else {
+            aplicarModoComprobante(false);
         }
         txtMontoRecibido.setText(this.totalVenta.toString());
         handleCalcularVuelto();
@@ -160,9 +307,15 @@ public class CobroModalController {
 
             lblVuelto.setText("S/ " + vuelto);
             if (vuelto.compareTo(BigDecimal.ZERO) < 0) {
-                lblVuelto.setStyle("-fx-text-fill: #e63946; -fx-font-weight: bold;");
+                lblVuelto.getStyleClass().remove("fc-text-success-bold");
+                if (!lblVuelto.getStyleClass().contains("fc-text-danger-bold")) {
+                    lblVuelto.getStyleClass().add("fc-text-danger-bold");
+                }
             } else {
-                lblVuelto.setStyle("-fx-text-fill: #2a9d8f; -fx-font-weight: bold;");
+                lblVuelto.getStyleClass().remove("fc-text-danger-bold");
+                if (!lblVuelto.getStyleClass().contains("fc-text-success-bold")) {
+                    lblVuelto.getStyleClass().add("fc-text-success-bold");
+                }
             }
         } catch (NumberFormatException e) {
             lblVuelto.setText("Inválido");
@@ -171,6 +324,9 @@ public class CobroModalController {
 
     @FXML
     public void handleConfirmarCobro(ActionEvent event) {
+        if (!cobroEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         try {
             String metodo = cmbMetodoPago.getValue();
             BigDecimal recibido = new BigDecimal(txtMontoRecibido.getText().trim())
@@ -200,7 +356,7 @@ public class CobroModalController {
             DesgloseFiscal.validarRequisitosComprobante(tipoComp, txtDocCliente.getText(), txtNombreCliente.getText());
 
             String numero = String.format("%06d", (int) (System.currentTimeMillis() % 1000000));
-            int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
+            int idUsuario = ActorContext.requireSessionUserId("confirmarCobroModal");
             Integer idClienteVenta = clienteAsociado != null && clienteAsociado.getIdCliente() > 0
                     ? clienteAsociado.getIdCliente()
                     : null;
@@ -221,13 +377,17 @@ public class CobroModalController {
             venta.setDescuento(descuentoComercial);
             venta.setDescuentoPuntos(descuentoPuntos);
             venta.setPuntosACanjear(puntosACanjear);
+            if (idempotencyKeyModal == null || idempotencyKeyModal.isBlank()) {
+                idempotencyKeyModal = UUID.randomUUID().toString();
+            }
+            venta.setIdempotencyKey(idempotencyKeyModal);
 
             ComprobantePago comprobante = new ComprobantePago(0, 0, tipoComp, serie, numero, totalVenta);
 
             // Registro transaccional ACID en BD, descuento de insumos, puntos CRM, CxC corporativa y cierre de comanda si aplica
             final String docCliente = txtDocCliente.getText() != null ? txtDocCliente.getText().trim() : "";
             final String nombreCliente = txtNombreCliente.getText() != null ? txtNombreCliente.getText().trim() : "";
-            final List<DetalleVenta> itemsCopia = new java.util.ArrayList<>(itemsVenta);
+            final List<DetalleVenta> itemsCopia = itemsVenta != null ? new java.util.ArrayList<>(itemsVenta) : List.of();
             final javafx.scene.Node triggerNode = event != null && event.getSource() instanceof javafx.scene.Node n ? n : null;
             if (triggerNode != null) {
                 triggerNode.setDisable(true);
@@ -241,10 +401,10 @@ public class CobroModalController {
                                 venta, itemsCopia, comprobante, docCliente, nombreCliente);
                     } else {
                         if (venta.getIdCliente() == null && !docCliente.isBlank() && !"00000000".equals(docCliente)) {
-                            try (java.sql.Connection connCli = ConexionBD.getConnection()) {
-                                java.util.Optional<Cliente> optCli = clienteDAO.buscarPorDniOTelefono(connCli, docCliente);
-                                optCli.ifPresent(c -> venta.setIdCliente(c.getIdCliente()));
-                            } catch (java.sql.SQLException ex) {
+                            try {
+                                clienteGestionService.buscarPorDniOTelefono(docCliente)
+                                        .ifPresent(c -> venta.setIdCliente(c.getIdCliente()));
+                            } catch (Exception ex) {
                                 LOGGER.log(Level.FINE, "No se pudo resolver cliente por documento", ex);
                             }
                         }
@@ -252,6 +412,7 @@ public class CobroModalController {
                     }
                 },
                 () -> {
+                    cobroEnCurso.set(false);
                     if (triggerNode != null) {
                         triggerNode.setDisable(false);
                     }
@@ -259,10 +420,13 @@ public class CobroModalController {
                     if (onVentaExitosa != null) {
                         onVentaExitosa.run();
                     }
-                    Stage stage = (Stage) lblTotalCobro.getScene().getWindow();
-                    stage.close();
+                    if (lblTotalCobro != null && lblTotalCobro.getScene() != null
+                            && lblTotalCobro.getScene().getWindow() instanceof Stage stage) {
+                        stage.close();
+                    }
                 },
                 error -> {
+                    cobroEnCurso.set(false);
                     if (triggerNode != null) {
                         triggerNode.setDisable(false);
                     }
@@ -275,9 +439,14 @@ public class CobroModalController {
             );
 
         } catch (NumberFormatException e) {
+            cobroEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese un monto recibido numérico válido.", Alert.AlertType.WARNING);
         } catch (NegocioException ne) {
+            cobroEnCurso.set(false);
             mostrarAlerta("Validación de Negocio / Fiscal", ne.getMessage(), Alert.AlertType.WARNING);
+        } catch (RuntimeException exRt) {
+            cobroEnCurso.set(false);
+            mostrarAlerta("Error de Validación / Sesión", exRt.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -326,7 +495,7 @@ public class CobroModalController {
         TextArea textArea = new TextArea(sb.toString());
         textArea.setEditable(false);
         textArea.setWrapText(true);
-        textArea.setStyle("-fx-font-family: 'Consolas', monospace; -fx-font-size: 12px;");
+        textArea.getStyleClass().add("fc-ticket-preview-mono");
         textArea.setPrefWidth(420);
         textArea.setPrefHeight(380);
 
@@ -336,5 +505,13 @@ public class CobroModalController {
 
     private void mostrarAlerta(String titulo, String mensaje, Alert.AlertType tipo) {
         ToastService.mostrarPorAlertType(tipo, titulo + ": " + mensaje);
+    }
+
+    TextField getTxtMontoRecibido() {
+        return txtMontoRecibido;
+    }
+
+    String getIdempotencyKeyModal() {
+        return idempotencyKeyModal;
     }
 }

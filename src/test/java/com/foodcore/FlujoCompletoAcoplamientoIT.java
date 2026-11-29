@@ -2,7 +2,7 @@ package com.foodcore;
 
 import com.foodcore.dao.impl.CajaDAOImpl;
 import com.foodcore.dao.impl.InsumoDAOImpl;
-import com.foodcore.dao.PedidoDAOImpl;
+import com.foodcore.dao.impl.PedidoDAOImpl;
 import com.foodcore.dao.impl.VentaDAOImpl;
 import com.foodcore.model.ComprobantePago;
 import com.foodcore.model.DetallePedido;
@@ -17,6 +17,7 @@ import com.foodcore.security.AutorizacionService;
 import com.foodcore.service.FinanzasBiService;
 import com.foodcore.service.PedidoService;
 import com.foodcore.service.impl.CajaServiceImpl;
+import com.foodcore.service.impl.PedidoServiceImpl;
 import com.foodcore.service.impl.VentaServiceImpl;
 import com.foodcore.support.JavaFxTestSupport;
 import com.foodcore.support.MySqlIntegrationTestSupport;
@@ -82,7 +83,7 @@ class FlujoCompletoAcoplamientoIT {
         pedidoDAO = new PedidoDAOImpl();
         insumoDAO = new InsumoDAOImpl();
         CajaDAOImpl cajaDAO = new CajaDAOImpl();
-        pedidoService = new PedidoService(tx, pedidoDAO, new AutorizacionService());
+        pedidoService = new PedidoServiceImpl(tx, pedidoDAO, new AutorizacionService());
         ventaService = new VentaServiceImpl(tx, new VentaDAOImpl(), cajaDAO, insumoDAO, pedidoDAO);
         cajaService = new CajaServiceImpl(tx, cajaDAO);
         finanzasBiService = new FinanzasBiService();
@@ -318,8 +319,8 @@ class FlujoCompletoAcoplamientoIT {
                         getClass().getResource("/com/foodcore/view/VentaPOSView.fxml"));
                 Parent posRoot = posLoader.load();
                 for (String btnId : List.of(
-                        "#btnFidelizacion", "#btnDividirCuenta", "#btnDescuento", "#btnAnularVenta",
-                        "#btnEnviarCocina", "#btnEfectivo", "#btnTarjeta", "#btnYape", "#btnPreCuenta")) {
+                        "#btnFidelizacion", "#btnDescuento",
+                        "#btnEnviarCocina", "#btnEfectivo", "#btnPreCuenta")) {
                     Button b = (Button) posRoot.lookup(btnId);
                     assertTrue(b != null, "Botón POS esperado: " + btnId);
                     assertEquals(AccessibleRole.BUTTON, b.getAccessibleRole(),
@@ -327,6 +328,15 @@ class FlujoCompletoAcoplamientoIT {
                     assertTrue(b.getAccessibleText() != null && !b.getAccessibleText().isBlank(),
                             "Botón " + btnId + " debe tener accessibleText descriptivo");
                 }
+                javafx.scene.control.MenuButton masAcciones =
+                        (javafx.scene.control.MenuButton) posRoot.lookup("#btnMasAcciones");
+                assertTrue(masAcciones != null, "Botón de menú POS esperado: #btnMasAcciones");
+                assertEquals(AccessibleRole.MENU_BUTTON, masAcciones.getAccessibleRole(),
+                        "Botón #btnMasAcciones debe tener AccessibleRole.MENU_BUTTON");
+                assertTrue(masAcciones.getAccessibleText() != null && !masAcciones.getAccessibleText().isBlank(),
+                        "Botón #btnMasAcciones debe tener accessibleText descriptivo");
+                assertEquals(3, masAcciones.getItems().size(),
+                        "Más acciones debe agrupar Dividir Cuenta, Anular Venta y Arqueo y Cierre");
             } catch (Exception e) {
                 throw new IllegalStateException("Error validando accesibilidad WCAG AA", e);
             }

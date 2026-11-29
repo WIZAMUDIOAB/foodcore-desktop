@@ -3,6 +3,8 @@ package com.foodcore.dao.impl;
 import com.foodcore.dao.ClienteDAO;
 import com.foodcore.model.Cliente;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -150,7 +152,7 @@ public class ClienteDAOImpl implements ClienteDAO {
             ps.setString(6, cliente.getContacto());
             ps.setString(7, cliente.getTelefono());
             ps.setString(8, cliente.getEmail());
-            ps.setDouble(9, cliente.getLimiteCredito());
+            ps.setBigDecimal(9, normalizarMoneda(cliente.getLimiteCredito()));
             ps.setInt(10, cliente.getDiasCredito());
             ps.setInt(11, puntos);
             ps.setInt(12, puntos);
@@ -187,7 +189,7 @@ public class ClienteDAOImpl implements ClienteDAO {
             ps.setString(6, cliente.getContacto());
             ps.setString(7, cliente.getTelefono());
             ps.setString(8, cliente.getEmail());
-            ps.setDouble(9, cliente.getLimiteCredito());
+            ps.setBigDecimal(9, normalizarMoneda(cliente.getLimiteCredito()));
             ps.setInt(10, cliente.getDiasCredito());
             if (cliente.getFechaNacimiento() != null) {
                 ps.setDate(11, java.sql.Date.valueOf(cliente.getFechaNacimiento()));
@@ -212,44 +214,81 @@ public class ClienteDAOImpl implements ClienteDAO {
         }
     }
 
+    @Override
+    public boolean bloquearPorIdParaActualizar(Connection conn, int idCliente) throws SQLException {
+        String sql = "SELECT id_cliente FROM cliente WHERE id_cliente = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    @Override
+    public Optional<Cliente> bloquearClienteCreditoParaActualizar(Connection conn, int idCliente)
+            throws SQLException {
+        String sql = "SELECT limite_credito, dias_credito, activo FROM cliente WHERE id_cliente = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                Cliente c = new Cliente();
+                c.setIdCliente(idCliente);
+                c.setActivo(rs.getBoolean("activo"));
+                BigDecimal limite = rs.getBigDecimal("limite_credito");
+                c.setLimiteCredito(limite != null ? limite : BigDecimal.ZERO);
+                c.setDiasCredito(rs.getInt("dias_credito"));
+                return Optional.of(c);
+            }
+        }
+    }
+
     private Cliente mapearCliente(ResultSet rs) throws SQLException {
         Cliente c = new Cliente();
         c.setIdCliente(rs.getInt("id_cliente"));
         c.setTipoDocumento(rs.getString("tipo_documento"));
-        try {
-            c.setTipoCliente(rs.getString("tipo_cliente"));
-        } catch (SQLException ignored) {
-            c.setTipoCliente("DNI".equalsIgnoreCase(c.getTipoDocumento()) ? "MINORISTA" : "CORPORATIVO");
-        }
+        c.setTipoCliente(ResultSetColumnHelper.hasColumn(rs, "tipo_cliente")
+                ? rs.getString("tipo_cliente")
+                : ("DNI".equalsIgnoreCase(c.getTipoDocumento()) ? "MINORISTA" : "CORPORATIVO"));
         c.setNumeroDocumento(rs.getString("numero_documento"));
         c.setRazonSocial(rs.getString("razon_social"));
         c.setContacto(rs.getString("contacto"));
         c.setTelefono(rs.getString("telefono"));
         c.setEmail(rs.getString("email"));
-        c.setLimiteCredito(rs.getDouble("limite_credito"));
+        c.setLimiteCredito(leerMoneda(rs, "limite_credito"));
         c.setDiasCredito(rs.getInt("dias_credito"));
         int pf = rs.getInt("puntos_fidelidad");
         c.setPuntosFidelidad(pf);
-        try {
+        if (ResultSetColumnHelper.hasColumn(rs, "puntos_acumulados")) {
             int pa = rs.getInt("puntos_acumulados");
             c.setPuntosAcumulados(pa > 0 ? pa : pf);
-        } catch (SQLException ignored) {
+        } else {
             c.setPuntosAcumulados(pf);
         }
-        try {
-            java.sql.Date fn = rs.getDate("fecha_nacimiento");
-            if (fn != null) {
-                c.setFechaNacimiento(fn.toLocalDate());
-            }
-        } catch (SQLException ignored) {
+        java.sql.Date fn = ResultSetColumnHelper.getDateIfPresent(rs, "fecha_nacimiento");
+        if (fn != null) {
+            c.setFechaNacimiento(fn.toLocalDate());
         }
         c.setEstado(rs.getString("estado"));
         c.setActivo(rs.getBoolean("activo"));
         if (rs.getTimestamp("fecha_registro") != null) {
             c.setFechaRegistro(rs.getTimestamp("fecha_registro").toLocalDateTime());
         }
-        c.setSaldoDeudor(rs.getDouble("saldo_deudor"));
+        c.setSaldoDeudor(leerMoneda(rs, "saldo_deudor"));
         c.setComprobantesPendientes(rs.getInt("comprobantes_pendientes"));
         return c;
+    }
+
+    private static BigDecimal normalizarMoneda(BigDecimal valor) {
+        return valor != null
+                ? valor.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal leerMoneda(ResultSet rs, String columna) throws SQLException {
+        return normalizarMoneda(rs.getBigDecimal(columna));
     }
 }

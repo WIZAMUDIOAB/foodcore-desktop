@@ -13,7 +13,9 @@ import java.sql.Time;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class ReservaDAOImpl implements ReservaDAO {
@@ -129,13 +131,90 @@ public class ReservaDAOImpl implements ReservaDAO {
     }
 
     @Override
+    public Map<String, ReservaMesa> listarReservasProximasPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual, int minutosMargen) throws SQLException {
+        LocalTime inicio = horaActual.minusMinutes(15);
+        LocalTime fin = horaActual.plusMinutes(minutosMargen);
+        String sql = inicio.isAfter(fin)
+                ? "SELECT r.*, m.numero AS numero_mesa FROM reserva_mesa r "
+                        + "JOIN mesa m ON r.id_mesa = m.id_mesa "
+                        + "WHERE r.fecha = ? AND r.estado IN ('CONFIRMADA', 'PENDIENTE') "
+                        + "AND (r.hora >= ? OR r.hora <= ?) "
+                        + "ORDER BY r.hora ASC"
+                : "SELECT r.*, m.numero AS numero_mesa FROM reserva_mesa r "
+                        + "JOIN mesa m ON r.id_mesa = m.id_mesa "
+                        + "WHERE r.fecha = ? AND r.estado IN ('CONFIRMADA', 'PENDIENTE') "
+                        + "AND (r.hora BETWEEN ? AND ?) "
+                        + "ORDER BY r.hora ASC";
+
+        Map<String, ReservaMesa> resultado = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setDate(1, Date.valueOf(fecha));
+            ps.setTime(2, Time.valueOf(inicio));
+            ps.setTime(3, Time.valueOf(fin));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ReservaMesa reserva = mapearReserva(rs);
+                    String num = reserva.getNumeroMesa();
+                    if (num != null && !num.isBlank()) {
+                        resultado.putIfAbsent(num.trim(), reserva);
+                    }
+                }
+            }
+        }
+        return resultado;
+    }
+
+    @Override
+    public Map<String, ReservaMesa> listarReservasVigentesHoyPorMesa(Connection conn, LocalDate fecha, LocalTime horaActual) throws SQLException {
+        LocalTime umbral = horaActual != null ? horaActual.minusMinutes(15) : LocalTime.MIN;
+        String sql = "SELECT r.*, m.numero AS numero_mesa FROM reserva_mesa r "
+                + "JOIN mesa m ON r.id_mesa = m.id_mesa "
+                + "WHERE r.fecha = ? AND r.estado = 'CONFIRMADA' AND r.hora >= ? "
+                + "ORDER BY r.hora ASC";
+        Map<String, ReservaMesa> resultado = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setDate(1, Date.valueOf(fecha));
+            ps.setTime(2, Time.valueOf(umbral));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ReservaMesa reserva = mapearReserva(rs);
+                    String num = reserva.getNumeroMesa();
+                    if (num != null && !num.isBlank()) {
+                        resultado.putIfAbsent(num.trim(), reserva);
+                    }
+                }
+            }
+        }
+        return resultado;
+    }
+
+    @Override
     public boolean actualizarEstado(Connection conn, int idReserva, String nuevoEstado) throws SQLException {
         String sql = "UPDATE reserva_mesa SET estado = ? WHERE id_reserva = ?";
+        int updated;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, nuevoEstado);
             ps.setInt(2, idReserva);
-            return ps.executeUpdate() > 0;
+            updated = ps.executeUpdate();
         }
+        if (updated > 0 && "SENTADA".equalsIgnoreCase(nuevoEstado)) {
+            String sqlOcupar = "UPDATE mesa m JOIN reserva_mesa r ON m.id_mesa = r.id_mesa "
+                    + "SET m.estado = 'OCUPADA', m.version = m.version + 1 "
+                    + "WHERE r.id_reserva = ?";
+            try (PreparedStatement psMesa = conn.prepareStatement(sqlOcupar)) {
+                psMesa.setInt(1, idReserva);
+                psMesa.executeUpdate();
+            }
+        } else if (updated > 0 && "CANCELADA".equalsIgnoreCase(nuevoEstado)) {
+            String sqlLiberar = "UPDATE mesa m JOIN reserva_mesa r ON m.id_mesa = r.id_mesa "
+                    + "SET m.estado = 'LIBRE', m.version = m.version + 1 "
+                    + "WHERE r.id_reserva = ? AND m.estado = 'RESERVADA' AND m.id_pedido_actual IS NULL";
+            try (PreparedStatement psLib = conn.prepareStatement(sqlLiberar)) {
+                psLib.setInt(1, idReserva);
+                psLib.executeUpdate();
+            }
+        }
+        return updated > 0;
     }
 
     @Override
@@ -155,14 +234,20 @@ public class ReservaDAOImpl implements ReservaDAO {
         r.setClienteNombre(rs.getString("cliente_nombre"));
         r.setClienteTelefono(rs.getString("cliente_telefono"));
         Date f = rs.getDate("fecha");
-        if (f != null) r.setFecha(f.toLocalDate());
+        if (f != null) {
+            r.setFecha(f.toLocalDate());
+        }
         Time h = rs.getTime("hora");
-        if (h != null) r.setHora(h.toLocalTime());
+        if (h != null) {
+            r.setHora(h.toLocalTime());
+        }
         r.setPersonas(rs.getInt("personas"));
         r.setEstado(rs.getString("estado"));
         r.setNotas(rs.getString("notas"));
         int u = rs.getInt("id_usuario_registro");
-        if (!rs.wasNull()) r.setIdUsuarioRegistro(u);
+        if (!rs.wasNull()) {
+            r.setIdUsuarioRegistro(u);
+        }
         return r;
     }
 }

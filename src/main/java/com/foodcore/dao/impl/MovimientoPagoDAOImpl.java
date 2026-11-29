@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Implementación JDBC de {@link MovimientoPagoDAO}.
@@ -100,6 +101,20 @@ public class MovimientoPagoDAOImpl implements MovimientoPagoDAO {
             ps.setLong(1, idMovimiento);
             return ps.executeUpdate() > 0;
         }
+    }
+
+    @Override
+    public Optional<MovimientoPago> buscarPorId(Connection conn, long idMovimiento) throws SQLException {
+        String sql = BASE_SELECT + "WHERE m.id_movimiento = ? LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, idMovimiento);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapear(rs));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private MovimientoPago mapear(ResultSet rs) throws SQLException {

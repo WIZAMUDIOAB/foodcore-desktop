@@ -1,21 +1,19 @@
 package com.foodcore.api.security;
 
 import com.foodcore.dao.AuditoriaDAO;
+import com.foodcore.dao.TokenBlacklistDAO;
 import com.foodcore.dao.UsuarioDAO;
-import com.foodcore.dao.UsuarioDAOImpl;
-import com.foodcore.dao.impl.AuditoriaDAOImpl;
 import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -39,6 +37,10 @@ public final class TokenBlacklistService {
     private final AtomicInteger checkCounter = new AtomicInteger(0);
     private final UsuarioDAO usuarioDAO;
     private final AuditoriaDAO auditoriaDAO;
+    private final Supplier<TokenBlacklistDAO> tokenBlacklistDaoSupplier;
+    private volatile UsuarioDAO usuarioDaoFallback;
+    private volatile AuditoriaDAO auditoriaDaoFallback;
+    private volatile TokenBlacklistDAO tokenBlacklistDaoFallback;
     private final boolean usarBaseDatosPorDefecto;
     private final LongSupplier clockMillis;
 
@@ -47,21 +49,72 @@ public final class TokenBlacklistService {
     }
 
     public TokenBlacklistService(boolean usarBaseDatosPorDefecto) {
-        this(usarBaseDatosPorDefecto, new UsuarioDAOImpl(), new AuditoriaDAOImpl(), System::currentTimeMillis);
+        this(usarBaseDatosPorDefecto, null, null, null, System::currentTimeMillis);
     }
 
     TokenBlacklistService(boolean usarBaseDatosPorDefecto, UsuarioDAO usuarioDAO, AuditoriaDAO auditoriaDAO) {
-        this(usarBaseDatosPorDefecto, usuarioDAO, auditoriaDAO, System::currentTimeMillis);
+        this(usarBaseDatosPorDefecto, usuarioDAO, auditoriaDAO, null, System::currentTimeMillis);
     }
 
     public TokenBlacklistService(boolean usarBaseDatosPorDefecto,
                                  UsuarioDAO usuarioDAO,
                                  AuditoriaDAO auditoriaDAO,
                                  LongSupplier clockMillis) {
+        this(usarBaseDatosPorDefecto, usuarioDAO, auditoriaDAO, null, clockMillis);
+    }
+
+    public TokenBlacklistService(boolean usarBaseDatosPorDefecto,
+                                 UsuarioDAO usuarioDAO,
+                                 AuditoriaDAO auditoriaDAO,
+                                 TokenBlacklistDAO tokenBlacklistDAO,
+                                 LongSupplier clockMillis) {
         this.usarBaseDatosPorDefecto = usarBaseDatosPorDefecto;
         this.usuarioDAO = usuarioDAO;
         this.auditoriaDAO = auditoriaDAO;
+        this.tokenBlacklistDaoSupplier = tokenBlacklistDAO != null ? () -> tokenBlacklistDAO : null;
         this.clockMillis = clockMillis != null ? clockMillis : System::currentTimeMillis;
+    }
+
+    private UsuarioDAO obtenerUsuarioDAO() {
+        if (usuarioDAO != null) {
+            return usuarioDAO;
+        }
+        UsuarioDAO cached = usuarioDaoFallback;
+        if (cached == null) {
+            cached = ServiceLoader.load(UsuarioDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para UsuarioDAO"));
+            usuarioDaoFallback = cached;
+        }
+        return cached;
+    }
+
+    private AuditoriaDAO obtenerAuditoriaDAO() {
+        if (auditoriaDAO != null) {
+            return auditoriaDAO;
+        }
+        AuditoriaDAO cached = auditoriaDaoFallback;
+        if (cached == null) {
+            cached = ServiceLoader.load(AuditoriaDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para AuditoriaDAO"));
+            auditoriaDaoFallback = cached;
+        }
+        return cached;
+    }
+
+    private TokenBlacklistDAO obtenerTokenBlacklistDAO() {
+        if (tokenBlacklistDaoSupplier != null) {
+            return tokenBlacklistDaoSupplier.get();
+        }
+        TokenBlacklistDAO cached = tokenBlacklistDaoFallback;
+        if (cached == null) {
+            cached = ServiceLoader.load(TokenBlacklistDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para TokenBlacklistDAO"));
+            tokenBlacklistDaoFallback = cached;
+        }
+        return cached;
     }
 
     /**
@@ -106,10 +159,10 @@ public final class TokenBlacklistService {
 
         if (conn != null) {
             try {
-                usuarioDAO.registrarInvalidacionTokensAntes(conn, idUsuario, corteMs);
+                obtenerUsuarioDAO().registrarInvalidacionTokensAntes(conn, idUsuario, corteMs);
                 String detalle = "Cierre de sesión remoto forzado para usuario ID " + idUsuario
                         + (motivo != null && !motivo.isBlank() ? " (" + motivo + ")" : "");
-                auditoriaDAO.registrarEvento(
+                obtenerAuditoriaDAO().registrarEvento(
                         conn,
                         revocadoPor > 0 ? revocadoPor : 1,
                         "FORCE_LOGOUT",
@@ -139,19 +192,8 @@ public final class TokenBlacklistService {
         if (conn == null) {
             return;
         }
-        String sql = "INSERT IGNORE INTO token_blacklist (token_jti, id_usuario, revocado_por, motivo, expira_en) "
-                + "VALUES (?, ?, ?, ?, ?)";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, jti);
-            ps.setInt(2, idUsuario > 0 ? idUsuario : 1);
-            if (revocadoPor > 0) {
-                ps.setInt(3, revocadoPor);
-            } else {
-                ps.setNull(3, java.sql.Types.INTEGER);
-            }
-            ps.setString(4, motivo);
-            ps.setTimestamp(5, expiraEn != null ? Timestamp.from(expiraEn) : null);
-            ps.executeUpdate();
+        try {
+            obtenerTokenBlacklistDAO().insertarTokenRevocado(conn, jti, idUsuario, revocadoPor, motivo, expiraEn);
         } catch (SQLException ex) {
             LOGGER.log(Level.WARNING, "No se pudo persistir token revocado en token_blacklist", ex);
         }
@@ -283,24 +325,17 @@ public final class TokenBlacklistService {
     }
 
     private boolean estaRevocadoEnBd(Connection conn, JwtService.JwtClaims claims) throws SQLException {
-        Optional<Long> corteBd = usuarioDAO.obtenerTokensInvalidadosAntes(conn, claims.idUsuario());
+        Optional<Long> corteBd = obtenerUsuarioDAO().obtenerTokensInvalidadosAntes(conn, claims.idUsuario());
         if (corteBd.isPresent() && corteBd.get() > 0L) {
             cortePorUsuario.merge(claims.idUsuario(), corteBd.get(), Math::max);
             if (claims.issuedAtEpochMs() <= corteBd.get()) {
                 return true;
             }
         }
-        if (claims.jti() != null && !claims.jti().isBlank()) {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT 1 FROM token_blacklist WHERE token_jti = ? LIMIT 1")) {
-                ps.setString(1, claims.jti());
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        tokensRevocados.put(claims.jti(), claims.expiresAtEpochSec());
-                        return true;
-                    }
-                }
-            }
+        if (claims.jti() != null && !claims.jti().isBlank()
+                && obtenerTokenBlacklistDAO().existeTokenRevocado(conn, claims.jti())) {
+            tokensRevocados.put(claims.jti(), claims.expiresAtEpochSec());
+            return true;
         }
         return false;
     }

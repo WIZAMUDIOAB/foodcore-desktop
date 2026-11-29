@@ -3,6 +3,8 @@ package com.foodcore.api.security;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.RolNormalizer;
+import com.foodcore.util.RuntimeConfigStore;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -12,16 +14,19 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Servicio criptográfico JWT HS256 para generación y validación real de firma y expiración.
  */
 public final class JwtService {
+
+    private static final Logger LOGGER = Logger.getLogger(JwtService.class.getName());
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final long TOKEN_TTL_SECONDS = 28_800L;
@@ -77,6 +82,10 @@ public final class JwtService {
         if (envVal != null) {
             return envVal.trim();
         }
+        String runtimeSecret = RuntimeConfigStore.getProperty("jwt.secret");
+        if (runtimeSecret != null) {
+            return runtimeSecret;
+        }
         Properties props = new Properties();
         cargarSiExiste(props, "/application.properties");
         if (ConexionBD.esPerfilPruebasActivo()) {
@@ -91,7 +100,8 @@ public final class JwtService {
             if (is != null) {
                 target.load(is);
             }
-        } catch (java.io.IOException ignored) {
+        } catch (java.io.IOException ex) {
+            LOGGER.log(Level.FINE, "No se pudo leer recurso JWT opcional: " + path, ex);
         }
     }
 
@@ -175,16 +185,7 @@ public final class JwtService {
     }
 
     public static String normalizarRol(String rol) {
-        if (rol == null || rol.isBlank()) {
-            return "";
-        }
-        return switch (rol.trim().toUpperCase(Locale.ROOT)) {
-            case "ADMINISTRADOR" -> "ADMIN";
-            case "COCINERO" -> "COCINA";
-            case "MESERO" -> "MOZO";
-            case "ALMACENERO" -> "ALMACEN";
-            default -> rol.trim().toUpperCase(Locale.ROOT);
-        };
+        return RolNormalizer.normalizarRol(rol);
     }
 
     private byte[] firmarHmacSha256(String signingInput) throws Exception {

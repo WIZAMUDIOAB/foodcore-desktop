@@ -201,7 +201,7 @@ const FoodCoreDashboard = (() => {
     if (btnLogout) {
       btnLogout.addEventListener('click', (e) => {
         e.preventDefault();
-        cerrarSesionPwa('../index.html');
+        cerrarSesionPwa('/index.html');
       });
     }
     registrarServiceWorker();
@@ -215,7 +215,7 @@ const FoodCoreDashboard = (() => {
   function registrarServiceWorker() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('sw.js')
+        .register('/sw.js')
         .catch(() => {});
     }
   }
@@ -329,6 +329,39 @@ const FoodCoreDashboard = (() => {
     if (lblOcupadas) lblOcupadas.textContent = `${ocupadas} Ocupadas (${pct}%)`;
     if (lblLibres) lblLibres.textContent = `${libres} Libres`;
     if (progressFill) progressFill.style.width = `${pct}%`;
+
+    actualizarTrendKpi('trendVentasDia', 'lblTrendVentasDia', 'lblTrendVentasNota', data.variacion_ventas_pct);
+    actualizarTrendKpi('trendTicketProm', 'lblTrendTicketProm', 'lblTrendTicketNota', data.variacion_ticket_pct);
+  }
+
+  function actualizarTrendKpi(containerId, valorId, notaId, variacionPct) {
+    const container = document.getElementById(containerId);
+    const valorEl = document.getElementById(valorId);
+    const notaEl = document.getElementById(notaId);
+    if (!container || !valorEl || !notaEl) return;
+
+    container.classList.remove('trend-up', 'trend-down', 'trend-neutral');
+    if (variacionPct === null || variacionPct === undefined || !Number.isFinite(Number(variacionPct))) {
+      container.classList.add('trend-neutral');
+      valorEl.textContent = '—';
+      notaEl.textContent = 'Sin variación';
+      return;
+    }
+
+    const pct = Number(variacionPct);
+    if (pct > 0) {
+      container.classList.add('trend-up');
+      valorEl.textContent = `+${pct.toFixed(1)}%`;
+      notaEl.textContent = 'vs ayer';
+    } else if (pct < 0) {
+      container.classList.add('trend-down');
+      valorEl.textContent = `${pct.toFixed(1)}%`;
+      notaEl.textContent = 'vs ayer';
+    } else {
+      container.classList.add('trend-neutral');
+      valorEl.textContent = '0.0%';
+      notaEl.textContent = 'Sin variación';
+    }
   }
 
   async function cargarVentasPorHora() {

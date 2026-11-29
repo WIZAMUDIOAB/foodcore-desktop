@@ -110,7 +110,8 @@ class UiRedesignSpecTest {
                 Label lblVersion = (Label) loginRoot.lookup("#lblVersionBadge");
                 Label lblMensaje = (Label) loginRoot.lookup("#lblMensaje");
                 Button btnLogin = (Button) loginRoot.lookup("#btnLogin");
-                assertEquals("v1.1.0", lblVersion.getText(), "Criterio 11: El badge debe decir v1.1.0");
+                assertEquals(com.foodcore.util.AppVersion.displayTag(), lblVersion.getText(),
+                        "Criterio 11: El badge debe mostrar la versión activa de aplicación");
                 assertFalse(lblMensaje.isVisible(), "Criterio 4: El login no muestra label rojo permanente");
                 assertTrue(btnLogin.getMinHeight() >= 48.0 || btnLogin.getPrefHeight() >= 48.0, "Criterio 2: Botón primario >= 48px");
                 guardarSnapshot(loginRoot, "01_login_v1.1.png");
@@ -206,8 +207,15 @@ class UiRedesignSpecTest {
             }
         });
 
-        // Esperar a que los hilos asíncronos de arranque publiquen en Platform.runLater
-        Thread.sleep(600);
+        // Forzar layout de TabPane/ScrollPane y esperar carga asíncrona del catálogo POS
+        JavaFxTestSupport.runOnFxThreadAndWait(() -> {
+            posRootRef.get().applyCss();
+            posRootRef.get().layout();
+        });
+        JavaFxTestSupport.awaitCondition(() -> {
+            Node tile = posRootRef.get().lookup("#tileProductos");
+            return tile instanceof javafx.scene.layout.TilePane tp && !tp.getChildren().isEmpty();
+        }, 5L, "Las vistas POS/KDS/Caja/Kardex deben completar su sincronización inicial en JavaFX");
 
         JavaFxTestSupport.runOnFxThreadAndWait(() -> {
             try {

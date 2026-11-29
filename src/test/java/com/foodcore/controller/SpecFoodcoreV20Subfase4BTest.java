@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -47,6 +49,7 @@ import java.sql.Time;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
@@ -87,8 +90,9 @@ class SpecFoodcoreV20Subfase4BTest {
     @DisplayName("4B-1: Marcaje Kiosco - Entrada puntual y detección de colaborador por DNI/PIN")
     void testMarcajeKioscoEntrada() throws Exception {
         // Limpiar asistencias abiertas de hoy (reloj JVM) y asegurar entrada programada en el futuro (puntual)
-        LocalDate hoy = LocalDate.now();
-        LocalTime ahora = LocalTime.now();
+        ZoneId zonaLima = ZoneId.of("America/Lima");
+        LocalDate hoy = LocalDate.now(zonaLima);
+        LocalTime ahora = LocalTime.now(zonaLima);
         LocalTime entradaProgramada = !ahora.isBefore(LocalTime.of(22, 55))
                 ? LocalTime.of(23, 59, 59)
                 : ahora.plusHours(1);
@@ -115,7 +119,7 @@ class SpecFoodcoreV20Subfase4BTest {
 
         // Verificar en BD que el registro está abierto (hora_salida IS NULL)
         try (Connection conn = ConexionBD.getConnection()) {
-            Optional<Asistencia> abierta = asistenciaDAO.buscarMarcajeAbierto(conn, 1, LocalDate.now());
+            Optional<Asistencia> abierta = asistenciaDAO.buscarMarcajeAbierto(conn, 1, hoy);
             assertTrue(abierta.isPresent(), "Debe existir marcaje abierto en BD");
             assertEquals("PRESENTE", abierta.get().getEstado());
         }
@@ -150,8 +154,8 @@ class SpecFoodcoreV20Subfase4BTest {
 
         // Registrar salida simulando 9.5 horas de jornada
         LocalDateTime salida = LocalDateTime.now();
-        double horas = 9.50;
-        double horasExtra = 1.50; // 9.5 - 8.0 = 1.50
+        BigDecimal horas = new BigDecimal("9.50");
+        BigDecimal horasExtra = new BigDecimal("1.50"); // 9.5 - 8.0 = 1.50
 
         try (Connection conn = ConexionBD.getConnection()) {
             boolean ok = asistenciaDAO.registrarSalida(conn, idAsistencia, salida, horas, horasExtra);
@@ -160,8 +164,8 @@ class SpecFoodcoreV20Subfase4BTest {
             List<Asistencia> lista = asistenciaDAO.listarPorFecha(conn, LocalDate.now());
             Optional<Asistencia> asistActualizada = lista.stream().filter(a -> a.getIdAsistencia() == idAsistencia).findFirst();
             assertTrue(asistActualizada.isPresent());
-            assertEquals(9.50, asistActualizada.get().getHorasTrabajadas(), 0.01);
-            assertEquals(1.50, asistActualizada.get().getHorasExtra(), 0.01);
+            assertEquals(new BigDecimal("9.50"), asistActualizada.get().getHorasTrabajadas());
+            assertEquals(new BigDecimal("1.50"), asistActualizada.get().getHorasExtra());
             assertEquals("FINALIZADO", asistActualizada.get().getEstado());
         }
     }

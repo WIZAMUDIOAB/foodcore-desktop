@@ -3,6 +3,7 @@ package com.foodcore.dao.impl;
 import com.foodcore.dao.AuditoriaDAO;
 import com.foodcore.model.RegistroAuditoria;
 import com.foodcore.model.ResumenSeguridadHoy;
+import com.foodcore.security.ActorContext;
 import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
@@ -34,7 +35,7 @@ public class AuditoriaDAOImpl implements AuditoriaDAO {
         String sql = "INSERT INTO auditoria (id_usuario, accion, entidad_afectada, datos_anteriores, datos_nuevos) " +
                      "VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, idUsuario > 0 ? idUsuario : 1);
+            ps.setInt(1, ActorContext.requireUserId(idUsuario, "auditoria.registrarEvento"));
             ps.setString(2, accion);
             ps.setString(3, entidadAfectada);
             ps.setString(4, datosAnteriores);
@@ -248,6 +249,7 @@ public class AuditoriaDAOImpl implements AuditoriaDAO {
      * Registra un evento de auditoría usando una conexión existente sin propagar errores
      * que puedan interrumpir flujos de autenticación o respuestas HTTP.
      */
+    @Override
     public void registrarEventoSeguro(Connection conn, int idUsuario, String accion, String entidadAfectada,
             String datosAnteriores, String datosNuevos) {
         if (conn == null) {

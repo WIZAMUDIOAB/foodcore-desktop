@@ -1,18 +1,19 @@
 package com.foodcore.controller;
 
+import com.foodcore.config.AppContainer;
 import com.foodcore.model.Caja;
 import com.foodcore.model.CategoriaGasto;
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.InsumoCriticoTurno;
 import com.foodcore.model.MovimientoCaja;
 import com.foodcore.model.Usuario;
+import com.foodcore.model.dto.ResultadoCierreConActa;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.AuthService;
 import com.foodcore.service.CajaService;
 import com.foodcore.util.AnimationUtils;
-import com.foodcore.util.ConexionBD;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.UiAsyncExecutor;
-import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -33,13 +34,11 @@ import javafx.scene.layout.VBox;
 import java.io.File;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -86,12 +85,22 @@ public class ArqueoCajaController {
     @FXML private TableColumn<InsumoCriticoTurno, String> colCritMinimo;
     @FXML private TableColumn<InsumoCriticoTurno, String> colCritEstado;
 
-    private final CajaService cajaService = new CajaService();
+    private final CajaService cajaService;
     private final ObservableList<FilaCierreZ> itemsCierreZ = FXCollections.observableArrayList();
     private final ObservableList<InsumoCriticoTurno> itemsStockCritico = FXCollections.observableArrayList();
+    private final AtomicBoolean aperturaEnCurso = new AtomicBoolean(false);
+    private final AtomicBoolean gastoEnCurso = new AtomicBoolean(false);
     private volatile List<CategoriaGasto> categoriasGastoCache = List.of();
     private Caja cajaActual;
     private BigDecimal totalEsperado = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+    public ArqueoCajaController() {
+        this(AppContainer.getDefault().cajaService());
+    }
+
+    public ArqueoCajaController(CajaService cajaService) {
+        this.cajaService = java.util.Objects.requireNonNull(cajaService, "cajaService no puede ser nulo");
+    }
 
     @FXML
     public void initialize() {
@@ -244,19 +253,14 @@ public class ArqueoCajaController {
             montoPorMedio.put(medio, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         }
 
-        String sql = "SELECT metodo_pago, COUNT(*) AS ops, COALESCE(SUM(total), 0) AS monto "
-            + "FROM venta WHERE id_caja = ? AND estado = 'COMPLETADA' GROUP BY metodo_pago";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, idCaja);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String m = rs.getString("metodo_pago");
-                    int ops = rs.getInt("ops");
-                    BigDecimal monto = rs.getBigDecimal("monto").setScale(2, RoundingMode.HALF_UP);
-                    conteoPorMedio.put(m, ops);
-                    montoPorMedio.put(m, monto);
-                }
+        try {
+            Map<String, Object[]> resumen = cajaService.obtenerResumenVentasCierreZ(idCaja);
+            for (Map.Entry<String, Object[]> entry : resumen.entrySet()) {
+                Object[] valores = entry.getValue();
+                int ops = ((Number) valores[0]).intValue();
+                BigDecimal monto = ((BigDecimal) valores[1]).setScale(2, RoundingMode.HALF_UP);
+                conteoPorMedio.put(entry.getKey(), ops);
+                montoPorMedio.put(entry.getKey(), monto);
             }
         } catch (Exception e) {
             LOGGER.log(Level.FINE, "Sin ventas registradas en Cierre Z", e);
@@ -358,18 +362,42 @@ public class ArqueoCajaController {
 
     @FXML
     public void handleAbrirTurnoCaja(ActionEvent event) {
+        if (!aperturaEnCurso.compareAndSet(false, true)) {
+            return;
+        }
+        final javafx.scene.Node triggerNode = event != null && event.getSource() instanceof javafx.scene.Node n ? n : null;
         try {
             String nombre = txtAperturaNombre.getText() != null ? txtAperturaNombre.getText().trim() : "Caja Principal 01";
             BigDecimal fondo = new BigDecimal(txtAperturaMonto.getText().trim()).setScale(2, RoundingMode.HALF_UP);
-
-            int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
-            cajaService.abrirTurnoCaja(idUsuario, nombre, fondo);
-
-            AnimationUtils.mostrarToast(rootCajaStack, "Turno de caja abierto con saldo inicial S/ " + fondo, false);
-            cargarDatosCaja();
+            int idUsuario = ActorContext.requireSessionUserId("abrirTurnoCaja");
+            if (triggerNode != null) {
+                triggerNode.setDisable(true);
+            }
+            UiAsyncExecutor.ejecutarVoidAsync(
+                () -> cajaService.abrirTurnoCaja(idUsuario, nombre, fondo),
+                () -> {
+                    aperturaEnCurso.set(false);
+                    if (triggerNode != null) {
+                        triggerNode.setDisable(false);
+                    }
+                    AnimationUtils.mostrarToast(rootCajaStack, "Turno de caja abierto con saldo inicial S/ " + fondo, false);
+                    cargarDatosCaja();
+                },
+                ex -> {
+                    aperturaEnCurso.set(false);
+                    if (triggerNode != null) {
+                        triggerNode.setDisable(false);
+                    }
+                    LOGGER.log(Level.WARNING, "Error al abrir turno de caja", ex);
+                    AnimationUtils.mostrarToast(rootCajaStack,
+                            ex != null && ex.getMessage() != null ? ex.getMessage() : "No se pudo abrir el turno de caja.", true);
+                }
+            );
         } catch (NumberFormatException e) {
+            aperturaEnCurso.set(false);
             AnimationUtils.mostrarToast(rootCajaStack, "Ingrese un monto numérico válido para el saldo inicial.", true);
         } catch (Exception e) {
+            aperturaEnCurso.set(false);
             AnimationUtils.mostrarToast(rootCajaStack, e.getMessage(), true);
         }
     }
@@ -383,15 +411,36 @@ public class ArqueoCajaController {
             return;
         }
         List<CategoriaGasto> categorias = categoriasGastoCache;
-        if (categorias.isEmpty()) {
-            try {
-                categorias = cajaService.listarCategoriasGastoActivas();
-                categoriasGastoCache = List.copyOf(categorias);
-            } catch (Exception ex) {
-                LOGGER.log(Level.WARNING, "No se pudieron cargar categorías de gasto", ex);
-            }
+        if (!categorias.isEmpty()) {
+            mostrarModalRegistroGasto(categorias);
+            return;
         }
+        if (btnRegistrarGasto != null) {
+            btnRegistrarGasto.setDisable(true);
+        }
+        UiAsyncExecutor.ejecutarAsync(
+            cajaService::listarCategoriasGastoActivas,
+            cargadas -> {
+                if (btnRegistrarGasto != null) {
+                    btnRegistrarGasto.setDisable(false);
+                }
+                categoriasGastoCache = cargadas != null ? List.copyOf(cargadas) : List.of();
+                mostrarModalRegistroGasto(categoriasGastoCache);
+            },
+            ex -> {
+                if (btnRegistrarGasto != null) {
+                    btnRegistrarGasto.setDisable(false);
+                }
+                LOGGER.log(Level.WARNING, "No se pudieron cargar categorías de gasto", ex);
+                AnimationUtils.mostrarToast(rootCajaStack,
+                        "No se pudieron cargar categorías de gasto: "
+                                + (ex != null ? ex.getMessage() : "desconocido"),
+                        true);
+            }
+        );
+    }
 
+    private void mostrarModalRegistroGasto(List<CategoriaGasto> categorias) {
         StackPane backdrop = new StackPane();
         backdrop.getStyleClass().add("modal-backdrop");
 
@@ -427,28 +476,48 @@ public class ArqueoCajaController {
         Button btnGuardar = new Button("Registrar Egreso");
         btnGuardar.setId("btnConfirmarRegistroGasto");
         btnGuardar.setOnAction(ev -> {
+            if (!gastoEnCurso.compareAndSet(false, true)) {
+                return;
+            }
             try {
                 CategoriaGasto seleccionada = cbCategoriaGasto.getValue();
                 if (seleccionada == null) {
+                    gastoEnCurso.set(false);
                     AnimationUtils.mostrarToast(rootCajaStack, "Seleccione una categoría de gasto operativo.", true);
                     return;
                 }
                 BigDecimal monto = new BigDecimal(txtMontoGasto.getText().trim()).setScale(2, RoundingMode.HALF_UP);
                 String concepto = txtConceptoGasto.getText() != null ? txtConceptoGasto.getText().trim() : "";
-                int idUsuario = AuthService.getUsuarioSesionActual() != null ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1;
-                cajaService.registrarGastoOperativo(
-                    cajaActual.getIdCaja(), idUsuario, monto, concepto, seleccionada.getIdCategoriaGasto()
+                int idUsuario = ActorContext.requireSessionUserId("registrarGastoOperativo");
+                int idCajaGasto = cajaActual.getIdCaja();
+                btnGuardar.setDisable(true);
+                btnCancelar.setDisable(true);
+                UiAsyncExecutor.ejecutarVoidAsync(
+                    () -> cajaService.registrarGastoOperativo(
+                            idCajaGasto, idUsuario, monto, concepto, seleccionada.getIdCategoriaGasto()),
+                    () -> {
+                        gastoEnCurso.set(false);
+                        rootCajaStack.getChildren().remove(backdrop);
+                        AnimationUtils.mostrarToast(
+                                rootCajaStack,
+                                "Gasto [" + seleccionada.getNombre() + "] de S/ " + monto + " registrado.",
+                                false);
+                        cargarDatosCaja();
+                    },
+                    ex -> {
+                        gastoEnCurso.set(false);
+                        btnGuardar.setDisable(false);
+                        btnCancelar.setDisable(false);
+                        AnimationUtils.mostrarToast(rootCajaStack,
+                                ex != null && ex.getMessage() != null ? ex.getMessage() : "Error al registrar gasto.",
+                                true);
+                    }
                 );
-                rootCajaStack.getChildren().remove(backdrop);
-                AnimationUtils.mostrarToast(
-                    rootCajaStack,
-                    "Gasto [" + seleccionada.getNombre() + "] de S/ " + monto + " registrado.",
-                    false
-                );
-                cargarDatosCaja();
             } catch (NumberFormatException nfe) {
+                gastoEnCurso.set(false);
                 AnimationUtils.mostrarToast(rootCajaStack, "Ingrese un monto numérico válido para el egreso.", true);
             } catch (Exception ex) {
+                gastoEnCurso.set(false);
                 AnimationUtils.mostrarToast(rootCajaStack, ex.getMessage(), true);
             }
         });
@@ -577,11 +646,11 @@ public class ArqueoCajaController {
     }
 
     private void ejecutarCierreEfectivo(BigDecimal fisico, String responsableEntrante) {
+        int idUsuario = ActorContext.requireSessionUserId("ejecutarCierreEfectivo");
         Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsuario = usr != null ? usr.getIdUsuario() : 1;
         String respSalida = usr != null && usr.getNombreEmpleado() != null && !usr.getNombreEmpleado().isBlank()
                 ? usr.getNombreEmpleado()
-                : (usr != null ? usr.getUsername() : "Cajero Saliente");
+                : ActorContext.requireSessionUsername("ejecutarCierreEfectivo");
         int idCajaCerrar = cajaActual.getIdCaja();
 
         UiAsyncExecutor.ejecutarAsync(
@@ -602,11 +671,10 @@ public class ArqueoCajaController {
     }
 
     /** Ejecuta cierre síncrono con ruta PDF explícita para pruebas integrales del Acta de Entrega. */
-    public CajaService.ResultadoCierreConActa ejecutarCierreConActaArchivoSync(
+    public ResultadoCierreConActa ejecutarCierreConActaArchivoSync(
             BigDecimal fisico, String respEntrante, File destinoPdf) throws Exception {
-        Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsuario = usr != null ? usr.getIdUsuario() : 1;
-        String respSalida = usr != null ? usr.getUsername() : "Cajero Saliente";
+        int idUsuario = ActorContext.requireSessionUserId("ejecutarCierreConActaArchivoSync");
+        String respSalida = ActorContext.requireSessionUsername("ejecutarCierreConActaArchivoSync");
         return cajaService.cerrarTurnoConActaPdf(
                 cajaActual.getIdCaja(), idUsuario, fisico, respSalida, respEntrante, destinoPdf);
     }
@@ -632,5 +700,21 @@ public class ArqueoCajaController {
 
     public ObservableList<InsumoCriticoTurno> getItemsStockCritico() {
         return itemsStockCritico;
+    }
+
+    TextField getTxtAperturaNombre() {
+        return txtAperturaNombre;
+    }
+
+    TextField getTxtAperturaMonto() {
+        return txtAperturaMonto;
+    }
+
+    StackPane getRootCajaStack() {
+        return rootCajaStack;
+    }
+
+    void setCajaActualParaPruebas(Caja caja) {
+        this.cajaActual = caja;
     }
 }

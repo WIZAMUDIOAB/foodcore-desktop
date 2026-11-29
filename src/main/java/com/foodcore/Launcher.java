@@ -1,14 +1,21 @@
 package com.foodcore;
 
 import com.foodcore.api.ApiServer;
-import com.foodcore.api.security.JwtService;
+import com.foodcore.config.EmbeddedDatabaseManager;
 import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
+import com.foodcore.config.SingleInstanceLock;
+import com.foodcore.config.ZeroConfigBootstrap;
+import com.foodcore.controller.StartupErrorDialog;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.util.FoodCorePaths;
 
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -27,14 +34,22 @@ public class Launcher {
     public static void main(String[] args) {
         LoggingBootstrap.installBridge();
         App.registrarManejadorExcepcionesNoCapturadas();
-        ConexionBD.validarVariablesEntornoObligatorias();
-        ApiServer.resolverKeystorePasswordObligatorio();
-        JwtService.validarConfiguracionObligatoria();
         boolean modoServidor = Arrays.asList(args).contains("--server")
                 || Arrays.asList(args).contains("--headless")
                 || "true".equalsIgnoreCase(System.getenv("CI"))
                 || "true".equalsIgnoreCase(System.getenv("GITHUB_ACTIONS"))
                 || GraphicsEnvironment.isHeadless();
+
+        boolean desactivarLock = Arrays.asList(args).contains("--allow-multiple-instances")
+                || "true".equalsIgnoreCase(System.getProperty("foodcore.singleInstance.disabled"));
+        if (!desactivarLock && !SingleInstanceLock.acquireGlobal(FoodCorePaths.lockFile())) {
+            LOGGER.warning("Se bloqueó una segunda instancia de FoodCore ERP porque foodcore.lock ya está tomado.");
+            if (!modoServidor) {
+                StartupErrorDialog.showAlreadyRunningWarning(FoodCorePaths.lockFile());
+            }
+            return;
+        }
+        App.registrarShutdownHookUnaVez();
 
         if (modoServidor) {
             iniciarModoServidorHeadless();
@@ -42,16 +57,24 @@ public class Launcher {
         }
 
         try {
+            ZeroConfigBootstrap.ensureBaseConfig();
             App.main(args);
         } catch (HeadlessException ex) {
             LOGGER.log(Level.WARNING, "Entorno sin display gráfico detectado; iniciando modo Servidor Headless", ex);
             iniciarModoServidorHeadless();
-        } catch (RuntimeException | LinkageError ex) {
+        } catch (RuntimeException | LinkageError | IOException | GeneralSecurityException ex) {
             if (esErrorInicializacionHeadlessJavaFx(ex)) {
                 LOGGER.log(Level.WARNING, "Error de inicialización gráfica JavaFX/Headless; iniciando modo Servidor Headless", ex);
                 iniciarModoServidorHeadless();
             } else {
-                throw ex;
+                StartupErrorDialog.showFatalError(
+                        "Error al iniciar FoodCore ERP",
+                        "No se pudo inicializar el entorno de ejecución",
+                        ex.getMessage(),
+                        FoodCorePaths.logFile(),
+                        ex
+                );
+                App.detenerServiciosAplicacion();
             }
         }
     }
@@ -94,13 +117,20 @@ public class Launcher {
     }
 
     private static void iniciarModoServidorHeadless() {
-        ConexionBD.validarVariablesEntornoObligatorias();
         try {
+            ZeroConfigBootstrap.ensureBaseConfig();
+            if (EmbeddedDatabaseManager.getInstance().isEmbeddedMysqlAvailable()) {
+                EmbeddedDatabaseManager.getInstance().ensureReady();
+            }
+            ConexionBD.validarVariablesEntornoObligatorias();
             FlywayMigrator.migrateOnBootstrap();
         } catch (IllegalStateException ex) {
             LOGGER.log(Level.SEVERE, "Error crítico de configuración/migración Flyway en el arranque", ex);
             throw ex;
-        } catch (Exception e) {
+        } catch (IOException | GeneralSecurityException | SQLException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             LOGGER.log(Level.SEVERE, "Error crítico ejecutando migraciones Flyway en el arranque; se aborta el inicio", e);
             throw new IllegalStateException(
                     "No se pudieron ejecutar las migraciones Flyway en el arranque: " + e.getMessage(),
@@ -110,7 +140,7 @@ public class Launcher {
         App.registrarShutdownHookUnaVez();
         try {
             ServidorSockets.getInstance().iniciar();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.log(Level.FINE, "ServidorSockets ya activo o no disponible en arranque headless", e);
         }
         ApiServer.getInstance().iniciar();

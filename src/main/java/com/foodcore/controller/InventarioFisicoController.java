@@ -2,8 +2,7 @@ package com.foodcore.controller;
 
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.ItemInventarioFisico;
-import com.foodcore.model.Usuario;
-import com.foodcore.service.AuthService;
+import com.foodcore.security.ActorContext;
 import com.foodcore.service.InventarioFisicoService;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.UiAsyncExecutor;
@@ -257,8 +256,7 @@ public class InventarioFisicoController {
 
     @FXML
     public void handleConfirmarAjustes(ActionEvent event) {
-        Usuario usr = AuthService.getUsuarioSesionActual();
-        int idUsr = usr != null ? usr.getIdUsuario() : 1;
+        int idUsr = ActorContext.requireSessionUserId("aplicarAjustesInventarioFisico");
         String motivo = txtMotivoAjuste != null ? txtMotivoAjuste.getText() : "Toma de Inventario Físico";
         List<ItemInventarioFisico> snapshot = new ArrayList<>(todosLosItems);
 

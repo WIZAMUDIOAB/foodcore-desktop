@@ -257,7 +257,7 @@ const FoodCorePWA = (() => {
   /**
    * Cierre de sesión real de la PWA: limpia tokens y datos locales (localStorage, sessionStorage e IndexedDB).
    */
-  async function cerrarSesionPwa(redirectUrl = 'index.html') {
+  async function cerrarSesionPwa(redirectUrl = '/index.html') {
     carrito = [];
     usuariosActivosCache = [];
     usuarioSeleccionadoPin = null;
@@ -435,7 +435,7 @@ const FoodCorePWA = (() => {
         }
         localStorage.setItem('fc_pwa_token', data.token);
         localStorage.setItem('fc_pwa_user', JSON.stringify(data.usuario));
-        window.location.href = 'mesas.html';
+        window.location.href = '/mesas.html';
       } catch (_) {
         const msg = '⚠ No se pudo conectar con el servidor de autenticación.';
         if (errBanner) {
@@ -464,7 +464,7 @@ const FoodCorePWA = (() => {
       btnLogout.dataset.bound = '1';
       btnLogout.addEventListener('click', (e) => {
         e.preventDefault();
-        cerrarSesionPwa('index.html');
+        cerrarSesionPwa('/index.html');
       });
     }
 
@@ -487,7 +487,7 @@ const FoodCorePWA = (() => {
         headers: getAuthHeaders()
       });
       if (res.status === 401) {
-        await cerrarSesionPwa('index.html');
+        await cerrarSesionPwa('/index.html');
         return;
       }
       if (res.ok) {
@@ -531,7 +531,7 @@ const FoodCorePWA = (() => {
       const card = document.createElement('div');
       card.className = `mesa-card ${claseEstado}`;
       card.addEventListener('click', () => {
-        window.location.href = `catalogo.html?mesa=${encodeURIComponent(numeroMesa)}`;
+        window.location.href = `/catalogo.html?mesa=${encodeURIComponent(numeroMesa)}`;
       });
 
       const top = document.createElement('div');
@@ -1059,7 +1059,7 @@ const FoodCorePWA = (() => {
 
       if (res.status === 401) {
         mostrarToast('⚠ Sesión expirada o no autorizada. Inicie sesión nuevamente.');
-        await cerrarSesionPwa('index.html');
+        await cerrarSesionPwa('/index.html');
         return;
       }
 
@@ -1357,7 +1357,7 @@ const FoodCorePWA = (() => {
       localStorage.setItem('fc_pwa_user', JSON.stringify(data.usuario));
       mostrarToast(`✓ Bienvenido, ${data.usuario.nombre}`);
       setTimeout(() => {
-        window.location.href = 'mesas.html';
+        window.location.href = '/mesas.html';
       }, 400);
     } catch (_) {
       mostrarErrorPin('No se pudo conectar con el servidor para validar el PIN.');

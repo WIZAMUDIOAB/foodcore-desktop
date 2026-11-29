@@ -18,9 +18,14 @@ public interface VentaDAO {
     List<Venta> listarVentasDelDia(Connection conn) throws SQLException;
     List<Venta> listarVentasConFiltro(Connection conn, LocalDate desde, LocalDate hasta, String textoBusqueda) throws SQLException;
     Optional<Venta> buscarVentaPorId(Connection conn, int idVenta) throws SQLException;
+    Optional<ComprobantePago> buscarComprobantePorVenta(Connection conn, int idVenta) throws SQLException;
     Optional<Venta> buscarPorIdempotencyKey(Connection conn, String idempotencyKey) throws SQLException;
     List<DetalleVenta> listarDetallesPorVenta(Connection conn, int idVenta) throws SQLException;
     int marcarDetalleDevuelto(Connection conn, int idDetalleVenta, String motivo) throws SQLException;
     void actualizarTotalesVentaPorDevolucion(Connection conn, int idVenta, BigDecimal nuevoSubtotal,
                                              BigDecimal nuevoIgv, BigDecimal nuevoTotal, String nuevoEstado) throws SQLException;
+    int obtenerSiguienteCorrelativoComprobante(Connection conn) throws SQLException;
+    Optional<Venta> bloquearVentaParaAnulacion(Connection conn, int idVenta) throws SQLException;
+    int marcarVentaAnulada(Connection conn, int idVenta) throws SQLException;
+    List<DetalleVenta> listarDetallesNoDevueltos(Connection conn, int idVenta) throws SQLException;
 }

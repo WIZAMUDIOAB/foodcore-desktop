@@ -1,14 +1,19 @@
 package com.foodcore.controller;
 
+import com.foodcore.config.AppContainer;
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.DetalleVenta;
 import com.foodcore.model.Usuario;
 import com.foodcore.model.Venta;
+import com.foodcore.model.dto.ResultadoReimpresion;
 import com.foodcore.security.AutorizacionService;
 import com.foodcore.security.SesionUsuario;
 import com.foodcore.service.AuthService;
+import com.foodcore.service.ImpresoraTermicaService;
 import com.foodcore.service.VentaService;
 import com.foodcore.util.AnimationUtils;
+import com.foodcore.util.DialogService;
+import com.foodcore.util.FoodCorePaths;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -17,14 +22,19 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -73,18 +83,45 @@ public class HistorialVentasController {
 
     @FXML private TextField txtMotivoDevolucion;
     @FXML private Label lblTotalReembolso;
+    @FXML private Button btnReimprimirComprobante;
     @FXML private Button btnDevolucionParcial;
 
-    private final VentaService ventaService = new VentaService();
-    private final AutorizacionService autorizacionService = new AutorizacionService();
+    private final VentaService ventaService;
+    private final AutorizacionService autorizacionService;
+    private final ImpresoraTermicaService impresoraService;
     private final ObservableList<Venta> ventas = FXCollections.observableArrayList();
     private final ObservableList<DetalleVenta> detalles = FXCollections.observableArrayList();
     private final Set<Integer> idsDetallesSeleccionados = new LinkedHashSet<>();
     private Venta ventaActual;
 
+    public HistorialVentasController() {
+        this(AppContainer.getDefault().ventaService(),
+                AppContainer.getDefault().resolve(AutorizacionService.class));
+    }
+
+    public HistorialVentasController(VentaService ventaService, AutorizacionService autorizacionService) {
+        this(ventaService, autorizacionService,
+                new ImpresoraTermicaService(
+                        java.util.Objects.requireNonNull(autorizacionService, "autorizacionService no puede ser nulo"),
+                        FoodCorePaths.logsDir().resolve("tickets_emitidos.log")));
+    }
+
+    public HistorialVentasController(VentaService ventaService,
+                                     AutorizacionService autorizacionService,
+                                     ImpresoraTermicaService impresoraService) {
+        this.ventaService = java.util.Objects.requireNonNull(ventaService, "ventaService no puede ser nulo");
+        this.autorizacionService =
+                java.util.Objects.requireNonNull(autorizacionService, "autorizacionService no puede ser nulo");
+        this.impresoraService = impresoraService != null
+                ? impresoraService
+                : new ImpresoraTermicaService(
+                        this.autorizacionService, FoodCorePaths.logsDir().resolve("tickets_emitidos.log"));
+    }
+
     @FXML
     public void initialize() {
         AnimationUtils.attachTactileFeedback(btnBuscarHistorial);
+        AnimationUtils.attachTactileFeedback(btnReimprimirComprobante);
         AnimationUtils.attachTactileFeedback(btnDevolucionParcial);
 
         LocalDate hoy = LocalDate.now(ZONA_LIMA);
@@ -289,6 +326,97 @@ public class HistorialVentasController {
                     || "ANULADA".equalsIgnoreCase(ventaActual.getEstado());
             btnDevolucionParcial.setDisable(deshabilitar);
         }
+        if (btnReimprimirComprobante != null) {
+            boolean deshabilitarReimpresion = ventaActual == null
+                    || "ANULADA".equalsIgnoreCase(ventaActual.getEstado());
+            btnReimprimirComprobante.setDisable(deshabilitarReimpresion);
+        }
+    }
+
+    @FXML
+    public void handleReimprimirComprobante(ActionEvent event) {
+        if (ventaActual == null) {
+            AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                    "Seleccione una venta válida para reimprimir su comprobante.", true);
+            return;
+        }
+        if ("ANULADA".equalsIgnoreCase(ventaActual.getEstado())) {
+            AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                    "No es posible reimprimir el comprobante de una venta ANULADA.", true);
+            return;
+        }
+        Usuario usr = AuthService.getUsuarioSesionActual();
+        if (usr == null || usr.getIdUsuario() <= 0 || usr.getNombreRol() == null || usr.getNombreRol().isBlank()) {
+            AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                    "Acceso denegado: debe iniciar sesión con un usuario autenticado para reimprimir.", true);
+            return;
+        }
+        final int idUsuario = usr.getIdUsuario();
+        final String username = usr.getUsername();
+        final String nombreRol = usr.getNombreRol();
+        final int idVentaObj = ventaActual.getIdVenta();
+
+        if (btnReimprimirComprobante != null) {
+            btnReimprimirComprobante.setDisable(true);
+        }
+        UiAsyncExecutor.ejecutarAsync(
+            () -> {
+                SesionUsuario sesion = autorizacionService.crearSesion(
+                        idUsuario, username, nombreRol, "POS-HISTORIAL");
+                return ventaService.reimprimirComprobante(idVentaObj, sesion, impresoraService);
+            },
+            res -> {
+                actualizarResumenReembolso();
+                String numComp = res.comprobante() != null
+                        ? res.comprobante().getNumeroCompleto() : ("#" + idVentaObj);
+                if (res.impresoFisico()) {
+                    AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                            "Duplicado " + numComp + " enviado a la impresora térmica y auditado.", false);
+                } else {
+                    AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                            "Sin impresora física activa: mostrando vista previa del duplicado " + numComp + ".",
+                            false);
+                    mostrarVistaPreviaReimpresion(res);
+                }
+            },
+            ex -> {
+                actualizarResumenReembolso();
+                AnimationUtils.mostrarToast(rootHistorialVentasStack,
+                        ex != null ? ex.getMessage() : "Error al reimprimir comprobante.",
+                        true);
+            }
+        );
+    }
+
+    private void mostrarVistaPreviaReimpresion(ResultadoReimpresion resultado) {
+        if (resultado == null || rootHistorialVentasStack == null
+                || rootHistorialVentasStack.getScene() == null
+                || rootHistorialVentasStack.getScene().getWindow() == null) {
+            return;
+        }
+        String numeroComp = resultado.comprobante() != null
+                ? resultado.comprobante().getNumeroCompleto()
+                : ("#" + resultado.venta().getIdVenta());
+        Dialog<Void> dialog = DialogService.crearDialogo(
+                "Vista Previa — Reimpresión de Comprobante",
+                "Venta #" + resultado.venta().getIdVenta() + " · " + numeroComp);
+
+        TextArea area = new TextArea(String.join(System.lineSeparator(), resultado.lineasTicket()));
+        area.setEditable(false);
+        area.setWrapText(false);
+        area.getStyleClass().add("fc-ticket-preview-mono");
+        area.setPrefWidth(460);
+        area.setPrefHeight(420);
+
+        VBox content = new VBox(8.0);
+        Label info = new Label("No se detectó impresora térmica predeterminada. El duplicado se guardó en el log de respaldo.");
+        info.getStyleClass().add("text-secondary");
+        info.setWrapText(true);
+        content.getChildren().addAll(info, area);
+
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().setAll(new ButtonType("Cerrar", ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.showAndWait();
     }
 
     @FXML
@@ -304,9 +432,9 @@ public class HistorialVentasController {
                     "Acceso denegado: debe iniciar sesión con un usuario autenticado para procesar devoluciones.", true);
             return;
         }
-        SesionUsuario sesion = autorizacionService.crearSesion(
-                usr.getIdUsuario(), usr.getUsername(), usr.getNombreRol(), "POS-HISTORIAL");
-
+        final int idUsuario = usr.getIdUsuario();
+        final String username = usr.getUsername();
+        final String nombreRol = usr.getNombreRol();
         List<Integer> idsSnapshot = new ArrayList<>(idsDetallesSeleccionados);
         String motivo = txtMotivoDevolucion != null ? txtMotivoDevolucion.getText() : "Devolución parcial";
         int idVentaObj = ventaActual.getIdVenta();
@@ -315,7 +443,11 @@ public class HistorialVentasController {
             btnDevolucionParcial.setDisable(true);
         }
         UiAsyncExecutor.ejecutarAsync(
-            () -> ventaService.devolverItemsParcial(idVentaObj, idsSnapshot, sesion, motivo),
+            () -> {
+                SesionUsuario sesion = autorizacionService.crearSesion(
+                        idUsuario, username, nombreRol, "POS-HISTORIAL");
+                return ventaService.devolverItemsParcial(idVentaObj, idsSnapshot, sesion, motivo);
+            },
             res -> {
                 if (txtMotivoDevolucion != null) {
                     txtMotivoDevolucion.clear();

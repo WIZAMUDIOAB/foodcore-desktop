@@ -1,7 +1,6 @@
 package com.foodcore.security;
 
 import com.foodcore.dao.RolDAO;
-import com.foodcore.dao.impl.RolDAOImpl;
 import com.foodcore.exception.CodigoError;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.model.enums.Permiso;
@@ -9,12 +8,15 @@ import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -92,22 +94,44 @@ public class AutorizacionService {
         );
     }
 
-    private static final RolDAO ROL_DAO_DEFAULT = new RolDAOImpl();
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+    private static volatile RolDAO rolDaoDefault;
 
     private final RolDAO rolDAO;
     private final ProveedorConexion proveedorConexion;
+    private final Clock clock;
 
     public AutorizacionService() {
-        this(ROL_DAO_DEFAULT, ConexionBD::getConnection);
+        this(null, ConexionBD::getConnection, Clock.system(ZONA_LIMA));
     }
 
     public AutorizacionService(RolDAO rolDAO, ProveedorConexion proveedorConexion) {
-        this.rolDAO = rolDAO != null ? rolDAO : ROL_DAO_DEFAULT;
+        this(rolDAO, proveedorConexion, Clock.system(ZONA_LIMA));
+    }
+
+    public AutorizacionService(RolDAO rolDAO, ProveedorConexion proveedorConexion, Clock clock) {
+        this.rolDAO = rolDAO;
         this.proveedorConexion = proveedorConexion != null ? proveedorConexion : ConexionBD::getConnection;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
+    }
+
+    private static RolDAO obtenerRolDaoDefault() {
+        RolDAO cached = rolDaoDefault;
+        if (cached == null) {
+            cached = ServiceLoader.load(RolDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para RolDAO"));
+            rolDaoDefault = cached;
+        }
+        return cached;
+    }
+
+    private RolDAO obtenerRolDao() {
+        return rolDAO != null ? rolDAO : obtenerRolDaoDefault();
     }
 
     public static Set<Permiso> permisosPorDefectoParaRol(String codigoRol) {
-        return resolverPermisosEnBd(codigoRol, ROL_DAO_DEFAULT, ConexionBD::getConnection);
+        return resolverPermisosEnBd(codigoRol, obtenerRolDaoDefault(), ConexionBD::getConnection);
     }
 
     private static Set<Permiso> resolverPermisosEnBd(String codigoRol, RolDAO dao, ProveedorConexion proveedor) {
@@ -143,7 +167,7 @@ public class AutorizacionService {
      * devuelve un conjunto vacío (Principio de Mínimo Privilegio / Fail-Closed).
      */
     public Set<Permiso> obtenerPermisosPorRol(String codigoRol) {
-        return resolverPermisosEnBd(codigoRol, this.rolDAO, this.proveedorConexion);
+        return resolverPermisosEnBd(codigoRol, obtenerRolDao(), this.proveedorConexion);
     }
 
     /**
@@ -151,7 +175,7 @@ public class AutorizacionService {
      */
     public SesionUsuario crearSesion(long idUsuario, String nombreCompleto, String codigoRol, String idTerminal) {
         Set<Permiso> permisos = obtenerPermisosPorRol(codigoRol);
-        return new SesionUsuario(idUsuario, nombreCompleto, codigoRol, permisos, idTerminal, LocalDateTime.now());
+        return new SesionUsuario(idUsuario, nombreCompleto, codigoRol, permisos, idTerminal, LocalDateTime.now(clock));
     }
 
     public boolean tienePermiso(SesionUsuario sesion, Permiso permiso) {

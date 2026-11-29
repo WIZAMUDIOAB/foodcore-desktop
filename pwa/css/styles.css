@@ -170,6 +170,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 10px 24px;
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
@@ -202,6 +204,7 @@ html, body {
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .brand-subtitle {
@@ -224,11 +227,13 @@ html, body {
 .topbar-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .topbar-nav-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -405,6 +410,8 @@ button:active,
 .btn-compact-nav {
   padding: 8px 14px;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-add-dish {
@@ -1567,14 +1574,15 @@ button:active,
   }
 
   .topbar-actions > * {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
   }
 
   .topbar-actions .btn-touch {
     min-width: 48px;
-    min-height: 48px;
-    padding: 8px 10px;
+    min-height: 44px;
+    padding: 8px 12px;
     font-size: 12.5px;
+    white-space: nowrap;
   }
 
   .connection-pill {
@@ -1584,12 +1592,13 @@ button:active,
   }
 
   .login-shell {
-    min-height: auto;
+    min-height: calc(100vh - 108px);
     padding: 16px 12px;
   }
 
   .login-card {
     padding: 24px 18px;
+    margin: 0 auto;
   }
 
   .pin-login-shell {

@@ -14,6 +14,8 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +26,8 @@ import java.util.Optional;
  * según SPEC-FOODCORE-v1.0 (§15.4, R-01) y SPEC-FOODCORE-v4.3.0 (§1.1).
  */
 public class VentaDAOImpl implements VentaDAO {
+
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
     @Override
     public int insertarVenta(Connection conn, Venta venta) throws SQLException {
@@ -46,9 +50,14 @@ public class VentaDAOImpl implements VentaDAO {
             }
         }
 
+        LocalDateTime fechaVenta = venta.getFechaHora() != null
+                ? venta.getFechaHora()
+                : LocalDateTime.now(ZONA_LIMA);
+        venta.setFechaHora(fechaVenta);
+
         String sql = "INSERT INTO venta (id_pedido, id_caja, id_usuario, id_cliente, subtotal, igv, descuento, descuento_puntos, total, "
-                + "metodo_pago, monto_recibido, vuelto, estado, idempotency_key) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "metodo_pago, monto_recibido, vuelto, estado, idempotency_key, fecha_hora) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             if (venta.getIdPedido() != null) {
                 ps.setInt(1, venta.getIdPedido());
@@ -72,6 +81,7 @@ public class VentaDAOImpl implements VentaDAO {
             ps.setBigDecimal(12, venta.getVuelto() != null ? venta.getVuelto() : BigDecimal.ZERO);
             ps.setString(13, venta.getEstado() != null ? venta.getEstado() : "COMPLETADA");
             ps.setString(14, idemKey != null ? idemKey.trim() : null);
+            ps.setTimestamp(15, Timestamp.valueOf(fechaVenta));
 
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
@@ -221,6 +231,28 @@ public class VentaDAOImpl implements VentaDAO {
     }
 
     @Override
+    public Optional<ComprobantePago> buscarComprobantePorVenta(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_comprobante, id_venta, tipo_comprobante, serie, numero, total "
+                + "FROM comprobante_pago WHERE id_venta = ? ORDER BY id_comprobante DESC LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    ComprobantePago comp = new ComprobantePago();
+                    comp.setIdComprobante(rs.getInt("id_comprobante"));
+                    comp.setIdVenta(rs.getInt("id_venta"));
+                    comp.setTipoComprobante(rs.getString("tipo_comprobante"));
+                    comp.setSerie(rs.getString("serie"));
+                    comp.setNumero(rs.getString("numero"));
+                    comp.setTotal(rs.getBigDecimal("total"));
+                    return Optional.of(comp);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public Optional<Venta> buscarPorIdempotencyKey(Connection conn, String idempotencyKey) throws SQLException {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return Optional.empty();
@@ -263,16 +295,13 @@ public class VentaDAOImpl implements VentaDAO {
                     int idCombo = rs.getInt("id_combo");
                     dv.setIdCombo(rs.wasNull() ? null : idCombo);
                     dv.setComboComponentesTexto(rs.getString("combo_componentes_texto"));
-                    try {
-                        dv.setEstado(rs.getString("estado"));
-                        Timestamp fd = rs.getTimestamp("fecha_devolucion");
-                        if (fd != null) {
-                            dv.setFechaDevolucion(fd.toLocalDateTime());
-                        }
-                        dv.setMotivoDevolucion(rs.getString("motivo_devolucion"));
-                    } catch (SQLException ignored) {
-                        dv.setEstado("COMPLETADO");
+                    String estadoDet = ResultSetColumnHelper.getStringIfPresent(rs, "estado");
+                    dv.setEstado(estadoDet != null ? estadoDet : "COMPLETADO");
+                    LocalDateTime fechaDev = ResultSetColumnHelper.getLocalDateTimeIfPresent(rs, "fecha_devolucion");
+                    if (fechaDev != null) {
+                        dv.setFechaDevolucion(fechaDev);
                     }
+                    dv.setMotivoDevolucion(ResultSetColumnHelper.getStringIfPresent(rs, "motivo_devolucion"));
                     lista.add(dv);
                 }
             }
@@ -321,36 +350,104 @@ public class VentaDAOImpl implements VentaDAO {
         }
         v.setSubtotal(rs.getBigDecimal("subtotal"));
         v.setIgv(rs.getBigDecimal("igv"));
-        try {
-            v.setDescuento(rs.getBigDecimal("descuento"));
-            v.setDescuentoPuntos(rs.getBigDecimal("descuento_puntos"));
-        } catch (SQLException ignored) {
-            v.setDescuento(BigDecimal.ZERO);
-        }
+        BigDecimal descuento = ResultSetColumnHelper.getBigDecimalIfPresent(rs, "descuento");
+        v.setDescuento(descuento != null ? descuento : BigDecimal.ZERO);
+        v.setDescuentoPuntos(ResultSetColumnHelper.getBigDecimalIfPresent(rs, "descuento_puntos"));
         v.setTotal(rs.getBigDecimal("total"));
         v.setMetodoPago(rs.getString("metodo_pago"));
         v.setMontoRecibido(rs.getBigDecimal("monto_recibido"));
         v.setVuelto(rs.getBigDecimal("vuelto"));
         v.setEstado(rs.getString("estado"));
-        try {
-            v.setIdempotencyKey(rs.getString("idempotency_key"));
-        } catch (SQLException ignored) {
-            v.setIdempotencyKey(null);
-        }
+        v.setIdempotencyKey(ResultSetColumnHelper.getStringIfPresent(rs, "idempotency_key"));
         return v;
     }
 
     @Override
     public List<Venta> listarVentasDelDia(Connection conn) throws SQLException {
         List<Venta> lista = new ArrayList<>();
+        LocalDate hoyLima = LocalDate.now(ZONA_LIMA);
         String sql = "SELECT * FROM venta "
-                + "WHERE fecha_hora >= CURRENT_DATE() "
-                + "  AND fecha_hora < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY) "
+                + "WHERE fecha_hora >= ? "
+                + "  AND fecha_hora < ? "
                 + "ORDER BY fecha_hora DESC";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setTimestamp(1, Timestamp.valueOf(hoyLima.atStartOfDay()));
+            ps.setTimestamp(2, Timestamp.valueOf(hoyLima.plusDays(1).atStartOfDay()));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lista.add(mapearVentaCompleta(rs));
+                }
+            }
+        }
+        return lista;
+    }
+
+    @Override
+    public int obtenerSiguienteCorrelativoComprobante(Connection conn) throws SQLException {
+        String sql = "SELECT COALESCE(MAX(id_comprobante), 0) + 1 FROM comprobante_pago";
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                lista.add(mapearVentaCompleta(rs));
+            if (rs.next()) {
+                return Math.max(1, rs.getInt(1));
+            }
+        }
+        return 1;
+    }
+
+    @Override
+    public Optional<Venta> bloquearVentaParaAnulacion(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_caja, id_cliente, total, metodo_pago, estado, fecha_hora "
+                + "FROM venta WHERE id_venta = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                Venta venta = new Venta();
+                venta.setIdVenta(idVenta);
+                venta.setIdCaja(rs.getInt("id_caja"));
+                int rawCliente = rs.getInt("id_cliente");
+                venta.setIdCliente(rs.wasNull() || rawCliente <= 0 ? null : rawCliente);
+                BigDecimal total = rs.getBigDecimal("total");
+                venta.setTotal(total != null ? total : BigDecimal.ZERO);
+                venta.setMetodoPago(rs.getString("metodo_pago"));
+                venta.setEstado(rs.getString("estado"));
+                Timestamp ts = rs.getTimestamp("fecha_hora");
+                if (ts != null) {
+                    venta.setFechaHora(ts.toLocalDateTime());
+                }
+                return Optional.of(venta);
+            }
+        }
+    }
+
+    @Override
+    public int marcarVentaAnulada(Connection conn, int idVenta) throws SQLException {
+        String sql = "UPDATE venta SET estado = 'ANULADA' WHERE id_venta = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            return ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<DetalleVenta> listarDetallesNoDevueltos(Connection conn, int idVenta) throws SQLException {
+        String sql = "SELECT id_producto, id_combo, cantidad FROM detalle_venta "
+                + "WHERE id_venta = ? AND COALESCE(estado, 'COMPLETADO') <> 'DEVUELTO'";
+        List<DetalleVenta> lista = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    DetalleVenta dv = new DetalleVenta();
+                    dv.setIdVenta(idVenta);
+                    dv.setIdProducto(rs.getInt("id_producto"));
+                    int rawCombo = rs.getInt("id_combo");
+                    dv.setIdCombo(rs.wasNull() || rawCombo <= 0 ? null : rawCombo);
+                    dv.setCantidad(rs.getInt("cantidad"));
+                    lista.add(dv);
+                }
             }
         }
         return lista;

@@ -221,6 +221,15 @@ public final class ConexionBD {
         Properties props = new Properties();
         cargarSiExiste(props, "/database.properties");
         cargarSiExiste(props, "/application.properties");
+        if (RuntimeConfigStore.isLoaded()) {
+            Properties runtimeProps = RuntimeConfigStore.snapshot();
+            for (String key : runtimeProps.stringPropertyNames()) {
+                String val = runtimeProps.getProperty(key);
+                if (val != null && !val.isBlank()) {
+                    props.setProperty(key, val);
+                }
+            }
+        }
         if (esPerfilPruebasActivo()) {
             cargarSiExiste(props, "/application-test.properties");
         }

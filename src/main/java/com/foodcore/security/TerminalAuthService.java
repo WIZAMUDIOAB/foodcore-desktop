@@ -1,17 +1,18 @@
 package com.foodcore.security;
 
+import com.foodcore.dao.TerminalDAO;
 import com.foodcore.exception.TerminalNoAutorizadaException;
+import com.foodcore.model.dto.TerminalCredencialDTO;
 import com.foodcore.util.ConexionBD;
 
 import java.security.SecureRandom;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -31,19 +32,40 @@ public class TerminalAuthService {
 
     private final EncriptadorPassword encriptador;
     private final Supplier<LocalDateTime> reloj;
+    private final TerminalDAO terminalDAO;
+    private volatile TerminalDAO terminalDaoFallback;
     private final Map<String, SesionTerminal> sesionesActivas = new ConcurrentHashMap<>();
 
     public TerminalAuthService() {
-        this(new EncriptadorPassword(), () -> LocalDateTime.now(ZONA_LIMA));
+        this(new EncriptadorPassword(), () -> LocalDateTime.now(ZONA_LIMA), null);
     }
 
     public TerminalAuthService(EncriptadorPassword encriptador) {
-        this(encriptador, () -> LocalDateTime.now(ZONA_LIMA));
+        this(encriptador, () -> LocalDateTime.now(ZONA_LIMA), null);
     }
 
     public TerminalAuthService(EncriptadorPassword encriptador, Supplier<LocalDateTime> reloj) {
+        this(encriptador, reloj, null);
+    }
+
+    public TerminalAuthService(EncriptadorPassword encriptador, Supplier<LocalDateTime> reloj, TerminalDAO terminalDAO) {
         this.encriptador = encriptador != null ? encriptador : new EncriptadorPassword();
         this.reloj = reloj != null ? reloj : () -> LocalDateTime.now(ZONA_LIMA);
+        this.terminalDAO = terminalDAO;
+    }
+
+    private TerminalDAO obtenerTerminalDAO() {
+        if (terminalDAO != null) {
+            return terminalDAO;
+        }
+        TerminalDAO cached = terminalDaoFallback;
+        if (cached == null) {
+            cached = ServiceLoader.load(TerminalDAO.class)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No se encontró proveedor SPI para TerminalDAO"));
+            terminalDaoFallback = cached;
+        }
+        return cached;
     }
 
     /**
@@ -103,28 +125,14 @@ public class TerminalAuthService {
             throw new TerminalNoAutorizadaException("Credenciales de terminal vacías.");
         }
 
-        String sql = "SELECT secreto_hash, activo FROM terminal WHERE codigo = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, codigoTerminal.trim());
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    throw new TerminalNoAutorizadaException(codigoTerminal);
-                }
-                boolean activo = rs.getBoolean("activo");
-                if (!activo) {
-                    throw new TerminalNoAutorizadaException(codigoTerminal);
-                }
-                String secretoHash = rs.getString("secreto_hash");
-                if (!encriptador.verificar(secretoEnClaro, secretoHash)) {
-                    throw new TerminalNoAutorizadaException(codigoTerminal);
-                }
-            }
+        TerminalDAO dao = obtenerTerminalDAO();
+        String codigoLimpio = codigoTerminal.trim();
+        TerminalCredencialDTO credencial = dao.buscarCredencialPorCodigo(conn, codigoLimpio)
+                .orElseThrow(() -> new TerminalNoAutorizadaException(codigoTerminal));
+        if (!credencial.activo() || !encriptador.verificar(secretoEnClaro, credencial.secretoHash())) {
+            throw new TerminalNoAutorizadaException(codigoTerminal);
         }
-
-        try (PreparedStatement psUpd = conn.prepareStatement("UPDATE terminal SET ultimo_heartbeat = NOW() WHERE codigo = ?")) {
-            psUpd.setString(1, codigoTerminal.trim());
-            psUpd.executeUpdate();
-        }
+        dao.actualizarUltimoHeartbeat(conn, codigoLimpio);
 
         String sessionToken = UUID.randomUUID().toString();
         String sessionSecret = generarSessionSecret32Bytes();

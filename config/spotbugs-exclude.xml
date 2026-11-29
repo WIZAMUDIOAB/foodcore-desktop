@@ -14,16 +14,29 @@
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
-    <!-- Justificación: Controladores REST, servicios de negocio y despachador Outbox reciben DAOs/repositorios sin estado mediante inyección de dependencias en constructor; POJOs de dominio (Pedido, Venta, EventoKdsDTO) mantienen referencias directas de sus listas de detalle usadas por DAOs JDBC y mappers JSON. Revisor: AppSec (Equipo Ingeniería FoodCore) Fecha: 2026-11-10 -->
+    <!-- Justificación: Servicios de negocio y despachador Outbox reciben DAOs, TransactionManager y repositorios sin estado mediante inyección de dependencias en constructores (EI_EXPOSE_REP permanece activo en toda la capa service). Revisor: AppSec (PR-13 Hardening) Fecha: 2026-11-25 -->
+    <Match>
+        <And>
+            <Or>
+                <Package name="~com\.foodcore\.service(\..*)?"/>
+                <Class name="com.foodcore.events.OutboxDispatcher"/>
+            </Or>
+            <Method name="&lt;init&gt;"/>
+        </And>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Justificación: Lista cerrada de 8 DTOs/records contenedores que transportan entidades de dominio JDBC mutables (Pedido, Venta, Caja, Usuario, Asistencia, Categoria) o JsonNode ObjectNode de protocolo HMAC (cuyo payload debe ser mutado in-place en tests de adulteración). Revisor: AppSec (PR-13 Hardening) Fecha: 2026-11-25 -->
     <Match>
         <Or>
-            <Class name="com.foodcore.api.KdsController"/>
-            <Class name="com.foodcore.api.PedidoController"/>
-            <Class name="com.foodcore.events.OutboxDispatcher"/>
-            <Package name="~com\.foodcore\.service(\..*)?"/>
-            <Class name="com.foodcore.model.Pedido"/>
-            <Class name="com.foodcore.model.Venta"/>
             <Class name="com.foodcore.model.dto.EventoKdsDTO"/>
+            <Class name="com.foodcore.model.dto.OfflineOrderPayloadDTO"/>
+            <Class name="com.foodcore.service.AsistenciaService$ResultadoMarcaje"/>
+            <Class name="com.foodcore.service.MenuGestionService$CategoriaResultado"/>
+            <Class name="com.foodcore.service.api.ApiOperacionesPort$EstadoCajaSnapshot"/>
+            <Class name="com.foodcore.service.api.ApiOperacionesPort$PedidoConDetalles"/>
+            <Class name="com.foodcore.service.api.ApiOperacionesPort$ResultadoCobroCaja"/>
+            <Class name="com.foodcore.service.api.ApiOperacionesPort$ResultadoCreacionPedido"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
@@ -35,7 +48,7 @@
         <Bug pattern="MS_EXPOSE_REP"/>
     </Match>
 
-    <!-- Justificación: Singletons de infraestructura (SyncWorker, ServidorSockets) y el pool compartido Hikari DataSource deben retornar la instancia gestionada única por proceso. Revisor: AppSec (Equipo Ingeniería FoodCore) Fecha: 2026-11-10 -->
+    <!-- Justificación: Accesores estáticos conservados por retrocompatibilidad junto con AppContainer (PR-25); re-validados empíricamente en PR-48 sin posibilidad de copia defensiva por representar singletons de proceso/pool único (SyncWorker, ServidorSockets, JsonMapperProvider, HikariDataSource). Revisor: AppSec (PR-48 Hardening) Fecha: 2026-11-27 -->
     <Match>
         <Or>
             <And>
@@ -43,8 +56,12 @@
                 <Method name="getInstancia"/>
             </And>
             <And>
-                <Class name="com.foodcore.util.ServidorSockets"/>
+                <Class name="com.foodcore.net.ServidorSockets"/>
                 <Method name="getInstance"/>
+            </And>
+            <And>
+                <Class name="com.foodcore.util.JsonMapperProvider"/>
+                <Method name="getMapper"/>
             </And>
             <And>
                 <Class name="com.foodcore.util.ConexionBD"/>
@@ -54,21 +71,9 @@
         <Bug pattern="MS_EXPOSE_REP"/>
     </Match>
 
-    <!-- Justificación: AuthService mantiene la referencia del Usuario autenticado de la sesión escritorio actual compartida entre controladores JavaFX (el hash de contraseña nunca se usa como secreto expuesto en sesión). Revisor: AppSec (Equipo Ingeniería FoodCore) Fecha: 2026-11-10 -->
-    <Match>
-        <Class name="com.foodcore.service.AuthService"/>
-        <Bug pattern="MS_EXPOSE_REP,EI_EXPOSE_STATIC_REP2"/>
-    </Match>
-
-    <!-- Justificación: Adaptadores de transición en com.foodcore.dao.impl heredan de sus clases base históricas homónimas en com.foodcore.dao para preservar compatibilidad binaria sin duplicar lógica. Revisor: AppSec (Equipo Ingeniería FoodCore) Fecha: 2026-11-10 -->
-    <Match>
-        <Class name="~com\.foodcore\.dao\.impl\.(CajaDAOImpl|InsumoDAOImpl|PedidoDAOImpl|UsuarioDAOImpl)"/>
-        <Bug pattern="NM_SAME_SIMPLE_NAME_AS_SUPERCLASS"/>
-    </Match>
-
     <!-- Justificación FindSecBugs (Riesgo aceptado R1 / R-KDS-TLS-01 en docs/RISK_ACCEPTANCE.md): El canal TCP 9090 de KDS opera sin TLS en subred LAN cableada aislada con autenticación HELLO/AUTH_TERMINAL y firma HMAC-SHA256. Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
     <Match>
-        <Class name="com.foodcore.util.ServidorSockets"/>
+        <Class name="com.foodcore.net.ServidorSockets"/>
         <Method name="~.*iniciar.*"/>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
@@ -96,32 +101,15 @@
 
     <!-- Justificación FindSecBugs (Falso positivo): SqlQueryBuilder.buildInPlaceholders genera exclusivamente marcadores '?' separados por coma; los valores se vinculan vía PreparedStatement.setLong. Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
     <Match>
-        <Class name="com.foodcore.dao.InsumoDAOImpl"/>
+        <Class name="com.foodcore.dao.impl.InsumoDAOImpl"/>
         <Method name="lockearPorIds"/>
         <Bug pattern="SQL_INJECTION_JDBC"/>
     </Match>
 
-    <!-- Justificación FindSecBugs (Falso positivo): eliminarDocumento valida confinamiento con rutaDoc.startsWith(baseAbs) tras normalize() y sanitizarNombreArchivo extrae getFileName() con lista blanca [^a-zA-Z0-9._-]. Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
+    <!-- Justificación FindSecBugs (Falso positivo): eliminarDocumento valida confinamiento con rutaDoc.startsWith(baseAbs) tras normalize(). Revisor: AppSec (PR-13 Hardening) Fecha: 2026-11-25 -->
     <Match>
         <Class name="com.foodcore.service.impl.ExpedienteEmpleadoServiceImpl"/>
-        <Or>
-            <Method name="eliminarDocumento"/>
-            <Method name="sanitizarNombreArchivo"/>
-        </Or>
-        <Bug pattern="PATH_TRAVERSAL_IN"/>
-    </Match>
-
-    <!-- Justificación FindSecBugs (Falso positivo): El destino proviene directamente del FileChooser nativo del usuario de escritorio JavaFX y solo añade la extensión de exportación (.pdf/.xlsx/.csv). Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
-    <Match>
-        <Class name="com.foodcore.util.ExportFileChooserHelper"/>
-        <Method name="asegurarExtensionEnArchivo"/>
-        <Bug pattern="PATH_TRAVERSAL_IN"/>
-    </Match>
-
-    <!-- Justificación FindSecBugs (Falso positivo): La ruta por defecto del acta se construye únicamente con entero idCaja y timestamp LocalDateTime formateado (sin entrada textual de usuario). Revisor: AppSec (Hardening v5.7.1) Fecha: 2026-11-18 -->
-    <Match>
-        <Class name="com.foodcore.service.CajaService"/>
-        <Method name="cerrarTurnoConActaPdf"/>
+        <Method name="eliminarDocumento"/>
         <Bug pattern="PATH_TRAVERSAL_IN"/>
     </Match>
 
@@ -133,5 +121,15 @@
             <Method name="obtenerSslContextFactory"/>
         </Or>
         <Bug pattern="PATH_TRAVERSAL_IN"/>
+    </Match>
+
+    <!-- Justificación FindSecBugs (Falso positivo): DefaultProcessRunner ejecuta exclusivamente el binario embebido validado (mysqld / mysqld.exe) vía ProcessBuilder sin intérprete shell ni entrada externa de usuario. Revisor: AppSec (Zero-Config v5.9.0) Fecha: 2026-11-28 -->
+    <Match>
+        <Class name="com.foodcore.config.EmbeddedDatabaseManager$DefaultProcessRunner"/>
+        <Or>
+            <Method name="start"/>
+            <Method name="runAndWait"/>
+        </Or>
+        <Bug pattern="COMMAND_INJECTION"/>
     </Match>
 </FindBugsFilter>

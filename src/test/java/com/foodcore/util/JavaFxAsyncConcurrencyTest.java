@@ -171,4 +171,26 @@ class JavaFxAsyncConcurrencyTest {
         assertFalse(Platform.isFxApplicationThread());
         assertEquals("fallo-controlado", errorRef.get().getMessage());
     }
+
+    @Test
+    @DisplayName("UiAsyncExecutor.runOnFxIfActive ejecuta solo si la vista está activa y descarta si fue cerrada")
+    void runOnFxIfActiveRespetaCicloVidaVista() throws Exception {
+        AtomicBoolean activa = new AtomicBoolean(true);
+        AtomicBoolean ejecutadoActivo = new AtomicBoolean(false);
+        CountDownLatch latchActivo = new CountDownLatch(1);
+        UiAsyncExecutor.runOnFxIfActive(activa::get, () -> {
+            ejecutadoActivo.set(Platform.isFxApplicationThread());
+            latchActivo.countDown();
+        });
+        assertTrue(latchActivo.await(5, TimeUnit.SECONDS));
+        assertTrue(ejecutadoActivo.get());
+
+        activa.set(false);
+        AtomicBoolean ejecutadoInactivo = new AtomicBoolean(false);
+        CountDownLatch barrier = new CountDownLatch(1);
+        UiAsyncExecutor.runOnFxIfActive(activa::get, () -> ejecutadoInactivo.set(true));
+        UiAsyncExecutor.runOnFx(barrier::countDown);
+        assertTrue(barrier.await(5, TimeUnit.SECONDS));
+        assertFalse(ejecutadoInactivo.get(), "No debe ejecutar callbacks UI cuando la guarda de vista activa es false");
+    }
 }

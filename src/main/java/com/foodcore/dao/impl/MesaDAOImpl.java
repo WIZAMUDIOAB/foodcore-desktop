@@ -2,11 +2,13 @@ package com.foodcore.dao.impl;
 
 import com.foodcore.dao.MesaDAO;
 import com.foodcore.model.MesaUnion;
+import com.foodcore.security.ActorContext;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +17,19 @@ import java.util.Map;
 public class MesaDAOImpl implements MesaDAO {
 
     private final AuditoriaDAOImpl auditoriaDAO = new AuditoriaDAOImpl();
+
+    @Override
+    public Map<String, Integer> obtenerCapacidadesMesas(Connection conn) throws SQLException {
+        Map<String, Integer> mapa = new java.util.LinkedHashMap<>();
+        String sql = "SELECT numero, capacidad FROM mesa WHERE activo = 1 ORDER BY id_mesa ASC";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                mapa.put(rs.getString("numero"), rs.getInt("capacidad"));
+            }
+        }
+        return mapa;
+    }
 
     @Override
     public Map<String, String> obtenerEstadoTodasMesas(Connection conn) throws SQLException {
@@ -116,7 +131,7 @@ public class MesaDAOImpl implements MesaDAO {
         // 5. Registrar en auditoría con columnas reales del esquema V6
         auditoriaDAO.registrarEventoSeguro(
                 conn,
-                idUsuario > 0 ? idUsuario : 1,
+                ActorContext.requireUserId(idUsuario, "mesa.transferirPedidoMesa"),
                 "TRANSFERIR_MESA",
                 "pedido#" + idPedido,
                 "Mesa " + numOrigen,
@@ -135,7 +150,9 @@ public class MesaDAOImpl implements MesaDAO {
         // 1. Obtener pedido activo en mesa principal
         int idPedido = 0;
         long idMesaPrincipal = 0;
-        String sqlPed = "SELECT id_pedido, id_mesa FROM pedido WHERE numero_mesa = ? AND estado NOT IN ('PAGADO', 'CANCELADO', 'ANULADO') ORDER BY id_pedido DESC LIMIT 1";
+        String sqlPed = "SELECT id_pedido, id_mesa FROM pedido WHERE numero_mesa = ? "
+                + "AND estado NOT IN ('COBRADO', 'CERRADO', 'PAGADO', 'CANCELADO', 'ANULADO') "
+                + "ORDER BY id_pedido DESC LIMIT 1";
         try (PreparedStatement ps = conn.prepareStatement(sqlPed)) {
             ps.setString(1, numeroPrincipal);
             try (ResultSet rs = ps.executeQuery()) {
@@ -144,6 +161,10 @@ public class MesaDAOImpl implements MesaDAO {
                     idMesaPrincipal = rs.getLong("id_mesa");
                 }
             }
+        }
+
+        if (idPedido <= 0) {
+            throw new IllegalStateException("No existe comanda abierta en la Mesa " + numeroPrincipal + " para unir.");
         }
 
         if (idMesaPrincipal <= 0) {
@@ -200,7 +221,7 @@ public class MesaDAOImpl implements MesaDAO {
         // 3. Auditoría con columnas reales del esquema V6
         auditoriaDAO.registrarEventoSeguro(
                 conn,
-                idUsuario > 0 ? idUsuario : 1,
+                ActorContext.requireUserId(idUsuario, "mesa.unirMesas"),
                 "UNIR_MESAS",
                 "mesa#" + idMesaPrincipal,
                 "Mesa " + numeroPrincipal,
@@ -292,5 +313,33 @@ public class MesaDAOImpl implements MesaDAO {
             }
         }
         return res;
+    }
+
+    @Override
+    public boolean actualizarEstadoMesaPorNumero(Connection conn, String numeroMesa, String estado,
+            Integer idPedidoActual) throws SQLException {
+        String sql = "UPDATE mesa SET estado = ?, id_pedido_actual = ? WHERE numero = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, estado);
+            if (idPedidoActual != null) {
+                ps.setInt(2, idPedidoActual);
+            } else {
+                ps.setNull(2, Types.INTEGER);
+            }
+            ps.setString(3, numeroMesa);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public void upsertMesaInicial(Connection conn, String numeroMesa, int capacidad) throws SQLException {
+        String sql = "INSERT INTO mesa (numero, capacidad, estado, version, activo) "
+                + "VALUES (?, ?, 'LIBRE', 0, 1) "
+                + "ON DUPLICATE KEY UPDATE capacidad = VALUES(capacidad), activo = 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, numeroMesa);
+            ps.setInt(2, capacidad);
+            ps.executeUpdate();
+        }
     }
 }

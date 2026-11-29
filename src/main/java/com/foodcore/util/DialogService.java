@@ -1,6 +1,5 @@
 package com.foodcore.util;
 
-import com.foodcore.App;
 import javafx.animation.Interpolator;
 import javafx.animation.TranslateTransition;
 import javafx.collections.ListChangeListener;
@@ -43,7 +42,7 @@ public final class DialogService {
     public static final String PROP_SHAKE_TRANSITION = "fc_shake_transition";
 
     private static final String LIGHT_CSS = "/css/foodcore.css";
-    private static final String DARK_CSS = "/com/foodcore/css/dark-theme.css";
+    private static final String DARK_CSS = "/css/dark-theme.css";
 
     private DialogService() {
     }
@@ -57,7 +56,7 @@ public final class DialogService {
         }
         DialogPane pane = dialog.getDialogPane();
         agregarStylesheet(pane, LIGHT_CSS);
-        if (App.isDarkModeActivo()) {
+        if (UiHostContext.isDarkModeActivo()) {
             agregarStylesheet(pane, DARK_CSS);
         } else {
             pane.getStylesheets().removeIf(s -> s.contains("dark-theme.css"));

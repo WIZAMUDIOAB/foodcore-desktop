@@ -1,12 +1,11 @@
 package com.foodcore.controller;
 
-import com.foodcore.exception.NegocioException;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.Producto;
 import com.foodcore.model.Receta;
 import com.foodcore.service.MantenimientoService;
-import com.foodcore.util.ConexionBD;
+
 import com.foodcore.util.ToastService;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.beans.property.SimpleObjectProperty;
@@ -15,10 +14,18 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 
 import java.math.BigDecimal;
-import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,12 +80,24 @@ public class MantenimientoBDController {
     @FXML private Label lblDiagnosticoUrl;
     @FXML private Label lblDiagnosticoMetricas;
 
-    private final MantenimientoService service = new MantenimientoService();
+    private final MantenimientoService service;
+    private final AtomicBoolean operacionEnCurso = new AtomicBoolean(false);
 
     private final ObservableList<Producto> listaProductos = FXCollections.observableArrayList();
     private final ObservableList<Insumo> listaInsumos = FXCollections.observableArrayList();
     private final ObservableList<Categoria> listaCategorias = FXCollections.observableArrayList();
     private final ObservableList<Receta> listaRecetas = FXCollections.observableArrayList();
+
+    public MantenimientoBDController() {
+        this(new MantenimientoService());
+    }
+
+    public MantenimientoBDController(MantenimientoService service) {
+        this.service = Objects.requireNonNull(service, "MantenimientoService es requerido");
+    }
+
+    private record DiagnosticoBdSnapshot(boolean viva, String urlInfo, String metricasPool) {
+    }
 
     @FXML
     public void initialize() {
@@ -144,9 +163,14 @@ public class MantenimientoBDController {
 
     @FXML
     public void handleGuardarProducto(ActionEvent event) {
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
+        Button trigger = botonOrigen(event);
         try {
             Categoria cat = cmbProdCategoria.getValue();
             if (cat == null) {
+                operacionEnCurso.set(false);
                 mostrarAlerta("Validación", "Seleccione una categoría para el plato.", Alert.AlertType.WARNING);
                 return;
             }
@@ -161,14 +185,14 @@ public class MantenimientoBDController {
                 BigDecimal.ZERO,
                 true
             );
-            service.guardarProducto(p);
-            mostrarAlerta("Éxito", "Plato registrado exitosamente en la base de datos.", Alert.AlertType.INFORMATION);
-            limpiarCamposProducto();
-            cargarProductos();
+            ejecutarMutacionAsync(trigger, () -> service.guardarProducto(p), () -> {
+                mostrarAlerta("Éxito", "Plato registrado exitosamente en la base de datos.", Alert.AlertType.INFORMATION);
+                limpiarCamposProducto();
+                cargarProductos();
+            });
         } catch (NumberFormatException e) {
+            operacionEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese un precio numérico válido (ej: 18.50).", Alert.AlertType.WARNING);
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -179,12 +203,14 @@ public class MantenimientoBDController {
             mostrarAlerta("Aviso", "Seleccione un producto de la tabla.", Alert.AlertType.WARNING);
             return;
         }
-        try {
-            service.alternarDisponibilidadProducto(sel.getIdProducto(), !sel.isDisponible());
-            cargarProductos();
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
         }
+        final int idProducto = sel.getIdProducto();
+        final boolean nuevaDisp = !sel.isDisponible();
+        ejecutarMutacionAsync(botonOrigen(event),
+                () -> service.alternarDisponibilidadProducto(idProducto, nuevaDisp),
+                this::cargarProductos);
     }
 
     private void limpiarCamposProducto() {
@@ -212,9 +238,13 @@ public class MantenimientoBDController {
 
     @FXML
     public void handleGuardarInsumo(ActionEvent event) {
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         try {
             String unidad = cmbInsUnidad.getValue();
             if (unidad == null || unidad.trim().isEmpty()) {
+                operacionEnCurso.set(false);
                 mostrarAlerta("Validación", "Seleccione la unidad de medida (GR, UND, ML, etc.)", Alert.AlertType.WARNING);
                 return;
             }
@@ -231,14 +261,14 @@ public class MantenimientoBDController {
                 stockMin,
                 costo
             );
-            service.guardarInsumo(ins);
-            mostrarAlerta("Éxito", "Insumo guardado correctamente.", Alert.AlertType.INFORMATION);
-            limpiarCamposInsumo();
-            cargarInsumos();
+            ejecutarMutacionAsync(botonOrigen(event), () -> service.guardarInsumo(ins), () -> {
+                mostrarAlerta("Éxito", "Insumo guardado correctamente.", Alert.AlertType.INFORMATION);
+                limpiarCamposInsumo();
+                cargarInsumos();
+            });
         } catch (NumberFormatException e) {
+            operacionEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese valores numéricos válidos en stock y costo.", Alert.AlertType.WARNING);
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -249,16 +279,23 @@ public class MantenimientoBDController {
             mostrarAlerta("Aviso", "Seleccione un insumo de la tabla para ajustar su stock.", Alert.AlertType.WARNING);
             return;
         }
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         try {
             BigDecimal nuevo = new BigDecimal(txtNuevoStock.getText().trim());
-            service.registrarAjusteStock(sel.getIdInsumo(), nuevo, "Ajuste manual de auditoría");
-            mostrarAlerta("Ajuste Realizado", "Stock actualizado y movimiento de inventario registrado.", Alert.AlertType.INFORMATION);
-            txtNuevoStock.clear();
-            cargarInsumos();
+            final long idInsumo = sel.getIdInsumo();
+            ejecutarMutacionAsync(botonOrigen(event),
+                    () -> service.registrarAjusteStock(idInsumo, nuevo, "Ajuste manual de auditoría"),
+                    () -> {
+                        mostrarAlerta("Ajuste Realizado",
+                                "Stock actualizado y movimiento de inventario registrado.", Alert.AlertType.INFORMATION);
+                        txtNuevoStock.clear();
+                        cargarInsumos();
+                    });
         } catch (NumberFormatException e) {
+            operacionEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese una cantidad válida para el nuevo stock.", Alert.AlertType.WARNING);
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -298,16 +335,25 @@ public class MantenimientoBDController {
             mostrarAlerta("Validación", "Seleccione un plato y un insumo.", Alert.AlertType.WARNING);
             return;
         }
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
         try {
             BigDecimal cant = new BigDecimal(txtCantidadReceta.getText().trim());
-            service.asociarInsumoAReceta(plato.getIdProducto(), insumo.getIdInsumo(), cant);
-            mostrarAlerta("Éxito", "Insumo agregado a la receta de " + plato.getNombre(), Alert.AlertType.INFORMATION);
-            txtCantidadReceta.clear();
-            cargarRecetaPlato(plato.getIdProducto());
+            final int idProducto = plato.getIdProducto();
+            final String nombrePlato = plato.getNombre();
+            final long idInsumo = insumo.getIdInsumo();
+            ejecutarMutacionAsync(botonOrigen(event),
+                    () -> service.asociarInsumoAReceta(idProducto, idInsumo, cant),
+                    () -> {
+                        mostrarAlerta("Éxito",
+                                "Insumo agregado a la receta de " + nombrePlato, Alert.AlertType.INFORMATION);
+                        txtCantidadReceta.clear();
+                        cargarRecetaPlato(idProducto);
+                    });
         } catch (NumberFormatException e) {
+            operacionEnCurso.set(false);
             mostrarAlerta("Validación", "Ingrese una cantidad válida en números.", Alert.AlertType.WARNING);
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
@@ -318,14 +364,17 @@ public class MantenimientoBDController {
             mostrarAlerta("Aviso", "Seleccione un insumo de la receta a remover.", Alert.AlertType.WARNING);
             return;
         }
-        try {
-            service.eliminarInsumoDeReceta(sel.getIdReceta());
-            if (cmbRecetaPlato.getValue() != null) {
-                cargarRecetaPlato(cmbRecetaPlato.getValue().getIdProducto());
-            }
-        } catch (Exception e) {
-            mostrarAlerta("Error", e.getMessage(), Alert.AlertType.ERROR);
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
         }
+        final int idReceta = sel.getIdReceta();
+        ejecutarMutacionAsync(botonOrigen(event),
+                () -> service.eliminarInsumoDeReceta(idReceta),
+                () -> {
+                    if (cmbRecetaPlato.getValue() != null) {
+                        cargarRecetaPlato(cmbRecetaPlato.getValue().getIdProducto());
+                    }
+                });
     }
 
     // ==========================================================
@@ -333,34 +382,134 @@ public class MantenimientoBDController {
     // ==========================================================
     @FXML
     public void handleTestPing(ActionEvent event) {
-        boolean ok = service.verificarSaludBD();
-        actualizarDiagnostico();
-        if (ok) {
-            mostrarAlerta("Conexión Exitosa", "La conexión a MySQL 8.0 respondió correctamente (latencia < 2ms).", Alert.AlertType.INFORMATION);
-        } else {
-            mostrarAlerta("Fallo de Conexión", "No se pudo comunicar con el servidor MySQL.", Alert.AlertType.ERROR);
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
         }
+        Button trigger = botonOrigen(event);
+        setButtonDisabled(trigger, true);
+        UiAsyncExecutor.ejecutarAsync(
+            () -> new DiagnosticoBdSnapshot(
+                    service.verificarSaludBD(),
+                    service.obtenerJdbcUrlInfo(),
+                    service.obtenerMetricasPool()),
+            snap -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                aplicarDiagnosticoSnapshot(snap);
+                if (snap.viva()) {
+                    mostrarAlerta("Conexión Exitosa",
+                            "La conexión a MySQL 8.0 respondió correctamente (latencia < 2ms).",
+                            Alert.AlertType.INFORMATION);
+                } else {
+                    mostrarAlerta("Fallo de Conexión",
+                            "No se pudo comunicar con el servidor MySQL.",
+                            Alert.AlertType.ERROR);
+                }
+            },
+            e -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                mostrarAlerta("Fallo de Conexión",
+                        "Error verificando conexión: " + (e != null ? e.getMessage() : "desconocido"),
+                        Alert.AlertType.ERROR);
+            }
+        );
     }
 
     @FXML
     public void handleRecargarPool(ActionEvent event) {
-        ConexionBD.inicializarPool();
-        actualizarDiagnostico();
-        mostrarAlerta("Pool Reiniciado", "El pool HikariCP ha sido reiniciado con database.properties.", Alert.AlertType.INFORMATION);
+        if (!operacionEnCurso.compareAndSet(false, true)) {
+            return;
+        }
+        Button trigger = botonOrigen(event);
+        setButtonDisabled(trigger, true);
+        UiAsyncExecutor.ejecutarAsync(
+            () -> {
+                service.inicializarPool();
+                return new DiagnosticoBdSnapshot(
+                        service.verificarSaludBD(),
+                        service.obtenerJdbcUrlInfo(),
+                        service.obtenerMetricasPool());
+            },
+            snap -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                aplicarDiagnosticoSnapshot(snap);
+                mostrarAlerta("Pool Reiniciado",
+                        "El pool HikariCP ha sido reiniciado con database.properties.",
+                        Alert.AlertType.INFORMATION);
+            },
+            e -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                mostrarAlerta("Error",
+                        "No se pudo reiniciar el pool: " + (e != null ? e.getMessage() : "desconocido"),
+                        Alert.AlertType.ERROR);
+            }
+        );
     }
 
     private void actualizarDiagnostico() {
-        boolean viva = service.verificarSaludBD();
-        lblEstadoBD.setText(viva ? "MySQL: Conectado" : "MySQL: Desconectado");
-        lblEstadoBD.setStyle(viva
-            ? "-fx-background-color: #e6f4ea; -fx-text-fill: #2a9d8f; -fx-padding: 6px 14px; -fx-background-radius: 20px; -fx-font-weight: bold;"
-            : "-fx-background-color: #fee2e2; -fx-text-fill: #e63946; -fx-padding: 6px 14px; -fx-background-radius: 20px; -fx-font-weight: bold;"
+        UiAsyncExecutor.ejecutarAsync(
+            () -> new DiagnosticoBdSnapshot(
+                    service.verificarSaludBD(),
+                    service.obtenerJdbcUrlInfo(),
+                    service.obtenerMetricasPool()),
+            this::aplicarDiagnosticoSnapshot,
+            e -> LOGGER.warn("Error consultando diagnóstico BD", e)
         );
+    }
 
-        lblDiagnosticoEstado.setText(viva ? "Activo, Saludable y Respondiendo" : "Sin Conexión con MySQL Server");
-        lblDiagnosticoEstado.setStyle(viva ? "-fx-text-fill: #2a9d8f; -fx-font-weight: bold;" : "-fx-text-fill: #e63946; -fx-font-weight: bold;");
-        lblDiagnosticoUrl.setText(ConexionBD.getJdbcUrlInfo());
-        lblDiagnosticoMetricas.setText(service.obtenerMetricasPool());
+    private void aplicarDiagnosticoSnapshot(DiagnosticoBdSnapshot snap) {
+        if (snap == null) {
+            return;
+        }
+        boolean viva = snap.viva();
+        if (lblEstadoBD != null) {
+            lblEstadoBD.setText(viva ? "MySQL: Conectado" : "MySQL: Desconectado");
+            lblEstadoBD.getStyleClass().removeAll("fc-bd-pill-ok", "fc-bd-pill-error");
+            lblEstadoBD.getStyleClass().add(viva ? "fc-bd-pill-ok" : "fc-bd-pill-error");
+        }
+        if (lblDiagnosticoEstado != null) {
+            lblDiagnosticoEstado.setText(viva ? "Activo, Saludable y Respondiendo" : "Sin Conexión con MySQL Server");
+            lblDiagnosticoEstado.getStyleClass().removeAll("fc-text-success-bold", "fc-text-danger-bold");
+            lblDiagnosticoEstado.getStyleClass().add(viva ? "fc-text-success-bold" : "fc-text-danger-bold");
+        }
+        if (lblDiagnosticoUrl != null) {
+            lblDiagnosticoUrl.setText(snap.urlInfo());
+        }
+        if (lblDiagnosticoMetricas != null) {
+            lblDiagnosticoMetricas.setText(snap.metricasPool());
+        }
+    }
+
+    private void ejecutarMutacionAsync(Button trigger, UiAsyncExecutor.ThrowingRunnable work, Runnable onSuccessFx) {
+        setButtonDisabled(trigger, true);
+        UiAsyncExecutor.ejecutarVoidAsync(
+            work,
+            () -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                if (onSuccessFx != null) {
+                    onSuccessFx.run();
+                }
+            },
+            e -> {
+                operacionEnCurso.set(false);
+                setButtonDisabled(trigger, false);
+                mostrarAlerta("Error", e != null ? e.getMessage() : "Error inesperado", Alert.AlertType.ERROR);
+            }
+        );
+    }
+
+    private static Button botonOrigen(ActionEvent event) {
+        return event != null && event.getSource() instanceof Button btn ? btn : null;
+    }
+
+    private static void setButtonDisabled(Button btn, boolean disabled) {
+        if (btn != null) {
+            btn.setDisable(disabled);
+        }
     }
 
     private void mostrarAlerta(String titulo, String mensaje, Alert.AlertType tipo) {

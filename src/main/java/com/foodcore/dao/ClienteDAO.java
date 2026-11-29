@@ -17,4 +17,6 @@ public interface ClienteDAO {
     int insertar(Connection conn, Cliente cliente) throws SQLException;
     boolean actualizar(Connection conn, Cliente cliente) throws SQLException;
     boolean cambiarEstado(Connection conn, int idCliente, boolean activo) throws SQLException;
+    boolean bloquearPorIdParaActualizar(Connection conn, int idCliente) throws SQLException;
+    Optional<Cliente> bloquearClienteCreditoParaActualizar(Connection conn, int idCliente) throws SQLException;
 }

@@ -2,13 +2,21 @@ package com.foodcore;
 
 import atlantafx.base.theme.PrimerLight;
 import com.foodcore.api.ApiServer;
+import com.foodcore.config.AppContainer;
+import com.foodcore.config.EmbeddedDatabaseManager;
 import com.foodcore.config.FlywayMigrator;
 import com.foodcore.config.LoggingBootstrap;
+import com.foodcore.config.SingleInstanceLock;
+import com.foodcore.config.ZeroConfigBootstrap;
+import com.foodcore.controller.ExternalDbWizardDialog;
 import com.foodcore.controller.SplashController;
-import com.foodcore.offline.SyncWorker;
+import com.foodcore.controller.StartupErrorDialog;
+import com.foodcore.util.AppVersion;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ServidorSockets;
+import com.foodcore.util.FoodCorePaths;
+import com.foodcore.net.ServidorSockets;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.application.Application;
@@ -30,6 +38,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -42,9 +56,21 @@ public class App extends Application {
 
     private static final Logger LOGGER = Logger.getLogger(App.class.getName());
     private static final String PREF_KEY_DARK_MODE = "foodcore.ui.darkMode";
+    private static final java.time.Duration BOOTSTRAP_TIMEOUT_DEFAULT = java.time.Duration.ofSeconds(120);
     private static final AtomicBoolean SHUTDOWN_HOOK_REGISTRADO = new AtomicBoolean(false);
     private static Stage primaryStage;
     private static volatile boolean darkModeActivo = leerPreferenciaModoOscuro();
+
+    static {
+        UiHostContext.register(
+                App::getPrimaryStage,
+                App::isDarkModeActivo,
+                App::setDarkModeActivo,
+                App::applyStylesheets,
+                App::aplicarModoOscuro,
+                App::setRoot
+        );
+    }
 
     @Override
     public void start(Stage stage) {
@@ -60,15 +86,54 @@ public class App extends Application {
         Scene splashScene = new Scene(splash.root(), 1080, 700);
         applyStylesheets(splashScene);
 
-        stage.setTitle("FoodCore ERP v3.0 - Sistema de Gestión Gastronómica");
+        stage.setTitle(AppVersion.appTitle("Sistema de Gestión Gastronómica"));
         stage.setMinWidth(1280);
         stage.setMinHeight(720);
         stage.setScene(splashScene);
         stage.setMaximized(true);
         stage.show();
 
+        if (!EmbeddedDatabaseManager.getInstance().isEmbeddedMysqlAvailable()
+                && !ZeroConfigBootstrap.hasValidDatabaseConfig()) {
+            try {
+                ZeroConfigBootstrap.ensureBaseConfig();
+                boolean configurado = ExternalDbWizardDialog.showAndWaitFromBackground();
+                if (!configurado) {
+                    splash.spinner().setVisible(false);
+                    splash.spinner().setManaged(false);
+                    String msg = "Configuración de base de datos MySQL cancelada por el usuario.";
+                    splash.statusLabel().setText(msg);
+                    StartupErrorDialog.showFatalError(
+                            "Configuración requerida",
+                            "No se configuró una base de datos MySQL",
+                            msg,
+                            FoodCorePaths.logFile(),
+                            null
+                    );
+                    return;
+                }
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (IOException | java.security.GeneralSecurityException | RuntimeException ex) {
+                LOGGER.log(Level.SEVERE, "Error preparando configuración inicial", ex);
+                StartupErrorDialog.showFatalError(
+                        "Error al iniciar FoodCore ERP",
+                        "No se pudo preparar la configuración inicial",
+                        ex.getMessage(),
+                        FoodCorePaths.logFile(),
+                        ex
+                );
+                return;
+            }
+        }
+
         Task<Void> bootstrapTask = crearBootstrapTask(
             () -> {
+                ZeroConfigBootstrap.ensureBaseConfig();
+                if (EmbeddedDatabaseManager.getInstance().isEmbeddedMysqlAvailable()) {
+                    EmbeddedDatabaseManager.getInstance().ensureReady();
+                }
                 ConexionBD.validarVariablesEntornoObligatorias();
                 FlywayMigrator.migrateOnBootstrap();
             },
@@ -103,6 +168,13 @@ public class App extends Application {
                 ? cause.getMessage()
                 : "Error inesperado al inicializar servicios.";
             splash.statusLabel().setText("No se pudo iniciar FoodCore ERP: " + detail);
+            StartupErrorDialog.showFatalError(
+                    "Error al iniciar FoodCore ERP",
+                    "No se pudieron inicializar los servicios de base de datos o red",
+                    detail,
+                    FoodCorePaths.logFile(),
+                    cause
+            );
         });
 
         UiAsyncExecutor.ejecutar(bootstrapTask);
@@ -116,15 +188,30 @@ public class App extends Application {
             UiAsyncExecutor.ThrowingRunnable migratorTask,
             UiAsyncExecutor.ThrowingRunnable socketStarter,
             UiAsyncExecutor.ThrowingRunnable apiStarter) {
+        return crearBootstrapTask(migratorTask, socketStarter, apiStarter, BOOTSTRAP_TIMEOUT_DEFAULT);
+    }
+
+    /**
+     * Construye la tarea de arranque en segundo plano aplicando un límite máximo (watchdog)
+     * sobre la fase de validación y migración de base de datos.
+     */
+    public static Task<Void> crearBootstrapTask(
+            UiAsyncExecutor.ThrowingRunnable migratorTask,
+            UiAsyncExecutor.ThrowingRunnable socketStarter,
+            UiAsyncExecutor.ThrowingRunnable apiStarter,
+            java.time.Duration timeout) {
         Objects.requireNonNull(migratorTask, "La tarea de migración no puede ser nula.");
         Objects.requireNonNull(socketStarter, "La tarea de sockets no puede ser nula.");
         Objects.requireNonNull(apiStarter, "La tarea de API REST no puede ser nula.");
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("El timeout de bootstrap debe ser positivo.");
+        }
         return new Task<>() {
             @Override
             protected Void call() throws Exception {
                 updateMessage("Migrando base de datos…");
                 updateProgress(0.25, 1.0);
-                migratorTask.run();
+                ejecutarMigracionConWatchdog(migratorTask, timeout);
 
                 updateMessage("Iniciando servicios locales…");
                 updateProgress(0.65, 1.0);
@@ -147,9 +234,50 @@ public class App extends Application {
         };
     }
 
+    static void ejecutarMigracionConWatchdog(
+            UiAsyncExecutor.ThrowingRunnable tarea, java.time.Duration timeout) throws Exception {
+        Objects.requireNonNull(tarea, "La tarea de migración no puede ser nula.");
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("El timeout de bootstrap debe ser positivo.");
+        }
+        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread worker = new Thread(runnable, "foodcore-bootstrap-watchdog");
+            worker.setDaemon(true);
+            return worker;
+        });
+        Future<Void> future = executor.submit(() -> {
+            tarea.run();
+            return null;
+        });
+        try {
+            future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            throw new IllegalStateException(
+                    "Tiempo de espera agotado (" + timeout.toMillis() + " ms) durante la inicialización de base de datos.",
+                    ex);
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof Exception exception) {
+                throw exception;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Error inesperado durante la inicialización de base de datos.", cause);
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw ex;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private BootstrapSplash crearPantallaSplashBootstrap() {
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/foodcore/view/SplashView.fxml"));
+            FXMLLoader loader = AppContainer.getDefault().createLoader(
+                    getClass().getResource("/com/foodcore/view/SplashView.fxml"));
             Parent loaded = loader.load();
             SplashController ctrl = loader.getController();
             if (loaded instanceof StackPane root && ctrl != null) {
@@ -196,7 +324,8 @@ public class App extends Application {
 
     private void cargarVistaLoginInicial(Stage stage, BootstrapSplash splash) {
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/foodcore/view/LoginView.fxml"));
+            FXMLLoader loader = AppContainer.getDefault().createLoader(
+                    getClass().getResource("/com/foodcore/view/LoginView.fxml"));
             Parent root = loader.load();
             Scene scene = stage.getScene();
             if (scene == null) {
@@ -271,8 +400,8 @@ public class App extends Application {
                 if (is != null) {
                     Font.loadFont(is, 15);
                 }
-            } catch (IOException ignored) {
-                // Fallback a Segoe UI / Consolas configurado en foodcore.css
+            } catch (IOException ex) {
+                LOGGER.log(Level.WARNING, "No se pudo cargar fuente local " + path + "; usando respaldo CSS.", ex);
             }
         }
     }
@@ -366,7 +495,8 @@ public class App extends Application {
     }
 
     public static void setRoot(String fxml) throws IOException {
-        FXMLLoader loader = new FXMLLoader(App.class.getResource("/com/foodcore/view/" + fxml + ".fxml"));
+        FXMLLoader loader = AppContainer.getDefault().createLoader(
+                App.class.getResource("/com/foodcore/view/" + fxml + ".fxml"));
         Parent root = loader.load();
         if (primaryStage != null && primaryStage.getScene() != null) {
             applyStylesheets(primaryStage.getScene());
@@ -408,36 +538,18 @@ public class App extends Application {
      * el servidor TCP KDS (9090), el pool asíncrono UI y el pool HikariCP al cerrar la aplicación.
      */
     public static void detenerServiciosAplicacion() {
-        try {
-            SyncWorker.getInstancia().detenerServicioSyncPeriodico();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener SyncWorker durante el cierre", e);
-        }
-        try {
-            com.foodcore.service.TunnelService.detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener TunnelService durante el cierre", e);
-        }
-        try {
-            ApiServer.getInstance().detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener ApiServer durante el cierre", e);
-        }
-        try {
-            ServidorSockets.getInstance().detener();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener ServidorSockets durante el cierre", e);
-        }
-        try {
-            UiAsyncExecutor.shutdown();
-        } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Aviso al detener UiAsyncExecutor durante el cierre", e);
-        }
+        AppContainer.getDefault().close();
         try {
             ConexionBD.closePool();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "Aviso al cerrar pool HikariCP durante el cierre", e);
         }
+        try {
+            EmbeddedDatabaseManager.getInstance().stop();
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Aviso al detener MySQL embebido durante el cierre", e);
+        }
+        SingleInstanceLock.releaseGlobal();
     }
 
     @Override

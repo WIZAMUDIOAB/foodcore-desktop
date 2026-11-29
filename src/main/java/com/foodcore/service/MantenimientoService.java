@@ -1,10 +1,22 @@
 package com.foodcore.service;
 
-import com.foodcore.dao.*;
+import com.foodcore.dao.CategoriaDAO;
+import com.foodcore.dao.impl.CategoriaDAOImpl;
+import com.foodcore.dao.InsumoDAO;
+import com.foodcore.dao.ProductoDAO;
+import com.foodcore.dao.impl.ProductoDAOImpl;
+import com.foodcore.dao.RecetaDAO;
+import com.foodcore.dao.impl.RecetaDAOImpl;
+import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.exception.InsumoNoEncontradoException;
 import com.foodcore.exception.NegocioException;
 import com.foodcore.exception.StockInsuficienteException;
-import com.foodcore.model.*;
+import com.foodcore.model.Categoria;
+import com.foodcore.model.DesgloseFiscal;
+import com.foodcore.model.Insumo;
+import com.foodcore.model.KardexMovimiento;
+import com.foodcore.model.Producto;
+import com.foodcore.model.Receta;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
@@ -21,22 +33,47 @@ import java.util.Map;
  */
 public class MantenimientoService {
 
+    /**
+     * Proveedor de conexión JDBC para desacoplar pruebas unitarias del pool global.
+     */
+    @FunctionalInterface
+    public interface ConexionSupplier {
+        Connection get() throws SQLException;
+    }
+
     private final TransactionManager tx;
-    private final CategoriaDAO categoriaDAO = new CategoriaDAOImpl();
-    private final ProductoDAO productoDAO = new ProductoDAOImpl();
-    private final InsumoDAO insumoDAO = new InsumoDAOImpl();
-    private final RecetaDAO recetaDAO = new RecetaDAOImpl();
+    private final CategoriaDAO categoriaDAO;
+    private final ProductoDAO productoDAO;
+    private final InsumoDAO insumoDAO;
+    private final RecetaDAO recetaDAO;
+    private final ConexionSupplier conexionSupplier;
 
     public MantenimientoService() {
-        this(new JdbcTransactionManager());
+        this(new JdbcTransactionManager(), new CategoriaDAOImpl(), new ProductoDAOImpl(),
+                new InsumoDAOImpl(), new RecetaDAOImpl(), ConexionBD::getConnection);
     }
 
     public MantenimientoService(TransactionManager tx) {
-        this.tx = tx;
+        this(tx, new CategoriaDAOImpl(), new ProductoDAOImpl(),
+                new InsumoDAOImpl(), new RecetaDAOImpl(), ConexionBD::getConnection);
+    }
+
+    public MantenimientoService(TransactionManager tx,
+                                CategoriaDAO categoriaDAO,
+                                ProductoDAO productoDAO,
+                                InsumoDAO insumoDAO,
+                                RecetaDAO recetaDAO,
+                                ConexionSupplier conexionSupplier) {
+        this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.categoriaDAO = categoriaDAO != null ? categoriaDAO : new CategoriaDAOImpl();
+        this.productoDAO = productoDAO != null ? productoDAO : new ProductoDAOImpl();
+        this.insumoDAO = insumoDAO != null ? insumoDAO : new InsumoDAOImpl();
+        this.recetaDAO = recetaDAO != null ? recetaDAO : new RecetaDAOImpl();
+        this.conexionSupplier = conexionSupplier != null ? conexionSupplier : ConexionBD::getConnection;
     }
 
     public List<Categoria> listarCategorias() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return categoriaDAO.listarTodas(conn);
         }
     }
@@ -45,7 +82,7 @@ public class MantenimientoService {
         if (c.getNombre() == null || c.getNombre().trim().isEmpty()) {
             throw new NegocioException("El nombre de la categoría es obligatorio.");
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             if (c.getIdCategoria() == 0) {
                 categoriaDAO.crear(conn, c);
             } else {
@@ -55,7 +92,7 @@ public class MantenimientoService {
     }
 
     public List<Producto> listarProductos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return productoDAO.listarTodos(conn);
         }
     }
@@ -71,7 +108,7 @@ public class MantenimientoService {
             throw new NegocioException("El precio de venta debe ser mayor a 0.");
         }
 
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             if (p.getIdProducto() == 0) {
                 productoDAO.crear(conn, p);
             } else {
@@ -81,19 +118,19 @@ public class MantenimientoService {
     }
 
     public void alternarDisponibilidadProducto(int idProducto, boolean disponible) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             productoDAO.cambiarDisponibilidad(conn, idProducto, disponible);
         }
     }
 
     public void eliminarProducto(int idProducto) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             productoDAO.eliminar(conn, idProducto);
         }
     }
 
     public List<Insumo> listarInsumos() throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return insumoDAO.listarTodos(conn);
         }
     }
@@ -109,7 +146,7 @@ public class MantenimientoService {
             throw new NegocioException("Seleccione una unidad de medida (GR, UND, ML, KG, LT).");
         }
 
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             if (i.getIdInsumo() == 0L) {
                 insumoDAO.crear(conn, i);
             } else {
@@ -203,7 +240,7 @@ public class MantenimientoService {
     }
 
     public List<Receta> listarRecetaPorProducto(int idProducto) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             return recetaDAO.listarPorProducto(conn, idProducto);
         }
     }
@@ -212,13 +249,13 @@ public class MantenimientoService {
         if (cantidad == null || cantidad.compareTo(BigDecimal.ZERO) <= 0) {
             throw new NegocioException("La cantidad necesaria del insumo debe ser mayor a 0.");
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             recetaDAO.asociarInsumo(conn, idProducto, idInsumo, cantidad);
         }
     }
 
     public void eliminarInsumoDeReceta(int idReceta) throws SQLException {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = conexionSupplier.get()) {
             recetaDAO.eliminarComponente(conn, idReceta);
         }
     }
@@ -229,5 +266,13 @@ public class MantenimientoService {
 
     public String obtenerMetricasPool() {
         return ConexionBD.getEstadoPool();
+    }
+
+    public void inicializarPool() {
+        ConexionBD.inicializarPool();
+    }
+
+    public String obtenerJdbcUrlInfo() {
+        return ConexionBD.getJdbcUrlInfo();
     }
 }

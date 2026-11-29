@@ -1,7 +1,5 @@
 package com.foodcore.service;
 
-import com.foodcore.api.ApiServer;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -90,7 +88,7 @@ public final class TunnelService {
             if (absWorkDir != null) {
                 pb.directory(absWorkDir.toFile());
             }
-            pb.environment().put(ApiServer.ENV_PUBLIC_MENU_PORT, String.valueOf(puertoPublico));
+            pb.environment().put(LocalApiEndpointPort.ENV_PUBLIC_MENU_PORT, String.valueOf(puertoPublico));
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
 
@@ -114,12 +112,14 @@ public final class TunnelService {
      * Resuelve el puerto loopback del menú QR público al que debe apuntar el túnel Cloudflare.
      */
     public static int resolverPuertoPublicoMenu() {
-        int activo = ApiServer.getInstance().getPuertoMenuPublicoActual();
+        int activo = LocalApiEndpointRegistry.get().getPuertoMenuPublicoActual();
         if (activo > 0 && activo <= 65535) {
             return activo;
         }
-        int configurado = ApiServer.leerPuertoPublicoMenuConfigurado();
-        return (configurado > 0 && configurado <= 65535) ? configurado : ApiServer.DEFAULT_PUBLIC_MENU_PORT;
+        int configurado = LocalApiEndpointRegistry.leerPuertoPublicoMenuConfigurado();
+        return (configurado > 0 && configurado <= 65535)
+                ? configurado
+                : LocalApiEndpointPort.DEFAULT_PUBLIC_MENU_PORT;
     }
 
     private static Path validarScriptTunel(Path scriptPath) {
@@ -259,7 +259,8 @@ public final class TunnelService {
                 }
                 try {
                     Thread.sleep(POLL_INTERVAL_MS);
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException ex) {
+                    LOGGER.log(Level.FINE, "Hilo monitor de túnel Cloudflare interrumpido.", ex);
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -282,13 +283,14 @@ public final class TunnelService {
             process.toHandle().descendants().forEach(desc -> {
                 try {
                     desc.destroyForcibly();
-                } catch (Exception ignored) {
-                    // Mejor esfuerzo al cerrar procesos descendientes
+                } catch (Exception ex) {
+                    LOGGER.log(Level.FINE, "No se pudo terminar proceso descendiente PID=" + desc.pid(), ex);
                 }
             });
             process.destroyForcibly();
             process.waitFor(2, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
+        } catch (InterruptedException ex) {
+            LOGGER.log(Level.FINE, "Espera interrumpida al detener proceso de túnel Cloudflare.", ex);
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             LOGGER.log(Level.FINE, "Error al detener proceso de túnel Cloudflare: " + e.getMessage());

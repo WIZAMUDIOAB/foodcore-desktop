@@ -12,6 +12,7 @@ import com.foodcore.service.CierreContableService;
 import com.foodcore.service.ExportacionContableService;
 import com.foodcore.service.PlanillaService;
 import com.foodcore.util.ConexionBD;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Element;
@@ -34,9 +35,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -138,22 +136,12 @@ public class PlanillaServiceImpl implements PlanillaService {
             throw new IllegalArgumentException("Movimiento inválido.");
         }
         try (Connection conn = ConexionBD.getConnection()) {
-            LocalDate fechaMovimiento = null;
-            String sqlFecha = "SELECT fecha_movimiento FROM movimiento_pago WHERE id_movimiento = ?";
-            try (PreparedStatement ps = conn.prepareStatement(sqlFecha)) {
-                ps.setLong(1, idMovimiento);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        Date d = rs.getDate("fecha_movimiento");
-                        if (d != null) {
-                            fechaMovimiento = d.toLocalDate();
-                        }
-                    } else {
-                        throw new IllegalArgumentException("No se encontró el movimiento #" + idMovimiento);
-                    }
-                }
-            }
-            cierreContableService.validarPeriodoAbierto(conn, fechaMovimiento != null ? fechaMovimiento : LocalDate.now(ZONA_LIMA));
+            MovimientoPago mov = movimientoDao.buscarPorId(conn, idMovimiento)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "No se encontró el movimiento #" + idMovimiento));
+            LocalDate fechaMovimiento = mov.getFechaMovimiento();
+            cierreContableService.validarPeriodoAbierto(
+                    conn, fechaMovimiento != null ? fechaMovimiento : LocalDate.now(ZONA_LIMA));
             if (!movimientoDao.eliminar(conn, idMovimiento)) {
                 throw new IllegalArgumentException("No se encontró el movimiento #" + idMovimiento);
             }
@@ -185,7 +173,8 @@ public class PlanillaServiceImpl implements PlanillaService {
 
             List<PlanillaConsolidada> resultado = new ArrayList<>();
             for (Usuario u : colaboradores) {
-                BigDecimal sueldoBase = BigDecimal.valueOf(u.getSueldoBase()).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal sueldoBase = (u.getSueldoBase() != null ? u.getSueldoBase() : BigDecimal.ZERO)
+                        .setScale(2, RoundingMode.HALF_UP);
                 List<MovimientoPago> movsUsr = porUsuario.getOrDefault(u.getIdUsuario(), List.of());
 
                 BigDecimal bonos = sumarPorTipo(movsUsr, "BONO");
@@ -227,12 +216,12 @@ public class PlanillaServiceImpl implements PlanillaService {
                 Row row = sheet.createRow(r++);
                 row.createCell(0).setCellValue(ExportacionContableService.sanitizarFormulaCelda(p.nombreEmpleado()));
                 row.createCell(1).setCellValue(ExportacionContableService.sanitizarFormulaCelda(p.cargo()));
-                row.createCell(2).setCellValue(p.sueldoBase().doubleValue());
-                row.createCell(3).setCellValue(p.bonos().doubleValue());
-                row.createCell(4).setCellValue(p.comisiones().doubleValue());
-                row.createCell(5).setCellValue(p.adelantos().doubleValue());
-                row.createCell(6).setCellValue(p.descuentos().doubleValue());
-                row.createCell(7).setCellValue(p.netoPagar().doubleValue());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(2), p.sueldoBase());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(3), p.bonos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(4), p.comisiones());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(5), p.adelantos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(6), p.descuentos());
+                ExcelMoneyCellWriter.writeMoney(row.createCell(7), p.netoPagar());
             }
 
             for (int i = 0; i < cols.length; i++) {

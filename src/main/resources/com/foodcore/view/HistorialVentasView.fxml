@@ -138,8 +138,9 @@
 
                                         <HBox alignment="CENTER_LEFT" spacing="10.0">
                                             <children>
-                                                <Label fx:id="lblTotalReembolso" styleClass="text-body-strong" text="Reembolso seleccionado: S/ 0.00" HBox.hgrow="ALWAYS" />
-                                                <Button fx:id="btnDevolucionParcial" mnemonicParsing="false" onAction="#handleDevolucionParcial" styleClass="btn-destructive" text="Devolución Parcial" />
+                                                <Label fx:id="lblTotalReembolso" maxWidth="1.7976931348623157E308" styleClass="text-body-strong" text="Reembolso seleccionado: S/ 0.00" HBox.hgrow="ALWAYS" />
+                                                <Button fx:id="btnReimprimirComprobante" disable="true" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleReimprimirComprobante" styleClass="btn-secondary" text="Reimprimir Comprobante" />
+                                                <Button fx:id="btnDevolucionParcial" minWidth="-Infinity" mnemonicParsing="false" onAction="#handleDevolucionParcial" styleClass="btn-destructive" text="Devolución Parcial" />
                                             </children>
                                         </HBox>
                                     </children>

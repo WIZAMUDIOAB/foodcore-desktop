@@ -1,6 +1,7 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
+import com.foodcore.config.AppContainer;
+import com.foodcore.controller.dashboard.LifecycleAwareController;
 import com.foodcore.model.Asistencia;
 import com.foodcore.model.CumplimientoTurnoFila;
 import com.foodcore.model.ReporteCumplimientoTurno;
@@ -10,6 +11,7 @@ import com.foodcore.util.EmptyStateHelper;
 import com.foodcore.util.ExportFileChooserHelper;
 import com.foodcore.util.ExportFileChooserHelper.FormatoExportacion;
 import com.foodcore.util.UiAsyncExecutor;
+import com.foodcore.util.UiHostContext;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -34,16 +36,22 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-public class AsistenciaController {
+public class AsistenciaController implements LifecycleAwareController {
 
     private static final Logger LOGGER = Logger.getLogger(AsistenciaController.class.getName());
 
@@ -75,11 +83,32 @@ public class AsistenciaController {
     @FXML private TableColumn<Asistencia, String> colEstado;
     @FXML private TableColumn<Asistencia, String> colObservaciones;
 
-    private final AsistenciaService asistenciaService = new AsistenciaService();
+    private final AsistenciaService asistenciaService;
     private final ObservableList<Asistencia> listaAsistencias = FXCollections.observableArrayList();
+    private final AtomicLong cargaSeq = new AtomicLong(0);
+    private final AtomicBoolean exportando = new AtomicBoolean(false);
+    private volatile boolean vistaActiva = true;
+
+    public AsistenciaController() {
+        this(new AsistenciaService());
+    }
+
+    public AsistenciaController(AsistenciaService asistenciaService) {
+        this.asistenciaService = Objects.requireNonNull(asistenciaService, "asistenciaService no puede ser nulo");
+    }
+
+    @Override
+    public void detenerRecursos() {
+        vistaActiva = false;
+    }
+
+    TableView<Asistencia> getTblAsistencia() {
+        return tblAsistencia;
+    }
 
     @FXML
     public void initialize() {
+        vistaActiva = true;
         dpFecha.setValue(LocalDate.now());
         cmbFiltroEstado.setItems(FXCollections.observableArrayList("TODOS", "PRESENTE", "TARDE", "FINALIZADO"));
         cmbFiltroEstado.setValue("TODOS");
@@ -120,10 +149,14 @@ public class AsistenciaController {
                         : "-"));
 
         colHoras.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getHorasTrabajadas() > 0 ? String.format("%.2f hrs", c.getValue().getHorasTrabajadas()) : "-"));
+                c.getValue().getHorasTrabajadas().compareTo(BigDecimal.ZERO) > 0
+                        ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasTrabajadas())
+                        : "-"));
 
         colExtra.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getHorasExtra() > 0 ? String.format("%.2f hrs", c.getValue().getHorasExtra()) : "-"));
+                c.getValue().getHorasExtra().compareTo(BigDecimal.ZERO) > 0
+                        ? String.format(Locale.US, "%.2f hrs", c.getValue().getHorasExtra())
+                        : "-"));
 
         colTardanza.setCellValueFactory(c -> new SimpleStringProperty(
                 c.getValue().getTardanzaMinutos() > 0 ? c.getValue().getTardanzaMinutos() + " min" : "0 min"));
@@ -195,43 +228,50 @@ public class AsistenciaController {
     }
 
     public void cargarDatos() {
-        LocalDate f = dpFecha.getValue() != null ? dpFecha.getValue() : LocalDate.now();
-        try {
-            List<Asistencia> todos = asistenciaService.listarAsistenciaConCumplimiento(f);
+        LocalDate f = dpFecha != null && dpFecha.getValue() != null ? dpFecha.getValue() : LocalDate.now();
+        String filtroEst = cmbFiltroEstado != null ? cmbFiltroEstado.getValue() : "TODOS";
+        long seq = cargaSeq.incrementAndGet();
+        UiAsyncExecutor.ejecutarAsync(
+            () -> asistenciaService.listarAsistenciaConCumplimiento(f),
+            todos -> {
+                if (!vistaActiva || cargaSeq.get() != seq) {
+                    return;
+                }
+                List<Asistencia> lista = todos != null ? todos : List.of();
+                long activos = lista.stream().filter(a -> a.getHoraSalidaTimestamp() == null).count();
+                long puntuales = lista.stream().filter(a -> a.getTardanzaMinutos() == 0).count();
+                long tardanzas = lista.stream().filter(a -> a.getTardanzaMinutos() > 0).count();
+                int tardanzasMinTotal = lista.stream().mapToInt(Asistencia::getTardanzaMinutos).sum();
+                BigDecimal horasTotal = lista.stream()
+                        .map(Asistencia::getHorasTrabajadas)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .setScale(2, RoundingMode.HALF_UP);
 
-            // Calcular KPIs sobre todos los marcajes del día
-            long activos = todos.stream().filter(a -> a.getHoraSalidaTimestamp() == null).count();
-            long puntuales = todos.stream().filter(a -> a.getTardanzaMinutos() == 0).count();
-            long tardanzas = todos.stream().filter(a -> a.getTardanzaMinutos() > 0).count();
-            int tardanzasMinTotal = todos.stream().mapToInt(Asistencia::getTardanzaMinutos).sum();
-            double horasTotal = todos.stream().mapToDouble(Asistencia::getHorasTrabajadas).sum();
+                lblKpiActivos.setText(String.valueOf(activos));
+                lblKpiPuntuales.setText(String.valueOf(puntuales));
+                lblKpiTardanzas.setText(String.valueOf(tardanzas));
+                lblKpiTardanzasMin.setText(tardanzasMinTotal + " minutos acumulados");
+                lblKpiHorasTotales.setText(String.format(Locale.US, "%.1f hrs", horasTotal));
 
-            lblKpiActivos.setText(String.valueOf(activos));
-            lblKpiPuntuales.setText(String.valueOf(puntuales));
-            lblKpiTardanzas.setText(String.valueOf(tardanzas));
-            lblKpiTardanzasMin.setText(tardanzasMinTotal + " minutos acumulados");
-            lblKpiHorasTotales.setText(String.format("%.1f hrs", horasTotal));
+                List<Asistencia> filtrados = lista;
+                if (filtroEst != null && !"TODOS".equalsIgnoreCase(filtroEst)) {
+                    filtrados = lista.stream()
+                            .filter(a -> filtroEst.equalsIgnoreCase(a.getEstado()))
+                            .collect(Collectors.toList());
+                }
 
-            // Filtro por Estado
-            String filtroEst = cmbFiltroEstado.getValue();
-            List<Asistencia> filtrados = todos;
-            if (filtroEst != null && !"TODOS".equalsIgnoreCase(filtroEst)) {
-                filtrados = todos.stream()
-                        .filter(a -> filtroEst.equalsIgnoreCase(a.getEstado()))
-                        .collect(Collectors.toList());
-            }
-
-            listaAsistencias.setAll(filtrados);
-            lblTotalRegistros.setText(filtrados.size() + " registros encontrados");
-        } catch (Exception ex) {
-            LOGGER.log(Level.WARNING, "Error al cargar asistencias", ex);
-        }
+                listaAsistencias.setAll(filtrados);
+                lblTotalRegistros.setText(filtrados.size() + " registros encontrados");
+            },
+            ex -> LOGGER.log(Level.WARNING, "Error al cargar asistencias", ex)
+        );
     }
 
     @FXML
     public void handleAbrirKiosco() {
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/foodcore/view/RelojAsistenciaView.fxml"));
+            FXMLLoader loader = AppContainer.getDefault().createLoader(
+                    getClass().getResource("/com/foodcore/view/RelojAsistenciaView.fxml"));
             Parent root = loader.load();
 
             Stage stage = new Stage();
@@ -239,7 +279,7 @@ public class AsistenciaController {
             stage.setTitle("Kiosco de Control de Asistencia — FoodCore");
 
             Scene scene = new Scene(root, 720, 680);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
 
             AnimationUtils.animateModalEnter(root);
             stage.setScene(scene);
@@ -252,6 +292,9 @@ public class AsistenciaController {
 
     @FXML
     public void handleExportarPlanillaExcel() {
+        if (exportando.get()) {
+            return;
+        }
         LocalDate f = dpFecha.getValue() != null ? dpFecha.getValue() : LocalDate.now();
         int anio = f.getYear();
         int mes = f.getMonthValue();
@@ -268,21 +311,44 @@ public class AsistenciaController {
             return;
         }
 
-        try {
-            File doc = elegidoOpt.get();
-            if (doc.getParentFile() != null) {
-                Files.createDirectories(doc.getParentFile().toPath());
-            }
-            asistenciaService.exportarPlanillaMensualExcel(anio, mes, doc);
-            if (lblTotalRegistros != null) {
-                lblTotalRegistros.setText("✓ Planilla exportada con éxito: " + doc.getName());
-            }
-        } catch (Exception ex) {
-            LOGGER.log(Level.WARNING, "Error al exportar planilla mensual Excel", ex);
-            if (lblTotalRegistros != null) {
-                lblTotalRegistros.setText("Error exportando planilla: " + ex.getMessage());
-            }
+        if (!exportando.compareAndSet(false, true)) {
+            return;
         }
+        File doc = elegidoOpt.get();
+        if (btnExportarPlanilla != null) {
+            btnExportarPlanilla.setDisable(true);
+        }
+        if (lblTotalRegistros != null) {
+            lblTotalRegistros.setText("Exportando planilla Excel...");
+        }
+        UiAsyncExecutor.ejecutarVoidAsync(
+            () -> {
+                if (doc.getParentFile() != null) {
+                    Files.createDirectories(doc.getParentFile().toPath());
+                }
+                asistenciaService.exportarPlanillaMensualExcel(anio, mes, doc);
+            },
+            () -> {
+                exportando.set(false);
+                if (btnExportarPlanilla != null) {
+                    btnExportarPlanilla.setDisable(false);
+                }
+                if (lblTotalRegistros != null) {
+                    lblTotalRegistros.setText("✓ Planilla exportada con éxito: " + doc.getName());
+                }
+            },
+            ex -> {
+                exportando.set(false);
+                if (btnExportarPlanilla != null) {
+                    btnExportarPlanilla.setDisable(false);
+                }
+                LOGGER.log(Level.WARNING, "Error al exportar planilla mensual Excel", ex);
+                if (lblTotalRegistros != null) {
+                    lblTotalRegistros.setText("Error exportando planilla: "
+                            + (ex != null ? ex.getMessage() : "desconocido"));
+                }
+            }
+        );
     }
 
     @FXML
@@ -376,11 +442,15 @@ public class AsistenciaController {
                     "REPORTE_ATRASOS_FALTAS_" + rep.hasta() + ".xlsx",
                     FormatoExportacion.EXCEL);
             dest.ifPresent(file -> {
-                try {
-                    asistenciaService.exportarReporteCumplimientoExcel(rep, file);
-                } catch (Exception ex) {
-                    LOGGER.log(Level.WARNING, "Error exportando reporte cumplimiento", ex);
-                }
+                btnExportar.setDisable(true);
+                UiAsyncExecutor.ejecutarVoidAsync(
+                    () -> asistenciaService.exportarReporteCumplimientoExcel(rep, file),
+                    () -> btnExportar.setDisable(false),
+                    ex -> {
+                        btnExportar.setDisable(false);
+                        LOGGER.log(Level.WARNING, "Error exportando reporte cumplimiento", ex);
+                    }
+                );
             });
         });
 
@@ -394,7 +464,7 @@ public class AsistenciaController {
 
         root.getChildren().addAll(title, kpis, tbl, footer);
         Scene scene = new Scene(root);
-        App.applyStylesheets(scene);
+        UiHostContext.applyStylesheets(scene);
         stage.setScene(scene);
         return stage;
     }

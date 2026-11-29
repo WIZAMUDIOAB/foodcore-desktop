@@ -10,6 +10,8 @@ import com.foodcore.model.CompraClienteResumen;
 import com.foodcore.model.CuponCumpleanos;
 import com.foodcore.model.FidelizacionMovimiento;
 import com.foodcore.model.HistorialPuntos;
+import com.foodcore.tx.TransactionManager;
+import com.foodcore.tx.impl.JdbcTransactionManager;
 import com.foodcore.util.ConexionBD;
 import com.foodcore.util.ConfiguracionFidelizacion;
 
@@ -18,6 +20,7 @@ import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -44,14 +47,39 @@ public class FidelizacionService {
 
     private final FidelizacionDAO fidelizacionDAO;
     private final ClienteDAO clienteDAO;
+    private final TransactionManager tx;
+    private final JdbcTransactionManager.ConnectionSupplier connectionSupplier;
+    private final Clock clock;
 
     public FidelizacionService() {
         this(new FidelizacionDAOImpl(), new ClienteDAOImpl());
     }
 
     public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO) {
+        this(fidelizacionDAO, clienteDAO, new JdbcTransactionManager(), ConexionBD::getConnection, Clock.system(ZONA_LIMA));
+    }
+
+    public FidelizacionService(FidelizacionDAO fidelizacionDAO, ClienteDAO clienteDAO, TransactionManager tx) {
+        this(fidelizacionDAO, clienteDAO, tx, ConexionBD::getConnection, Clock.system(ZONA_LIMA));
+    }
+
+    public FidelizacionService(FidelizacionDAO fidelizacionDAO,
+                               ClienteDAO clienteDAO,
+                               TransactionManager tx,
+                               JdbcTransactionManager.ConnectionSupplier connectionSupplier) {
+        this(fidelizacionDAO, clienteDAO, tx, connectionSupplier, Clock.system(ZONA_LIMA));
+    }
+
+    public FidelizacionService(FidelizacionDAO fidelizacionDAO,
+                               ClienteDAO clienteDAO,
+                               TransactionManager tx,
+                               JdbcTransactionManager.ConnectionSupplier connectionSupplier,
+                               Clock clock) {
         this.fidelizacionDAO = fidelizacionDAO;
         this.clienteDAO = clienteDAO;
+        this.tx = tx != null ? tx : new JdbcTransactionManager();
+        this.connectionSupplier = connectionSupplier != null ? connectionSupplier : ConexionBD::getConnection;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
     }
 
     /**
@@ -61,7 +89,7 @@ public class FidelizacionService {
         if (idCliente <= 0 || totalVenta == null || totalVenta.compareTo(BigDecimal.ZERO) <= 0) {
             return 0;
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return acumularPuntosPorVenta(conn, idCliente, idVenta, totalVenta);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al acumular puntos para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});
@@ -87,7 +115,7 @@ public class FidelizacionService {
             return 0;
         }
 
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String detalleDesc = "Acumulación por compra S/ " + totalVenta.setScale(2, RoundingMode.HALF_UP);
         FidelizacionMovimiento mov = new FidelizacionMovimiento(
                 0, idCliente, idVenta, "ACUMULACION", puntosGanados, detalleDesc, ahora
@@ -105,20 +133,16 @@ public class FidelizacionService {
      * Canjea puntos por un descuento monetario en el POS (10 puntos = S/ 1.00, compatibilidad v2.0)
      * con descuento atómico condicional en BD (previene doble gasto concurrente).
      */
-    public BigDecimal canjearPuntos(int idCliente, int puntosACanjear, BigDecimal totalVenta) {
+    public BigDecimal canjearPuntos(int idCliente, int puntosACanjear, BigDecimal totalVenta) throws SQLException {
         if (idCliente <= 0 || puntosACanjear <= 0 || totalVenta == null
                 || totalVenta.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO;
         }
-
-        try (Connection conn = ConexionBD.getConnection()) {
-            boolean prevAuto = conn.getAutoCommit();
-            conn.setAutoCommit(false);
-            try {
+        try {
+            return tx.executeChecked(conn -> {
                 int puntosDisponibles = fidelizacionDAO.obtenerPuntosActuales(conn, idCliente);
                 int puntosEfectivos = Math.min(puntosACanjear, puntosDisponibles);
                 if (puntosEfectivos <= 0) {
-                    conn.rollback();
                     return BigDecimal.ZERO;
                 }
 
@@ -130,17 +154,15 @@ public class FidelizacionService {
                     puntosEfectivos = totalVenta.multiply(BigDecimal.valueOf(PUNTOS_POR_SOL_DESCUENTO)).intValue();
                 }
                 if (puntosEfectivos <= 0) {
-                    conn.rollback();
                     return BigDecimal.ZERO;
                 }
 
                 boolean descontado = fidelizacionDAO.descontarPuntosAtomico(conn, idCliente, puntosEfectivos);
                 if (!descontado) {
-                    conn.rollback();
                     return BigDecimal.ZERO;
                 }
 
-                LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+                LocalDateTime ahora = LocalDateTime.now(clock);
                 String descCanje = "Canje de " + puntosEfectivos + " puntos por descuento de S/ " + descuentoCalculado;
                 FidelizacionMovimiento mov = new FidelizacionMovimiento(
                         0, idCliente, null, "CANJE", -puntosEfectivos, descCanje, ahora
@@ -148,25 +170,10 @@ public class FidelizacionService {
                 fidelizacionDAO.registrarMovimiento(conn, mov);
                 fidelizacionDAO.registrarHistorialPuntos(conn,
                         new HistorialPuntos(0L, idCliente, null, -puntosEfectivos, "CANJE", descCanje, ahora));
-
-                conn.commit();
                 return descuentoCalculado;
-            } catch (SQLException ex) {
-                try {
-                    conn.rollback();
-                } catch (SQLException suppressed) {
-                    ex.addSuppressed(suppressed);
-                }
-                throw ex;
-            } finally {
-                try {
-                    conn.setAutoCommit(prevAuto);
-                } catch (SQLException ignored) {
-                }
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.WARNING, "Error al canjear puntos para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});
-            return BigDecimal.ZERO;
+            });
+        } catch (NegocioException ex) {
+            throw new IllegalStateException(ex.getMessage(), ex);
         }
     }
 
@@ -238,7 +245,7 @@ public class FidelizacionService {
             int disponibles = fidelizacionDAO.obtenerPuntosActuales(conn, idCliente);
             throw new NegocioException("Puntos insuficientes para canje (disponibles: " + disponibles + ", requeridos: " + puntosACanjear + ").");
         }
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Canje POS de " + puntosACanjear + " puntos por S/ "
                 + (descuentoSoles != null ? descuentoSoles.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO);
         fidelizacionDAO.registrarMovimiento(conn,
@@ -260,7 +267,7 @@ public class FidelizacionService {
         }
         int deltaReversion = -netoVenta;
         fidelizacionDAO.acreditarPuntosAtomico(conn, idCliente, deltaReversion);
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Reversión fidelización por anulación Venta #" + idVenta
                 + (motivo != null && !motivo.isBlank() ? ": " + motivo.trim() : "");
         fidelizacionDAO.registrarMovimiento(conn,
@@ -300,7 +307,7 @@ public class FidelizacionService {
         }
         int delta = -aRevertir;
         fidelizacionDAO.acreditarPuntosAtomico(conn, idCliente, delta);
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         String desc = "Reversión parcial fidelización Venta #" + idVenta
                 + " (Reembolso S/ " + montoReembolso.setScale(2, RoundingMode.HALF_UP) + ")";
         fidelizacionDAO.registrarMovimiento(conn,
@@ -311,7 +318,7 @@ public class FidelizacionService {
     }
 
     public boolean esCumpleanosEnMesActual(Cliente cliente) {
-        return cliente != null && cliente.esMesDeCumpleanos();
+        return cliente != null && cliente.esMesDeCumpleanos(LocalDate.now(clock));
     }
 
     public BigDecimal calcularDescuentoCumpleanosPos(BigDecimal totalBruto) {
@@ -332,14 +339,14 @@ public class FidelizacionService {
             return Optional.empty();
         }
 
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             Optional<Cliente> optCliente = clienteDAO.buscarPorId(conn, idCliente);
             if (optCliente.isEmpty()) {
                 return Optional.empty();
             }
 
             Cliente c = optCliente.get();
-            LocalDate hoy = LocalDate.now();
+            LocalDate hoy = LocalDate.now(clock);
             int mesActual = hoy.getMonthValue();
 
             // Verificar si cumple años en el mes actual
@@ -356,7 +363,7 @@ public class FidelizacionService {
             // Generar nuevo cupón 15% off con entropía criptográfica (no predecible)
             String codigo = "BDAY-" + hoy.getYear() + "-" + String.format("%02d", mesActual) + "-" + generarTokenHex(12);
             CuponCumpleanos nuevo = new CuponCumpleanos(
-                    0, idCliente, codigo, new BigDecimal("15.00"), mesActual, false, LocalDateTime.now(ZONA_LIMA)
+                    0, idCliente, codigo, new BigDecimal("15.00"), mesActual, false, LocalDateTime.now(clock)
             );
             fidelizacionDAO.generarCuponCumpleanos(conn, nuevo);
             return Optional.of(nuevo);
@@ -382,7 +389,7 @@ public class FidelizacionService {
     }
 
     public boolean marcarCuponUsado(String codigoCupon) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.marcarCuponUsado(conn, codigoCupon);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al marcar cupon como usado: {0}", e.getMessage());
@@ -391,7 +398,7 @@ public class FidelizacionService {
     }
 
     public boolean marcarCuponUsado(String codigoCupon, int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.marcarCuponUsado(conn, codigoCupon, idCliente);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error al marcar cupon como usado para cliente {0}: {1}",
@@ -401,26 +408,29 @@ public class FidelizacionService {
     }
 
     public Optional<CuponCumpleanos> buscarCuponPorCodigo(String codigo) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.buscarCuponPorCodigo(conn, codigo);
-        } catch (SQLException e) {
-            return Optional.empty();
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error buscando cupón por código", ex);
+            throw new IllegalStateException("Error buscando cupón por código: " + ex.getMessage(), ex);
         }
     }
 
     public List<FidelizacionMovimiento> listarHistorialCliente(int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarPorCliente(conn, idCliente);
-        } catch (SQLException e) {
-            return List.of();
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error listando historial de fidelización para cliente " + idCliente, ex);
+            throw new IllegalStateException("Error listando historial de fidelización: " + ex.getMessage(), ex);
         }
     }
 
     public int obtenerPuntosCliente(int idCliente) {
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.obtenerPuntosActuales(conn, idCliente);
-        } catch (SQLException e) {
-            return 0;
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Error consultando puntos para cliente " + idCliente, ex);
+            throw new IllegalStateException("Error consultando puntos del cliente: " + ex.getMessage(), ex);
         }
     }
 
@@ -428,7 +438,7 @@ public class FidelizacionService {
         if (idCliente <= 0) {
             return List.of();
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarUltimasComprasCliente(conn, idCliente, limite);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error listando últimas compras para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});
@@ -440,7 +450,7 @@ public class FidelizacionService {
         if (idCliente <= 0) {
             return List.of();
         }
-        try (Connection conn = ConexionBD.getConnection()) {
+        try (Connection conn = connectionSupplier.getConnection()) {
             return fidelizacionDAO.listarHistorialPuntos(conn, idCliente);
         } catch (SQLException e) {
             LOGGER.log(Level.WARNING, "Error listando historial de puntos para cliente {0}: {1}", new Object[]{idCliente, e.getMessage()});

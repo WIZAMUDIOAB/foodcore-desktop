@@ -2,6 +2,7 @@ package com.foodcore.controller;
 
 import com.foodcore.model.ResumenKpi;
 import com.foodcore.service.ReporteService;
+import com.foodcore.util.ChartDataAdapter;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.fxml.FXML;
 import javafx.geometry.Side;
@@ -23,8 +24,9 @@ import org.slf4j.LoggerFactory;
 public class ReportesController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ReportesController.class);
-    private static final String[] PALETA_PERMITIDA = {
-        "#EA580C", "#D97706", "#DC2626", "#A39D94"
+
+    private static final String[] PALETA_DONUT = {
+        "fc-donut-palette-0", "fc-donut-palette-1", "fc-donut-palette-2", "fc-donut-palette-3"
     };
 
     @FXML private ComboBox<String> cmbPeriodo;
@@ -73,29 +75,36 @@ public class ReportesController {
         }
         int idx = 0;
         for (PieChart.Data slice : chart.getData()) {
-            String color = PALETA_PERMITIDA[idx % PALETA_PERMITIDA.length];
             Node node = slice.getNode();
             if (node != null) {
-                node.setStyle("-fx-pie-color: " + color + "; -fx-background-color: " + color
-                        + "; -fx-border-color: #FFFFFF; -fx-border-width: 2px;");
+                node.getStyleClass().removeAll(PALETA_DONUT);
+                node.getStyleClass().add(PALETA_DONUT[idx % PALETA_DONUT.length]);
             }
             idx++;
         }
         Set<Node> symbols = chart.lookupAll(".chart-legend-item-symbol");
         int sIdx = 0;
         for (Node sym : symbols) {
-            String color = PALETA_PERMITIDA[sIdx % PALETA_PERMITIDA.length];
-            sym.setStyle("-fx-background-color: " + color + "; -fx-background-radius: 6px;");
+            sym.getStyleClass().removeAll(PALETA_DONUT);
+            sym.getStyleClass().add(PALETA_DONUT[sIdx % PALETA_DONUT.length]);
             sIdx++;
         }
     }
 
     private int obtenerDiasFiltro() {
         String seleccion = cmbPeriodo.getSelectionModel().getSelectedItem();
-        if (seleccion == null) return 7;
-        if (seleccion.contains("7")) return 7;
-        if (seleccion.contains("15")) return 15;
-        if (seleccion.contains("30")) return 30;
+        if (seleccion == null) {
+            return 7;
+        }
+        if (seleccion.contains("7")) {
+            return 7;
+        }
+        if (seleccion.contains("15")) {
+            return 15;
+        }
+        if (seleccion.contains("30")) {
+            return 30;
+        }
         return 0; // Histórico completo
     }
 
@@ -154,7 +163,7 @@ public class ReportesController {
                     pieChartMetodosPago.getData().add(new PieChart.Data("Sin pagos", 1));
                 } else {
                     datos.metodosPago().forEach((metodo, monto) ->
-                        pieChartMetodosPago.getData().add(new PieChart.Data(metodo + " (S/ " + monto + ")", monto.doubleValue()))
+                        pieChartMetodosPago.getData().add(ChartDataAdapter.pieSlice(metodo + " (S/ " + monto + ")", monto))
                     );
                 }
                 aplicarColoresDonut(pieChartMetodosPago);

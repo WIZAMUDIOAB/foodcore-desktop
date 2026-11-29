@@ -1,33 +1,40 @@
 package com.foodcore.controller;
 
 import com.foodcore.model.Pedido;
+import com.foodcore.service.DeliveryGestionService;
+import com.foodcore.service.DeliveryGestionService.ItemCatalogoDelivery;
+import com.foodcore.service.DeliveryGestionService.ItemDeliverySolicitud;
 import com.foodcore.util.AnimationUtils;
-import com.foodcore.util.ConexionBD;
 import com.foodcore.util.DialogService;
 import com.foodcore.util.UiAsyncExecutor;
-import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -38,6 +45,17 @@ import java.util.logging.Logger;
 public class DeliveryController {
 
     private static final Logger LOGGER = Logger.getLogger(DeliveryController.class.getName());
+    private static final int LIMITE_PEDIDOS_DELIVERY = 50;
+
+    private final DeliveryGestionService deliveryService;
+
+    public DeliveryController() {
+        this(new DeliveryGestionService());
+    }
+
+    public DeliveryController(DeliveryGestionService deliveryService) {
+        this.deliveryService = Objects.requireNonNull(deliveryService, "DeliveryGestionService requerido");
+    }
 
     @FXML private StackPane rootDeliveryStack;
     @FXML private Label lblContadorBadge;
@@ -124,31 +142,12 @@ public class DeliveryController {
     }
 
     public void cargarPedidosDeliverySincrono() {
-        List<Pedido> pedidos = new ArrayList<>();
-        String sql = "SELECT * FROM pedido WHERE tipo_pedido = 'DELIVERY' ORDER BY id_pedido DESC LIMIT 50";
-        try (Connection conn = ConexionBD.getConnection()) {
-            if (conn != null) {
-                try (PreparedStatement ps = conn.prepareStatement(sql);
-                     ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        Pedido p = new Pedido();
-                        p.setIdPedido(rs.getInt("id_pedido"));
-                        p.setNumeroMesa(rs.getString("numero_mesa"));
-                        p.setTipoPedido("DELIVERY");
-                        p.setClienteNombre(rs.getString("cliente_nombre"));
-                        p.setClienteTelefono(rs.getString("cliente_telefono"));
-                        p.setClienteDireccion(rs.getString("cliente_direccion"));
-                        p.setClienteReferencia(rs.getString("cliente_referencia"));
-                        p.setCostoEnvio(rs.getBigDecimal("costo_envio"));
-                        p.setTotal(rs.getBigDecimal("total"));
-                        p.setEstado(rs.getString("estado"));
-                        p.setRepartidor(rs.getString("repartidor"));
-                        pedidos.add(p);
-                    }
-                }
-            }
+        List<Pedido> pedidos;
+        try {
+            pedidos = deliveryService.listarPedidosDeliveryRecientes(LIMITE_PEDIDOS_DELIVERY);
         } catch (java.sql.SQLException | RuntimeException e) {
             LOGGER.log(Level.WARNING, "Error al cargar pedidos delivery sincrónicamente: " + e.getMessage());
+            pedidos = List.of();
         }
 
         listaPedidosDelivery.setAll(pedidos);
@@ -159,32 +158,7 @@ public class DeliveryController {
 
     public void cargarPedidosDelivery() {
         UiAsyncExecutor.ejecutarAsync(
-            () -> {
-                List<Pedido> pedidos = new ArrayList<>();
-                String sql = "SELECT * FROM pedido WHERE tipo_pedido = 'DELIVERY' ORDER BY id_pedido DESC LIMIT 50";
-                try (Connection conn = ConexionBD.getConnection();
-                     PreparedStatement ps = conn.prepareStatement(sql);
-                     ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        Pedido p = new Pedido();
-                        p.setIdPedido(rs.getInt("id_pedido"));
-                        p.setNumeroMesa(rs.getString("numero_mesa"));
-                        p.setTipoPedido("DELIVERY");
-                        p.setClienteNombre(rs.getString("cliente_nombre"));
-                        p.setClienteTelefono(rs.getString("cliente_telefono"));
-                        p.setClienteDireccion(rs.getString("cliente_direccion"));
-                        p.setClienteReferencia(rs.getString("cliente_referencia"));
-                        p.setCostoEnvio(rs.getBigDecimal("costo_envio"));
-                        p.setTotal(rs.getBigDecimal("total"));
-                        p.setEstado(rs.getString("estado"));
-                        p.setRepartidor(rs.getString("repartidor"));
-                        pedidos.add(p);
-                    }
-                } catch (java.sql.SQLException | RuntimeException e) {
-                    LOGGER.log(Level.FINE, "Error cargando pedidos delivery", e);
-                }
-                return pedidos;
-            },
+            () -> deliveryService.listarPedidosDeliveryRecientes(LIMITE_PEDIDOS_DELIVERY),
             pedidos -> {
                 listaPedidosDelivery.setAll(pedidos);
                 if (lblContadorBadge != null) {
@@ -208,10 +182,133 @@ public class DeliveryController {
         txtDir.setPromptText("Ej. Calle Los Pinos 230");
         TextField txtRef = new TextField();
         txtRef.setPromptText("Ej. Frente al parque");
-        TextField txtTotal = new TextField("38.50");
-        txtTotal.setPromptText("Total pedido");
+
+        TextField txtBuscarPlato = new TextField();
+        txtBuscarPlato.setPromptText("Buscar platillo o combo por nombre...");
+        ComboBox<ItemCatalogoDelivery> cmbCatalogo = new ComboBox<>();
+        cmbCatalogo.setMaxWidth(Double.MAX_VALUE);
+        cmbCatalogo.setPromptText("Cargando catálogo disponible...");
+        HBox.setHgrow(cmbCatalogo, Priority.ALWAYS);
+
+        Spinner<Integer> spCantidad = new Spinner<>(1, 50, 1);
+        spCantidad.setPrefWidth(78.0);
+        Button btnAgregarItem = new Button("+ Agregar");
+        btnAgregarItem.getStyleClass().add("btn-secondary");
+
+        List<ItemCatalogoDelivery> catalogoCompleto = new ArrayList<>();
+        ObservableList<ItemDeliverySolicitud> itemsSeleccionados = FXCollections.observableArrayList();
+        ListView<ItemDeliverySolicitud> lvItemsSeleccionados = new ListView<>(itemsSeleccionados);
+        lvItemsSeleccionados.setPrefHeight(135.0);
+        lvItemsSeleccionados.setPlaceholder(new Label("Agregue al menos un platillo o combo del catálogo."));
+
         TextField txtEnvio = new TextField("5.00");
         txtEnvio.setPromptText("Costo envío (sin IGV)");
+        TextField txtTotal = new TextField("5.00");
+        txtTotal.setEditable(false);
+
+        Runnable recalcularTotal = () -> {
+            BigDecimal envio = parsearMontoSeguro(txtEnvio.getText());
+            BigDecimal totalCalc = DeliveryGestionService.calcularTotalDelivery(itemsSeleccionados, envio);
+            txtTotal.setText(totalCalc.toPlainString());
+        };
+        txtEnvio.textProperty().addListener((obs, oldV, newV) -> recalcularTotal.run());
+
+        lvItemsSeleccionados.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(ItemDeliverySolicitud item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                Label lbl = new Label(item.cantidad() + "x " + item.nombreProducto()
+                        + "  (S/ " + item.subtotal() + ")");
+                lbl.getStyleClass().add("text-body-strong");
+                HBox.setHgrow(lbl, Priority.ALWAYS);
+                lbl.setMaxWidth(Double.MAX_VALUE);
+                Button btnQuitar = new Button("Quitar");
+                btnQuitar.getStyleClass().add("btn-secondary");
+                btnQuitar.setOnAction(ev -> {
+                    itemsSeleccionados.remove(item);
+                    recalcularTotal.run();
+                });
+                HBox row = new HBox(8.0, lbl, btnQuitar);
+                row.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(row);
+            }
+        });
+
+        txtBuscarPlato.textProperty().addListener((obs, oldV, newV) -> {
+            String filtro = newV != null ? newV.trim().toLowerCase(Locale.ROOT) : "";
+            List<ItemCatalogoDelivery> filtrados = catalogoCompleto.stream()
+                    .filter(it -> filtro.isEmpty()
+                            || (it.nombre() != null && it.nombre().toLowerCase(Locale.ROOT).contains(filtro)))
+                    .toList();
+            cmbCatalogo.setItems(FXCollections.observableArrayList(filtrados));
+            if (!filtrados.isEmpty()) {
+                cmbCatalogo.getSelectionModel().selectFirst();
+            }
+        });
+
+        btnAgregarItem.setOnAction(ev -> {
+            ItemCatalogoDelivery sel = cmbCatalogo.getValue();
+            if (sel == null) {
+                AnimationUtils.mostrarToast(rootDeliveryStack, "Seleccione un platillo del catálogo.", true);
+                return;
+            }
+            int cant = spCantidad.getValue() != null ? spCantidad.getValue() : 1;
+            int idxExistente = -1;
+            for (int i = 0; i < itemsSeleccionados.size(); i++) {
+                ItemDeliverySolicitud ex = itemsSeleccionados.get(i);
+                if (ex.idProducto() == sel.idProducto() && Objects.equals(ex.idCombo(), sel.idCombo())) {
+                    idxExistente = i;
+                    break;
+                }
+            }
+            if (idxExistente >= 0) {
+                ItemDeliverySolicitud prev = itemsSeleccionados.get(idxExistente);
+                itemsSeleccionados.set(idxExistente, new ItemDeliverySolicitud(
+                        prev.idProducto(),
+                        prev.idCombo(),
+                        prev.nombreProducto(),
+                        prev.cantidad() + cant,
+                        prev.precioUnitario(),
+                        prev.notasPreparacion(),
+                        prev.comboComponentesTexto()));
+            } else {
+                itemsSeleccionados.add(new ItemDeliverySolicitud(
+                        sel.idProducto(),
+                        sel.idCombo(),
+                        sel.nombre(),
+                        cant,
+                        sel.precioNormalizado(),
+                        "",
+                        sel.descripcionComponentes()));
+            }
+            spCantidad.getValueFactory().setValue(1);
+            recalcularTotal.run();
+        });
+
+        UiAsyncExecutor.ejecutarAsync(
+            deliveryService::listarCatalogoDelivery,
+            catalogo -> {
+                catalogoCompleto.clear();
+                if (catalogo != null) {
+                    catalogoCompleto.addAll(catalogo);
+                }
+                cmbCatalogo.setItems(FXCollections.observableArrayList(catalogoCompleto));
+                if (!catalogoCompleto.isEmpty()) {
+                    cmbCatalogo.getSelectionModel().selectFirst();
+                } else {
+                    cmbCatalogo.setPromptText("Sin platillos disponibles");
+                }
+            },
+            ex -> LOGGER.log(Level.WARNING, "Error cargando catálogo Delivery", ex)
+        );
+
+        HBox filaSelectorPlato = new HBox(8.0, cmbCatalogo, spCantidad, btnAgregarItem);
+        filaSelectorPlato.setAlignment(Pos.CENTER_LEFT);
 
         Button btnCancelar = new Button("Cancelar");
         btnCancelar.setOnAction(ev -> rootDeliveryStack.getChildren().remove(backdrop));
@@ -219,69 +316,89 @@ public class DeliveryController {
         Button btnGuardar = new Button("Confirmar y Enviar a Cocina");
         btnGuardar.setOnAction(ev -> {
             final BigDecimal envioVal;
-            final BigDecimal totalVal;
             try {
-                envioVal = new BigDecimal(txtEnvio.getText().trim());
-                totalVal = new BigDecimal(txtTotal.getText().trim());
+                envioVal = new BigDecimal(txtEnvio.getText().trim()).setScale(2, RoundingMode.HALF_UP);
+                if (envioVal.compareTo(BigDecimal.ZERO) < 0) {
+                    throw new NumberFormatException("Envío negativo");
+                }
             } catch (NumberFormatException ex) {
-                AnimationUtils.mostrarToast(rootDeliveryStack, "Ingrese montos numéricos válidos.", true);
+                AnimationUtils.mostrarToast(rootDeliveryStack, "Ingrese un costo de envío válido.", true);
+                return;
+            }
+            if (itemsSeleccionados.isEmpty()) {
+                AnimationUtils.mostrarToast(rootDeliveryStack,
+                        "Agregue al menos un platillo o combo al pedido Delivery.", true);
                 return;
             }
             final String nombre = txtNom.getText();
             final String tel = txtTel.getText();
             final String dir = txtDir.getText();
             final String ref = txtRef.getText();
+            final List<ItemDeliverySolicitud> snapshotItems = new ArrayList<>(itemsSeleccionados);
             btnGuardar.setDisable(true);
-            UiAsyncExecutor.ejecutarVoidAsync(
-                () -> {
-                    try (Connection conn = ConexionBD.getConnection();
-                         PreparedStatement ps = conn.prepareStatement(
-                             "INSERT INTO pedido (id_usuario, numero_mesa, tipo_pedido, cliente_nombre, cliente_telefono, "
-                             + "cliente_direccion, cliente_referencia, costo_envio, total, estado, idempotency_key) "
-                             + "VALUES (1, ?, 'DELIVERY', ?, ?, ?, ?, ?, ?, 'EN_COCINA', UUID())")) {
-                        ps.setString(1, "DL-" + (System.currentTimeMillis() % 10000));
-                        ps.setString(2, nombre);
-                        ps.setString(3, tel);
-                        ps.setString(4, dir);
-                        ps.setString(5, ref);
-                        ps.setBigDecimal(6, envioVal);
-                        ps.setBigDecimal(7, totalVal);
-                        ps.executeUpdate();
-                    }
-                },
-                () -> {
+            UiAsyncExecutor.ejecutarAsync(
+                () -> deliveryService.registrarDeliveryConItems(nombre, tel, dir, ref, envioVal, snapshotItems),
+                creado -> {
                     btnGuardar.setDisable(false);
                     rootDeliveryStack.getChildren().remove(backdrop);
-                    AnimationUtils.mostrarToast(rootDeliveryStack, "Pedido Delivery registrado y enviado a cocina.", false);
+                    AnimationUtils.mostrarToast(
+                            rootDeliveryStack,
+                            "Pedido Delivery #" + creado.getIdPedido() + " enviado a Cocina (KDS).",
+                            false);
                     cargarPedidosDelivery();
                 },
                 ex -> {
                     btnGuardar.setDisable(false);
-                    AnimationUtils.mostrarToast(rootDeliveryStack, "Error: " + (ex != null ? ex.getMessage() : "desconocido"), true);
+                    AnimationUtils.mostrarToast(
+                            rootDeliveryStack,
+                            "Error: " + (ex != null ? ex.getMessage() : "desconocido"),
+                            true);
                 }
             );
         });
 
+        javafx.scene.control.Label lblSelectorPlato = new javafx.scene.control.Label("Seleccionar Platillo y Cantidad");
+        lblSelectorPlato.getStyleClass().add("label-form");
+        VBox bloqueSelectorPlato = new VBox(8.0, lblSelectorPlato, filaSelectorPlato);
+
         HBox footer = DialogService.construirFooterModal(btnCancelar, btnGuardar);
         VBox card = DialogService.construirModalFormulario(
-                500.0,
-                "Registrar Pedido Delivery Rápido",
-                "Despacho directo a cocina y cola de repartidores.",
+                640.0,
+                "Registrar Pedido Delivery",
+                "Seleccione platillos del catálogo para despachar directamente a Cocina (KDS).",
                 List.of(
                         DialogService.construirFilaDobleModal(
-                                DialogService.construirCampoModal("Nombre del Cliente", txtNom),
+                                DialogService.construirCampoModal("Nombre del Cliente *", txtNom),
                                 DialogService.construirCampoModal("Teléfono / WhatsApp", txtTel)),
-                        DialogService.construirCampoModal("Dirección de Entrega", txtDir),
-                        DialogService.construirCampoModal("Referencia", txtRef),
                         DialogService.construirFilaDobleModal(
-                                DialogService.construirCampoModal("Total Pedido (S/)", txtTotal),
-                                DialogService.construirCampoModal("Costo Envío (Sin IGV)", txtEnvio))),
+                                DialogService.construirCampoModal("Dirección de Entrega *", txtDir),
+                                DialogService.construirCampoModal("Referencia", txtRef)),
+                        DialogService.construirCampoModal("Buscar Platillo / Combo", txtBuscarPlato),
+                        bloqueSelectorPlato,
+                        DialogService.construirCampoModal("Ítems del Pedido Delivery", lvItemsSeleccionados),
+                        DialogService.construirFilaDobleModal(
+                                DialogService.construirCampoModal("Costo Envío (S/)", txtEnvio),
+                                DialogService.construirCampoModal("Total Calculado (S/)", txtTotal))),
                 footer);
         backdrop.getChildren().add(card);
         AnimationUtils.animateModalEnter(card);
         rootDeliveryStack.getChildren().add(backdrop);
         rootDeliveryStack.applyCss();
         rootDeliveryStack.layout();
+    }
+
+    private static BigDecimal parsearMontoSeguro(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        try {
+            BigDecimal val = new BigDecimal(raw.trim().replace(',', '.'));
+            return val.compareTo(BigDecimal.ZERO) < 0
+                    ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                    : val.setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException ex) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
     }
 
     @FXML
@@ -319,16 +436,7 @@ public class DeliveryController {
     private void actualizarEstadoYRepartidor(int idPedido, String nuevoEstado, String repartidor) {
         final String repVal = repartidor != null ? repartidor : "";
         UiAsyncExecutor.ejecutarVoidAsync(
-            () -> {
-                try (Connection conn = ConexionBD.getConnection();
-                     PreparedStatement ps = conn.prepareStatement(
-                         "UPDATE pedido SET estado = ?, repartidor = ? WHERE id_pedido = ?")) {
-                    ps.setString(1, nuevoEstado);
-                    ps.setString(2, repVal);
-                    ps.setInt(3, idPedido);
-                    ps.executeUpdate();
-                }
-            },
+            () -> deliveryService.actualizarEstadoYRepartidor(idPedido, nuevoEstado, repVal),
             () -> {
                 AnimationUtils.mostrarToast(rootDeliveryStack, "Pedido #" + idPedido + " actualizado a " + nuevoEstado, false);
                 cargarPedidosDelivery();

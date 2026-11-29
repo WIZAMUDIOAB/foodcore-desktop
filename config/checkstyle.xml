@@ -23,8 +23,23 @@
             <property name="format" value="^com\.foodcore(\.[a-z][a-z0-9]*)*$"/>
         </module>
         <module name="OuterTypeFilename"/>
+        <!-- Prohibir bloques catch vacíos silenciosos, incluso con comentarios -->
         <module name="EmptyCatchBlock">
-            <property name="exceptionVariableName" value="expected|ignore|ignored"/>
+            <property name="exceptionVariableName" value="expected"/>
+            <property name="commentFormat" value="^$"/>
         </module>
+
+        <!-- Higiene de imports -->
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+        <module name="AvoidStarImport"/>
+
+        <!-- Consistencia estructural y prevención de errores -->
+        <module name="NeedBraces"/>
+        <module name="EqualsHashCode"/>
+        <module name="SimplifyBooleanExpression"/>
+        <module name="SimplifyBooleanReturn"/>
+        <module name="OneStatementPerLine"/>
+        <module name="UpperEll"/>
     </module>
 </module>

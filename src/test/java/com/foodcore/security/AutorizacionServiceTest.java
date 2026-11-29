@@ -7,7 +7,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -16,11 +19,15 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AutorizacionServiceTest {
 
+    private static final Clock CLOCK_FIJO = Clock.fixed(
+            Instant.parse("2026-11-18T15:00:00Z"), ZoneId.of("America/Lima"));
+    private static final LocalDateTime AHORA_FIJO = LocalDateTime.of(2026, 11, 18, 10, 0);
+
     private AutorizacionService autorizacionService;
 
     @BeforeEach
     void setUp() {
-        autorizacionService = new AutorizacionService();
+        autorizacionService = new AutorizacionService(null, null, CLOCK_FIJO);
     }
 
     @Test
@@ -77,10 +84,11 @@ class AutorizacionServiceTest {
         assertEquals("Admin Root", sesionAdmin.getNombreCompleto());
         assertEquals("ADMIN", sesionAdmin.getCodigoRol());
         assertEquals("TERM-01", sesionAdmin.getIdTerminal());
-        assertNotNull(sesionAdmin.getIniciadaEn());
+        assertEquals(AHORA_FIJO, sesionAdmin.getIniciadaEn());
         assertNotNull(sesionAdmin.getExpiraEn());
-        assertFalse(sesionAdmin.haExpirado(LocalDateTime.now()));
-        assertFalse(sesionAdmin.haExpirado(LocalDateTime.now(), 30L));
+        assertFalse(sesionAdmin.haExpirado(AHORA_FIJO));
+        assertFalse(sesionAdmin.haExpirado(AHORA_FIJO, 30L));
+        assertTrue(sesionAdmin.haExpirado(AHORA_FIJO.plusHours(12)));
         assertTrue(sesionAdmin.haExpirado(null));
         assertTrue(sesionAdmin.haExpirado(null, 30L));
         assertFalse(sesionAlmacen.getPermisos().isEmpty());
@@ -89,7 +97,7 @@ class AutorizacionServiceTest {
         SesionManager.iniciarSesion(sesionAdmin, false);
         assertSame(sesionAdmin, SesionManager.getSesionActiva());
         assertFalse(SesionManager.isCambioPasswordPendiente());
-        assertSame(sesionAdmin, SesionManager.verificarSesionActiva());
+        assertSame(sesionAdmin, SesionManager.verificarSesionActiva(AHORA_FIJO));
         SesionManager.completarCambioPassword();
         SesionManager.cerrarSesion();
         assertNull(SesionManager.getSesionActiva());

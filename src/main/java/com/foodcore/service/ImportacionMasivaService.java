@@ -1,18 +1,20 @@
 package com.foodcore.service;
 
 import com.foodcore.dao.CategoriaDAO;
-import com.foodcore.dao.CategoriaDAOImpl;
+import com.foodcore.dao.impl.CategoriaDAOImpl;
 import com.foodcore.dao.InsumoDAO;
-import com.foodcore.dao.InsumoDAOImpl;
+import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.ProductoDAO;
-import com.foodcore.dao.ProductoDAOImpl;
+import com.foodcore.dao.impl.ProductoDAOImpl;
 import com.foodcore.model.Categoria;
 import com.foodcore.model.DesgloseFiscal;
 import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.model.Producto;
+import com.foodcore.security.ActorContext;
 import com.foodcore.tx.TransactionManager;
 import com.foodcore.tx.impl.JdbcTransactionManager;
+import com.foodcore.util.ExcelMoneyCellWriter;
 import com.foodcore.util.UnidadMedidaFormatter;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -304,8 +306,7 @@ public class ImportacionMasivaService {
 
         return tx.executeChecked(conn -> {
             cierreContableService.validarPeriodoAbierto(conn, LocalDate.now(ZONA_LIMA));
-            long idUsuarioActual = AuthService.getUsuarioSesionActual() != null
-                    ? AuthService.getUsuarioSesionActual().getIdUsuario() : 1L;
+            long idUsuarioActual = ActorContext.requireSessionUserId("importarInsumosExcel");
             LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
             int creados = 0;
             int actualizados = 0;
@@ -434,7 +435,9 @@ public class ImportacionMasivaService {
                 for (int c = 0; c < vals.size(); c++) {
                     Object val = vals.get(c);
                     Cell cell = dataRow.createCell(c);
-                    if (val instanceof Number num) {
+                    if (val instanceof BigDecimal bd) {
+                        ExcelMoneyCellWriter.writeScaled(cell, bd, Math.max(2, Math.min(4, bd.scale())));
+                    } else if (val instanceof Number num) {
                         cell.setCellValue(num.doubleValue());
                     } else {
                         cell.setCellValue(val != null ? val.toString() : "");

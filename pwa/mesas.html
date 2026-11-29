@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#F9F7F4" />
   <title>FoodCore ERP v5.7 — Selección de Mesa</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
   <header class="tablet-topbar">
@@ -20,11 +20,11 @@
 
     <div class="topbar-actions">
       <div id="adminNavLinks" class="topbar-nav-links">
-        <a href="kds/" id="btnAbrirKds" class="btn-touch btn-secondary btn-compact-nav" title="Pantalla de Cocina KDS">
+        <a href="/kds/" id="btnAbrirKds" class="btn-touch btn-secondary btn-compact-nav" title="Pantalla de Cocina KDS">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" x2="18" y1="17" y2="17"/></svg>
           <span>KDS</span>
         </a>
-        <a href="dashboard/" id="btnAbrirDashboard" class="btn-touch btn-secondary btn-compact-nav" title="Dashboard del Dueño">
+        <a href="/dashboard/" id="btnAbrirDashboard" class="btn-touch btn-secondary btn-compact-nav" title="Dashboard del Dueño">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
           <span>Dashboard</span>
         </a>
@@ -65,8 +65,8 @@
 
   <div id="toastBanner" class="toast-banner"></div>
 
-  <script src="js/db.js"></script>
-  <script src="js/app.js"></script>
+  <script src="/js/db.js"></script>
+  <script src="/js/app.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       FoodCorePWA.iniciarMesasView();

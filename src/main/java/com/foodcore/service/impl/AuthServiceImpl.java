@@ -19,6 +19,7 @@ import com.foodcore.util.ConexionBD;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -32,17 +33,26 @@ import java.util.Set;
  * Contiene la lógica real de login, aislamiento de sesión Desktop/API, bloqueo atómico por fuerza bruta,
  * autenticación PIN endurecida, cambio obligatorio de contraseña y marcación de asistencia.
  */
-public class AuthServiceImpl extends AuthService {
+public class AuthServiceImpl implements AuthService {
 
     private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private final AuditoriaDAOImpl auditoriaDAO = new AuditoriaDAOImpl();
+    private final UsuarioDAO usuarioDAO;
+    private final EncriptadorPassword encriptador;
+    private final Clock clock;
 
     public AuthServiceImpl() {
-        super(new UsuarioDAOImpl(), new EncriptadorPassword());
+        this(new UsuarioDAOImpl(), new EncriptadorPassword(), Clock.system(ZONA_LIMA));
     }
 
     public AuthServiceImpl(UsuarioDAO usuarioDAO, EncriptadorPassword encriptador) {
-        super(usuarioDAO, encriptador);
+        this(usuarioDAO, encriptador, Clock.system(ZONA_LIMA));
+    }
+
+    public AuthServiceImpl(UsuarioDAO usuarioDAO, EncriptadorPassword encriptador, Clock clock) {
+        this.usuarioDAO = usuarioDAO;
+        this.encriptador = encriptador;
+        this.clock = clock != null ? clock : Clock.system(ZONA_LIMA);
     }
 
     @Override
@@ -86,7 +96,7 @@ public class AuthServiceImpl extends AuthService {
             throw new NegocioException(CodigoError.CREDENCIALES_INVALIDAS, "Credenciales incorrectas o usuario inactivo.");
         }
 
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         if (usuario.getBloqueadoHasta() != null) {
             if (usuario.getBloqueadoHasta().isAfter(ahora)) {
                 auditoriaDAO.registrarEventoSeguro(
@@ -156,6 +166,7 @@ public class AuthServiceImpl extends AuthService {
         return encontrado;
     }
 
+    @Override
     public Optional<Usuario> autenticarPorPin(Connection conn, int idUsuario, String username, String pin)
             throws SQLException {
         Optional<Usuario> encontrado = autenticarPorPinStateless(conn, idUsuario, username, pin);
@@ -180,7 +191,7 @@ public class AuthServiceImpl extends AuthService {
             return Optional.empty();
         }
         String pinLimpio = pin.trim();
-        LocalDateTime ahora = LocalDateTime.now(ZONA_LIMA);
+        LocalDateTime ahora = LocalDateTime.now(clock);
         Optional<Usuario> encontrado = Optional.empty();
 
         if (idUsuario > 0 || (username != null && !username.isBlank())) {
@@ -261,7 +272,7 @@ public class AuthServiceImpl extends AuthService {
         if (usuario == null) {
             return;
         }
-        iniciarSesionParaUsuario(usuario, LocalDateTime.now(ZONA_LIMA));
+        iniciarSesionParaUsuario(usuario, LocalDateTime.now(clock));
     }
 
     @Override
@@ -290,12 +301,7 @@ public class AuthServiceImpl extends AuthService {
         try (Connection conn = ConexionBD.getConnection()) {
             String nuevoHash = encriptador.hashear(nuevoPassword.trim());
             usuarioDAO.actualizarPasswordObligatorio(conn, idUsuario, nuevoHash);
-            Usuario actual = getUsuarioSesionActual();
-            if (actual != null && actual.getIdUsuario() == idUsuario) {
-                actual.setCambioPasswordRequerido(false);
-                actual.setPasswordHash(nuevoHash);
-            }
-            SesionManager.completarCambioPassword();
+            SesionManager.completarCambioPassword(idUsuario, nuevoHash);
         }
     }
 
@@ -313,7 +319,8 @@ public class AuthServiceImpl extends AuthService {
 
             Empleado emp = empOpt.get();
             Optional<Asistencia> asistHoy = usuarioDAO.obtenerAsistenciaHoy(conn, emp.getIdEmpleado());
-            String horaActual = LocalTime.now(ZONA_LIMA).format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+            LocalTime hora = LocalTime.now(clock);
+            String horaActual = hora.format(DateTimeFormatter.ofPattern("HH:mm:ss"));
 
             if (asistHoy.isEmpty()) {
                 Asistencia a = new Asistencia();
@@ -325,7 +332,7 @@ public class AuthServiceImpl extends AuthService {
             } else {
                 Asistencia a = asistHoy.get();
                 if (a.getHoraSalida() == null) {
-                    usuarioDAO.registrarSalidaAsistencia(conn, a.getIdAsistencia(), LocalTime.now(ZONA_LIMA));
+                    usuarioDAO.registrarSalidaAsistencia(conn, a.getIdAsistencia(), LocalTime.now(clock));
                     return "✓ SALIDA REGISTRADA (" + horaActual + ")\nTrabajador: " + emp.getNombreCompleto() + "\n¡Buen descanso!";
                 } else {
                     return "ℹ JORNADA COMPLETA\nTrabajador: " + emp.getNombreCompleto()
@@ -345,7 +352,6 @@ public class AuthServiceImpl extends AuthService {
                 "POS-01",
                 ahora
         );
-        SesionManager.iniciarSesion(sesion, usuario.isCambioPasswordRequerido());
-        setUsuarioSesionActual(usuario);
+        SesionManager.iniciarSesion(sesion, usuario, usuario.isCambioPasswordRequerido());
     }
 }

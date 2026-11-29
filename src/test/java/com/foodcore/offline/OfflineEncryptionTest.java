@@ -195,6 +195,28 @@ class OfflineEncryptionTest {
         }
     }
 
+    @Test
+    @DisplayName("PR-38 (F-ARCH-035): LocalDatabaseManager versiona esquema SQLite con PRAGMA user_version idempotente")
+    void localDatabaseManagerVersionaEsquemaDeFormaIdempotente() throws Exception {
+        System.setProperty(OfflineCryptoService.ENV_OFFLINE_DB_KEY, TEST_KEY);
+        LocalDatabaseManager.inicializarEsquemaLocal();
+        try (Connection conn = LocalDatabaseManager.getLocalConnection()) {
+            assertEquals(LocalDatabaseManager.SCHEMA_VERSION, LocalDatabaseManager.obtenerVersionEsquema(conn));
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO pedido (id_usuario, numero_mesa, tipo_pedido, idempotency_key) "
+                            + "VALUES (2, 'M09', 'MESA', 'migracion-v2-check')")) {
+                ps.executeUpdate();
+            }
+        }
+
+        // Segunda inicialización debe ser completamente idempotente sin perder filas existentes
+        LocalDatabaseManager.inicializarEsquemaLocal();
+        try (Connection conn = LocalDatabaseManager.getLocalConnection()) {
+            assertEquals(LocalDatabaseManager.SCHEMA_VERSION, LocalDatabaseManager.obtenerVersionEsquema(conn));
+            assertEquals(1, contarFilas(conn, "pedido"));
+        }
+    }
+
     private void verificarPermisosRestrictivosEnArchivo(Path file) throws Exception {
         PosixFileAttributeView posixView = Files.getFileAttributeView(file, PosixFileAttributeView.class);
         if (posixView != null) {
@@ -222,6 +244,7 @@ class OfflineEncryptionTest {
     private Pedido construirPedidoPii() {
         Pedido p = new Pedido();
         p.setIdMesa(1);
+        p.setIdUsuario(2);
         p.setNumeroMesa("DELIV-99");
         p.setTipoPedido("DELIVERY");
         p.setClienteNombre("Lucía Vargas Mendoza");

@@ -3,7 +3,7 @@ package com.foodcore.controller;
 import atlantafx.base.theme.PrimerLight;
 import com.foodcore.App;
 import com.foodcore.dao.InsumoDAO;
-import com.foodcore.dao.InsumoDAOImpl;
+import com.foodcore.dao.impl.InsumoDAOImpl;
 import com.foodcore.dao.RolDAO;
 import com.foodcore.dao.impl.RolDAOImpl;
 import com.foodcore.dao.AuditoriaDAO;
@@ -25,7 +25,7 @@ import com.foodcore.service.AuthService;
 import com.foodcore.support.JavaFxTestSupport;
 import com.foodcore.support.MySqlIntegrationTestSupport;
 import com.foodcore.util.ConexionBD;
-import com.foodcore.util.ImpresoraTermicaService;
+import com.foodcore.service.ImpresoraTermicaService;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
@@ -96,6 +96,7 @@ class SpecFoodcoreV13Test {
 
             Pedido pedidoLocal = new Pedido();
             pedidoLocal.setIdMesa(1);
+            pedidoLocal.setIdUsuario(2);
             pedidoLocal.setNumeroMesa("DELIV-01");
             pedidoLocal.setTipoPedido("DELIVERY");
             pedidoLocal.setClienteNombre("Carlos Mendoza");

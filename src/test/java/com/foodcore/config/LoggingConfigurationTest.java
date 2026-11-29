@@ -50,7 +50,9 @@ class LoggingConfigurationTest {
         Logger securityLogger = context.getLogger("com.foodcore.security");
         assertEquals(Level.DEBUG, securityLogger.getLevel());
         assertFalse(securityLogger.isAdditive());
-        assertNotNull(securityLogger.getAppender("SECURITY_FILE"));
+        RollingFileAppender<?> secRollingFile = assertInstanceOf(
+                RollingFileAppender.class, securityLogger.getAppender("SECURITY_FILE"));
+        assertNotNull(secRollingFile);
 
         Logger apiSecurityLogger = context.getLogger("com.foodcore.api.security");
         assertEquals(Level.DEBUG, apiSecurityLogger.getLevel());
@@ -66,10 +68,17 @@ class LoggingConfigurationTest {
         java.util.logging.Logger.getLogger("com.foodcore.api.security.Probe")
                 .fine("Probe JUL security message " + julSecMarker);
 
-        Path appLog = Path.of("logs", "foodcore.log");
-        Path secLog = Path.of("logs", "security-audit.log");
-        assertTrue(Files.exists(appLog), "Debe crearse logs/foodcore.log");
-        assertTrue(Files.exists(secLog), "Debe crearse logs/security-audit.log");
+        String appFileRef = rollingFile.getFile();
+        String secFileRef = secRollingFile.getFile();
+        assertNotNull(appFileRef);
+        assertNotNull(secFileRef);
+        assertTrue(appFileRef.endsWith("foodcore.log"));
+        assertTrue(secFileRef.endsWith("security-audit.log"));
+
+        Path appLog = Path.of(appFileRef);
+        Path secLog = Path.of(secFileRef);
+        assertTrue(Files.exists(appLog), "Debe crearse foodcore.log en " + appLog);
+        assertTrue(Files.exists(secLog), "Debe crearse security-audit.log en " + secLog);
 
         String appContent = Files.readString(appLog, StandardCharsets.UTF_8);
         String secContent = Files.readString(secLog, StandardCharsets.UTF_8);

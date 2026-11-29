@@ -11,6 +11,8 @@ public interface MesaDAO {
 
     Map<String, String> obtenerEstadoTodasMesas(Connection conn) throws SQLException;
 
+    Map<String, Integer> obtenerCapacidadesMesas(Connection conn) throws SQLException;
+
     boolean transferirPedidoMesa(Connection conn, String numeroOrigen, String numeroDestino, int idUsuario) throws SQLException;
 
     boolean unirMesas(Connection conn, String numeroPrincipal, List<String> numerosSecundarios, int idUsuario) throws SQLException;
@@ -20,4 +22,9 @@ public interface MesaDAO {
     List<MesaUnion> listarUnionesActivas(Connection conn) throws SQLException;
 
     List<String> listarMesasSecundariasDePedido(Connection conn, int idPedido) throws SQLException;
+
+    boolean actualizarEstadoMesaPorNumero(Connection conn, String numeroMesa, String estado,
+            Integer idPedidoActual) throws SQLException;
+
+    void upsertMesaInicial(Connection conn, String numeroMesa, int capacidad) throws SQLException;
 }

@@ -1,5 +1,6 @@
 package com.foodcore.util;
 
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 
 import java.util.Objects;
@@ -8,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -68,6 +70,33 @@ public final class UiAsyncExecutor {
      */
     public static synchronized boolean isShutdown() {
         return executor == null || executor.isShutdown();
+    }
+
+    /**
+     * Despacha una acción en el hilo de aplicación JavaFX de forma segura.
+     */
+    public static void runOnFx(Runnable uiAction) {
+        Objects.requireNonNull(uiAction, "La acción de UI no puede ser nula.");
+        if (Platform.isFxApplicationThread()) {
+            uiAction.run();
+        } else {
+            Platform.runLater(uiAction);
+        }
+    }
+
+    /**
+     * Despacha una acción en el hilo UI únicamente si la vista/componente sigue activo.
+     */
+    public static void runOnFxIfActive(BooleanSupplier activeGuard, Runnable uiAction) {
+        Objects.requireNonNull(uiAction, "La acción de UI no puede ser nula.");
+        if (activeGuard != null && !activeGuard.getAsBoolean()) {
+            return;
+        }
+        runOnFx(() -> {
+            if (activeGuard == null || activeGuard.getAsBoolean()) {
+                uiAction.run();
+            }
+        });
     }
 
     /**

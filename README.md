@@ -1,4 +1,4 @@
-# FoodCore ERP Desktop v5.7.0 - Fast Food S.A.C.
+# FoodCore ERP Desktop v5.8.0 - Fast Food S.A.C.
 Sistema ERP de escritorio, POS LAN/PWA, KDS, Finanzas BI, RRHH y CRM Minorista bajo arquitectura de **Costo Cero ($0.00) en Red Local (LAN)**.
 
 ---
@@ -6,7 +6,7 @@ Sistema ERP de escritorio, POS LAN/PWA, KDS, Finanzas BI, RRHH y CRM Minorista b
 ## Instalación en PC Nueva (Desarrollador / Servidor)
 
 ### Requisitos previos
-- Java 17 o 21 (JDK)
+- Java 21 (JDK 21 obligatorio)
 - MySQL 8.0+ corriendo en puerto `3306`
 - Maven Wrapper incluido (`mvnw.cmd` / `./mvnw`)
 
@@ -24,11 +24,20 @@ Consulta `keystore.jks.example` para generar `keystore.jks` y `foodcore.cer` par
 
 ---
 
-## Empaquetado e Instalador (v5.7.0)
+## Empaquetado e Instalador Zero-Config (v5.9.0)
 
-El paquete de distribución incluye todos los módulos (Operaciones, Inventario, Finanzas BI, RRHH, CRM Minorista), el runtime Java embebido y los recursos auxiliares (`pwa/`, `keystore.jks.example`, `scripts/`, `foodcore.cer`, `application.properties.example`).
+El paquete de distribución incluye todos los módulos (Operaciones, Inventario, Finanzas BI, RRHH, CRM Minorista), el runtime Java embebido, los recursos auxiliares (`pwa/`, `keystore.jks.example`, `scripts/`, `application.properties.example`) y soporte **Zero-Config** en `%LOCALAPPDATA%\FoodCoreERP` (auto-generación de `config.properties`, secretos TLS/JWT y MySQL 8.0 Portable en el puerto `3307`).
 
-### Windows (`dist/FoodCoreERP-5.7.0.msi`)
+### Instalador 1-Clic con MySQL 8.0 Portable y Firewall (Windows)
+1. Descargue o extraiga una distribución ZIP oficial de **MySQL 8.0 Portable** (por ejemplo `C:\tools\mysql-8.0.36-winx64`).
+2. Compile el artefacto y ejecute el empaquetador pasando `-MySqlPortableDir` (con **Inno Setup 6** instalado para generar `dist/FoodCoreERP-5.9.0-Setup.exe` con accesos directos y reglas entrantes TCP `8080`, `8443` y `9090`):
+```powershell
+.\mvnw.cmd -B clean package -DskipTests
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 -MySqlPortableDir "C:\tools\mysql-8.0.36-winx64"
+```
+Sin `-MySqlPortableDir` ni Inno Setup, genera `dist/FoodCoreERP-5.9.0-windows-portable.zip` (al iniciar sin MySQL embebido ni variables de entorno se abrirá el asistente gráfico de conexión).
+
+### Windows (`dist/FoodCoreERP-5.9.0-Setup.exe` / `dist/FoodCoreERP-5.9.0-windows-portable.zip`)
 ```powershell
 .\mvnw.cmd -B clean package -Prelease -DskipTests
 ```
@@ -36,9 +45,9 @@ O después de `mvn package`:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1
 ```
-El instalador queda generado en `dist/FoodCoreERP-5.7.0.msi` junto con `dist/SHA256SUMS.txt`.
+El instalador/paquete queda generado en `dist/` junto con `dist/SHA256SUMS.txt`.
 
-### Linux (`dist/FoodCoreERP-5.7.0.deb`)
+### Linux (`dist/FoodCoreERP-5.9.0.deb`)
 ```bash
 ./mvnw -B clean package -DskipTests
 bash scripts/build-deb.sh

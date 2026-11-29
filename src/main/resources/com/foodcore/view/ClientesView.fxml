@@ -331,8 +331,8 @@
                                                 </VBox>
                                                 <VBox spacing="8.0" HBox.hgrow="ALWAYS">
                                                     <children>
-                                                        <Label styleClass="label-form" text="Número Doc" />
-                                                        <TextField fx:id="txtModalNumeroDoc" promptText="DNI 8d o RUC 11d" styleClass="input-field" />
+                                                        <Label fx:id="lblModalNumeroDoc" styleClass="label-form" text="Número de RUC (11 dígitos)" />
+                                                        <TextField fx:id="txtModalNumeroDoc" promptText="RUC (11 dígitos)" styleClass="input-field" />
                                                     </children>
                                                 </VBox>
                                             </children>
@@ -340,8 +340,8 @@
 
                                         <VBox spacing="8.0">
                                             <children>
-                                                <Label styleClass="label-form" text="Nombre Completo / Razón Social" />
-                                                <TextField fx:id="txtModalRazonSocial" promptText="Nombre completo o empresa" styleClass="input-field" />
+                                                <Label fx:id="lblModalRazonSocial" styleClass="label-form" text="Razón Social" />
+                                                <TextField fx:id="txtModalRazonSocial" promptText="Razón social de la empresa" styleClass="input-field" />
                                             </children>
                                         </VBox>
 

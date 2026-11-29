@@ -1,6 +1,5 @@
 package com.foodcore.util;
 
-import com.foodcore.App;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.stage.FileChooser;
@@ -139,7 +138,7 @@ public class ExportFileChooserHelper {
                 return scene.getWindow();
             }
         }
-        return App.getPrimaryStage();
+        return UiHostContext.getPrimaryStage();
     }
 
     public Optional<File> seleccionarArchivoGuardar(
@@ -259,8 +258,7 @@ public class ExportFileChooserHelper {
         if (nombreLower.endsWith(extRequerida.toLowerCase(Locale.ROOT))) {
             return archivo;
         }
-        File parent = archivo.getParentFile();
         String nombreConExt = archivo.getName() + extRequerida;
-        return parent != null ? new File(parent, nombreConExt) : new File(nombreConExt);
+        return archivo.toPath().resolveSibling(nombreConExt).toFile();
     }
 }

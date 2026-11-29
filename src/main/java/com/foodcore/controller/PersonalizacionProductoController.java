@@ -1,11 +1,13 @@
 package com.foodcore.controller;
 
-import com.foodcore.App;
+import com.foodcore.config.AppContainer;
 import com.foodcore.model.Producto;
 import com.foodcore.model.ProductoModificador;
 import com.foodcore.model.ProductoVariante;
+import com.foodcore.model.dto.ResultadoPersonalizacion;
 import com.foodcore.util.AnimationUtils;
 import com.foodcore.util.FormatoPersonalizacionUtil;
+import com.foodcore.util.UiHostContext;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -43,23 +45,6 @@ import java.util.logging.Logger;
 public class PersonalizacionProductoController {
 
     private static final Logger LOGGER = Logger.getLogger(PersonalizacionProductoController.class.getName());
-
-    /**
-     * Resultado inmutable confirmado por el cajero o mozo desde el selector.
-     */
-    public record ResultadoPersonalizacion(
-            Producto producto,
-            ProductoVariante variante,
-            List<ProductoModificador> modificadores,
-            int cantidad,
-            String notaEspecial,
-            BigDecimal precioUnitario,
-            BigDecimal subtotal) {
-
-        public ResultadoPersonalizacion {
-            modificadores = modificadores != null ? List.copyOf(modificadores) : List.of();
-        }
-    }
 
     @FXML private VBox rootPersonalizacion;
     @FXML private Label lblNombrePlatillo;
@@ -135,8 +120,7 @@ public class PersonalizacionProductoController {
             HBox fila = new HBox(10.0);
             fila.setAlignment(Pos.CENTER_LEFT);
             fila.setPadding(new Insets(8, 10, 8, 10));
-            fila.getStyleClass().add("surface-card-subtle");
-            fila.setStyle("-fx-cursor: hand; -fx-border-color: #E2E8F0; -fx-border-radius: 8; -fx-background-radius: 8;");
+            fila.getStyleClass().add("fc-option-row-interactive");
 
             RadioButton rb = new RadioButton(var.getNombreVariante());
             rb.setId("rbVariante_" + var.getIdVariante());
@@ -171,8 +155,7 @@ public class PersonalizacionProductoController {
             HBox fila = new HBox(10.0);
             fila.setAlignment(Pos.CENTER_LEFT);
             fila.setPadding(new Insets(7, 10, 7, 10));
-            fila.getStyleClass().add("surface-card-subtle");
-            fila.setStyle("-fx-cursor: hand; -fx-border-color: #E2E8F0; -fx-border-radius: 8; -fx-background-radius: 8;");
+            fila.getStyleClass().add("fc-option-row-interactive");
 
             CheckBox chk = new CheckBox(mod.getNombre());
             chk.setId("chkMod_" + mod.getIdModificador());
@@ -303,7 +286,7 @@ public class PersonalizacionProductoController {
                                                                   List<ProductoVariante> variantes,
                                                                   List<ProductoModificador> modificadores) {
         try {
-            FXMLLoader loader = new FXMLLoader(
+            FXMLLoader loader = AppContainer.getDefault().createLoader(
                     PersonalizacionProductoController.class.getResource("/com/foodcore/view/PersonalizacionProductoView.fxml"));
             Parent root = loader.load();
             PersonalizacionProductoController ctrl = loader.getController();
@@ -316,7 +299,7 @@ public class PersonalizacionProductoController {
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.setTitle("Personalizar · " + (producto != null ? producto.getNombre() : "Producto"));
             Scene scene = new Scene(root);
-            App.applyStylesheets(scene);
+            UiHostContext.applyStylesheets(scene);
             stage.setScene(scene);
             stage.setResizable(false);
             stage.sizeToScene();
