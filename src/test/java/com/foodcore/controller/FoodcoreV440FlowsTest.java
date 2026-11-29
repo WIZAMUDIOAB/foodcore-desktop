@@ -580,7 +580,7 @@ class FoodcoreV440FlowsTest {
 
                 assertTrue(ventaCtrl.getBtnDescuento().isDisabled(),
                         "El botón de Descuento en POS debe figurar deshabilitado para CAJERO");
-                assertFalse(ventaCtrl.getBtnAnularVenta().isDisabled(),
+                assertFalse(ventaCtrl.getMiAnularVenta().isDisable(),
                         "En Modo Supervisor (v5.2.0), Anular Venta permanece habilitado para CAJERO y exige PIN de Supervisor");
             });
         } finally {

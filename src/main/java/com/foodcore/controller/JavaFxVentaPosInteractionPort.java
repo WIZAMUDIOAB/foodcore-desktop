@@ -20,6 +20,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -65,6 +66,22 @@ public class JavaFxVentaPosInteractionPort implements VentaPosInteractionPort {
                 "¿Desea registrar rápidamente un cliente minorista (Nombre y DNI)?");
         Optional<ButtonType> r = noEncontrado.showAndWait();
         return r.isPresent() && r.get() == ButtonType.OK;
+    }
+
+    @Override
+    public boolean confirmarAbrirMesaPrincipal(String mesaSecundaria, String mesaPrincipal) {
+        ButtonType btnAbrirPrincipal = new ButtonType(
+                "Abrir Mesa " + mesaPrincipal, ButtonBar.ButtonData.OK_DONE);
+        ButtonType btnCancelar = new ButtonType("Cerrar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert aviso = DialogService.crearAlerta(
+                Alert.AlertType.INFORMATION,
+                "Mesa " + mesaSecundaria + " unida a Mesa " + mesaPrincipal,
+                "La Mesa " + mesaSecundaria + " está unida actualmente a la Mesa " + mesaPrincipal
+                        + ".\nNo es posible abrir una venta independiente mientras la unión siga activa."
+                        + "\n\n¿Desea abrir directamente la cuenta de la Mesa " + mesaPrincipal + "?",
+                btnCancelar, btnAbrirPrincipal);
+        Optional<ButtonType> res = aviso.showAndWait();
+        return res.isPresent() && res.get() == btnAbrirPrincipal;
     }
 
     @Override

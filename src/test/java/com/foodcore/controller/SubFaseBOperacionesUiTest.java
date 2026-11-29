@@ -211,7 +211,7 @@ class SubFaseBOperacionesUiTest {
                         "/com/foodcore/view/VentaPOSView.fxml", 1240, 820);
                 VentaController ctrl = vista.controller();
 
-                assertFalse(ctrl.getBtnAnularVenta().isDisabled(),
+                assertFalse(ctrl.getMiAnularVenta().isDisable(),
                         "CAJERO debe tener Anular Venta habilitado para usar Modo Supervisor");
 
                 ModalModoSupervisorHandle modal = ctrl.construirModalModoSupervisor(1042);

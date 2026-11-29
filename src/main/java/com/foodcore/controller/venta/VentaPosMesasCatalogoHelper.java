@@ -59,11 +59,19 @@ public class VentaPosMesasCatalogoHelper {
         void recalcularTotales();
 
         void agregarProductoAVenta(Producto producto);
+
+        default boolean confirmarAbrirMesaPrincipalDesdeSecundaria(String mesaSecundaria, String mesaPrincipal) {
+            return false;
+        }
+    }
+
+    private record EstadoMesasCanalesSnapshot(List<Pedido> activos, Map<String, String> principalPorSecundaria) {
     }
 
     private final List<Producto> todosLosProductos = new ArrayList<>();
     private final List<Pedido> pedidosActivosMulticanal = new ArrayList<>();
     private final Map<String, Pedido> pedidosPorMesa = new LinkedHashMap<>();
+    private final Map<String, String> mesaPrincipalPorSecundaria = new LinkedHashMap<>();
 
     private final VentaMesasCanalCoordinator mesasCanalCoordinator;
     private final VentaMesasCanalUiRenderer mesasCanalUiRenderer;
@@ -106,17 +114,25 @@ public class VentaPosMesasCatalogoHelper {
 
     public void refrescarMesasYCanalesAsync() {
         UiAsyncExecutor.ejecutarAsync(
-            mesasCanalCoordinator::listarPedidosActivosConDetallesSafe,
-            this::aplicarPedidosActivosEnUI,
+            () -> new EstadoMesasCanalesSnapshot(
+                    mesasCanalCoordinator.listarPedidosActivosConDetallesSafe(),
+                    mesasCanalCoordinator.listarUnionesPrincipalPorSecundariaSafe()),
+            snapshot -> aplicarEstadoMesasYCanalesEnUI(snapshot.activos(), snapshot.principalPorSecundaria()),
             ex -> LOGGER.log(Level.FINE, "Aviso consultando pedidos multicanal en POS", ex)
         );
     }
 
     public void refrescarMesasYCanalesSincrono() {
-        aplicarPedidosActivosEnUI(mesasCanalCoordinator.listarPedidosActivosConDetallesSafe());
+        aplicarEstadoMesasYCanalesEnUI(
+                mesasCanalCoordinator.listarPedidosActivosConDetallesSafe(),
+                mesasCanalCoordinator.listarUnionesPrincipalPorSecundariaSafe());
     }
 
     public void aplicarPedidosActivosEnUI(List<Pedido> activos) {
+        aplicarEstadoMesasYCanalesEnUI(activos, mesaPrincipalPorSecundaria);
+    }
+
+    public void aplicarEstadoMesasYCanalesEnUI(List<Pedido> activos, Map<String, String> principalPorSecundaria) {
         pedidosActivosMulticanal.clear();
         if (activos != null) {
             pedidosActivosMulticanal.addAll(activos);
@@ -125,6 +141,20 @@ public class VentaPosMesasCatalogoHelper {
         VentaMesasCanalCoordinator.ResumenCanalesPos resumen =
                 mesasCanalCoordinator.particionarPedidosActivos(pedidosActivosMulticanal);
         pedidosPorMesa.putAll(resumen.pedidosPorMesa());
+
+        Map<String, String> unionesNormalizadas = new LinkedHashMap<>();
+        if (principalPorSecundaria != null) {
+            principalPorSecundaria.forEach((sec, princ) -> {
+                String secNorm = mesasCanalCoordinator.normalizarNumeroMesa(sec);
+                String princNorm = mesasCanalCoordinator.normalizarNumeroMesa(princ);
+                if (!secNorm.equals(princNorm)) {
+                    unionesNormalizadas.put(secNorm, princNorm);
+                }
+            });
+        }
+        mesaPrincipalPorSecundaria.clear();
+        mesaPrincipalPorSecundaria.putAll(unionesNormalizadas);
+
         renderizarGridMesasPos();
         renderizarPedidosMulticanal(resumen.ordenesExternas());
         renderizarBarraRapidaOrdenes(pedidosActivosMulticanal);
@@ -132,6 +162,13 @@ public class VentaPosMesasCatalogoHelper {
 
     public void seleccionarMesa(String numeroMesa) {
         String numNorm = mesasCanalCoordinator.normalizarNumeroMesa(numeroMesa);
+        String mesaPrincipal = mesaPrincipalPorSecundaria.get(numNorm);
+        if (mesaPrincipal != null) {
+            if (callbacks.confirmarAbrirMesaPrincipalDesdeSecundaria(numNorm, mesaPrincipal)) {
+                seleccionarMesa(mesaPrincipal);
+            }
+            return;
+        }
         this.mesaSeleccionadaActual = numNorm;
         this.canalSeleccionadoActual = "MESA";
         Pedido activo = pedidosPorMesa.get(numNorm);
@@ -269,6 +306,7 @@ public class VentaPosMesasCatalogoHelper {
                 mesasControls.tileMesasPos(),
                 navControls.lblResumenMesasPos(),
                 pedidosPorMesa,
+                mesaPrincipalPorSecundaria,
                 TOTAL_MESAS_SALON,
                 this::seleccionarMesa);
     }

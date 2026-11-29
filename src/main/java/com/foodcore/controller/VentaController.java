@@ -50,6 +50,8 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
@@ -63,6 +65,7 @@ import javafx.util.Duration;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -131,6 +134,10 @@ public class VentaController implements LifecycleAwareController,
     @FXML private Button btnDividirCuenta;
     @FXML private Button btnDescuento;
     @FXML private Button btnAnularVenta;
+    @FXML private MenuButton btnMasAcciones;
+    @FXML private MenuItem miDividirCuenta;
+    @FXML private MenuItem miAnularVenta;
+    @FXML private MenuItem miArqueoCaja;
     @FXML private Button btnEnviarCocina;
     @FXML private Button btnEfectivo;
     @FXML private Button btnTarjeta;
@@ -245,6 +252,8 @@ public class VentaController implements LifecycleAwareController,
             VentaPosTicketUiHelper.actualizarHeaderUsuario(lblMozoHeader, usr);
             VentaPosTicketUiHelper.aplicarRestriccionesRolPos(usr, cobroCoordinator,
                     btnEfectivo, btnTarjeta, btnYape, btnDividirCuenta, btnDescuento, btnAnularVenta);
+            VentaPosTicketUiHelper.aplicarRestriccionesMenuAccionesPos(usr, cobroCoordinator,
+                    btnMasAcciones, miDividirCuenta, miAnularVenta);
         }
 
         VentaPosTicketUiHelper.configurarTablaDetalle(
@@ -385,6 +394,15 @@ public class VentaController implements LifecycleAwareController,
 
     public void aplicarPedidosActivosEnUI(List<Pedido> activos) {
         mesasCatalogoHelper().aplicarPedidosActivosEnUI(activos);
+    }
+
+    public void aplicarEstadoMesasYCanalesEnUI(List<Pedido> activos, Map<String, String> principalPorSecundaria) {
+        mesasCatalogoHelper().aplicarEstadoMesasYCanalesEnUI(activos, principalPorSecundaria);
+    }
+
+    @Override
+    public boolean confirmarAbrirMesaPrincipalDesdeSecundaria(String mesaSecundaria, String mesaPrincipal) {
+        return interactionPort.confirmarAbrirMesaPrincipal(mesaSecundaria, mesaPrincipal);
     }
 
     public static String determinarCanalPedido(Pedido p) {
@@ -692,6 +710,14 @@ public class VentaController implements LifecycleAwareController,
 
     public Button getBtnAnularVenta() {
         return btnAnularVenta;
+    }
+
+    public MenuButton getBtnMasAcciones() {
+        return btnMasAcciones;
+    }
+
+    public MenuItem getMiAnularVenta() {
+        return miAnularVenta;
     }
 
     @Override

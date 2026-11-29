@@ -19,6 +19,8 @@ import javafx.event.EventHandler;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
@@ -154,6 +156,48 @@ public final class VentaPosTicketUiHelper {
                     btnAnularVenta.setTooltip(new Tooltip(
                             "Modo Supervisor: requiere PIN de SUPERVISOR/ADMIN para anular"));
                 }
+            }
+        }
+    }
+
+    public static void aplicarRestriccionesMenuAccionesPos(
+            Usuario usr,
+            VentaCobroCoordinator cobroCoordinator,
+            MenuButton btnMasAcciones,
+            MenuItem miDividirCuenta,
+            MenuItem miAnularVenta) {
+        if (usr == null) {
+            return;
+        }
+        String rol = usr.getNombreRol() != null ? usr.getNombreRol().toUpperCase(Locale.ROOT) : "";
+        if (rol.contains("MOZO")) {
+            if (btnMasAcciones != null) {
+                btnMasAcciones.setVisible(false);
+                btnMasAcciones.setManaged(false);
+            }
+            if (miDividirCuenta != null) {
+                miDividirCuenta.setDisable(true);
+            }
+            if (miAnularVenta != null) {
+                miAnularVenta.setDisable(true);
+            }
+        } else {
+            if (btnMasAcciones != null) {
+                btnMasAcciones.setVisible(true);
+                btnMasAcciones.setManaged(true);
+                btnMasAcciones.setTooltip(null);
+            }
+            if (miDividirCuenta != null) {
+                miDividirCuenta.setDisable(false);
+            }
+            if (miAnularVenta != null) {
+                miAnularVenta.setDisable(false);
+            }
+            if (rol.contains("CAJERO") && miAnularVenta != null && btnMasAcciones != null && cobroCoordinator != null
+                    && !cobroCoordinator.tienePermiso(
+                            cobroCoordinator.crearSesionActualPOS(usr), Permiso.VENTA_ANULAR)) {
+                btnMasAcciones.setTooltip(new Tooltip(
+                        "Anular Venta usa Modo Supervisor (requiere PIN)"));
             }
         }
     }

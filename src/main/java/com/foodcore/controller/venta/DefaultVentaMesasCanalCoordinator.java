@@ -25,10 +25,22 @@ public class DefaultVentaMesasCanalCoordinator implements VentaMesasCanalCoordin
     @Override
     public List<Pedido> listarPedidosActivosConDetallesSafe() {
         try {
-            return posConsultaService.listarPedidosActivosConDetalles();
+            return posConsultaService != null ? posConsultaService.listarPedidosActivosConDetalles() : List.of();
         } catch (Exception ex) {
             LOGGER.log(Level.FINE, "Aviso consultando pedidos multicanal en POS", ex);
             return new ArrayList<>();
+        }
+    }
+
+    @Override
+    public Map<String, String> listarUnionesPrincipalPorSecundariaSafe() {
+        try {
+            return posConsultaService != null
+                    ? posConsultaService.listarUnionesActivasPrincipalPorSecundaria()
+                    : Map.of();
+        } catch (Exception ex) {
+            LOGGER.log(Level.FINE, "Aviso consultando uniones de mesa activas en POS", ex);
+            return Map.of();
         }
     }
 

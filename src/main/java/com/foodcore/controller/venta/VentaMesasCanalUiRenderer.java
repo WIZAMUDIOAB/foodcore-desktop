@@ -10,12 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -23,6 +21,15 @@ import javafx.scene.layout.VBox;
 public class VentaMesasCanalUiRenderer {
     public void renderizarGridMesasPos(TilePane tileMesasPos, Label lblResumenMesasPos,
                                       Map<String, Pedido> pedidosPorMesa, int totalMesas,
+                                      Consumer<String> onSeleccionarMesa) {
+        renderizarGridMesasPos(tileMesasPos, lblResumenMesasPos, pedidosPorMesa, Map.of(),
+                totalMesas, onSeleccionarMesa);
+    }
+
+    public void renderizarGridMesasPos(TilePane tileMesasPos, Label lblResumenMesasPos,
+                                      Map<String, Pedido> pedidosPorMesa,
+                                      Map<String, String> principalPorSecundaria,
+                                      int totalMesas,
                                       Consumer<String> onSeleccionarMesa) {
         if (tileMesasPos == null) {
             return;
@@ -33,32 +40,50 @@ public class VentaMesasCanalUiRenderer {
         for (int i = 1; i <= totalMesas; i++) {
             String mesa = String.format("%02d", i);
             Pedido pedido = pedidosPorMesa == null ? null : pedidosPorMesa.get(mesa);
-            boolean ocupada = pedido != null;
+            String mesaPrincipal = principalPorSecundaria == null ? null : principalPorSecundaria.get(mesa);
+            boolean esSecundariaUnida = mesaPrincipal != null && !mesaPrincipal.isBlank();
+            boolean ocupada = pedido != null || esSecundariaUnida;
             if (ocupada) {
                 ocupadas++;
             }
-            VBox card = new VBox(6.0);
-            card.setPrefSize(158, 118);
-            card.setMinSize(148, 110);
+            VBox card = new VBox(5.0);
+            card.setPrefSize(162, 122);
+            card.setMinSize(152, 114);
             card.getStyleClass().add(ocupada ? "pos-mesa-card-ocupada" : "pos-mesa-card-libre");
             card.setId("posMesaCard_" + mesa);
-            HBox header = new HBox(6.0);
-            header.setAlignment(Pos.CENTER_LEFT);
-            Label nombre = new Label("Mesa " + mesa);
-            nombre.getStyleClass().add("text-body-strong");
-            Region espacio = new Region();
-            HBox.setHgrow(espacio, Priority.ALWAYS);
-            Label badge = new Label(ocupada ? "OCUPADA" : "LIBRE");
+
+            Label badge = new Label(esSecundariaUnida
+                    ? "UNIDA → M" + mesaPrincipal
+                    : (ocupada ? "OCUPADA" : "LIBRE"));
+            badge.setMinWidth(Region.USE_PREF_SIZE);
             badge.getStyleClass().add(ocupada ? "badge-pill-warning" : "badge-pill-success");
-            header.getChildren().addAll(nombre, espacio, badge);
-            BigDecimal monto = ocupada && pedido.getTotal() != null ? pedido.getTotal() : BigDecimal.ZERO;
+
+            Label nombre = new Label("Mesa " + mesa);
+            nombre.setMinWidth(Region.USE_PREF_SIZE);
+            nombre.getStyleClass().add("text-body-strong");
+
+            Pedido pedidoReferencia = pedido != null
+                    ? pedido
+                    : (esSecundariaUnida && pedidosPorMesa != null ? pedidosPorMesa.get(mesaPrincipal) : null);
+            BigDecimal monto = pedidoReferencia != null && pedidoReferencia.getTotal() != null
+                    ? pedidoReferencia.getTotal() : BigDecimal.ZERO;
             Label total = new Label("S/ " + monto.setScale(2, RoundingMode.HALF_UP));
             total.getStyleClass().add(ocupada ? "text-mono-accent" : "text-mono");
-            long minutos = ocupada && pedido.getFechaHora() != null
-                    ? Math.max(0, ChronoUnit.MINUTES.between(pedido.getFechaHora(), ahora)) : 0;
-            Label tiempo = new Label(ocupada ? minutos + " min" : "Disponible");
+
+            String textoTiempo;
+            if (esSecundariaUnida) {
+                textoTiempo = "Ocupada · Cuenta M" + mesaPrincipal;
+            } else if (pedido != null) {
+                long minutos = pedido.getFechaHora() != null
+                        ? Math.max(0, ChronoUnit.MINUTES.between(pedido.getFechaHora(), ahora)) : 0;
+                textoTiempo = minutos + " min";
+            } else {
+                textoTiempo = "Disponible";
+            }
+            Label tiempo = new Label(textoTiempo);
             tiempo.getStyleClass().add("text-caption-muted");
-            card.getChildren().addAll(header, total, tiempo);
+
+            card.getChildren().addAll(badge, nombre, total, tiempo);
             card.setOnMouseClicked(event -> {
                 if (onSeleccionarMesa != null) {
                     onSeleccionarMesa.accept(mesa);

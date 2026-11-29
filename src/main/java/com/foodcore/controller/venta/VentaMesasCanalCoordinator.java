@@ -12,6 +12,9 @@ public interface VentaMesasCanalCoordinator {
     record CabeceraCanalPos(String headerTexto, String badgeTexto, String canal, String mesaNormalizada) { }
 
     List<Pedido> listarPedidosActivosConDetallesSafe();
+    default Map<String, String> listarUnionesPrincipalPorSecundariaSafe() {
+        return Map.of();
+    }
     List<DetallePedido> listarDetallesPorPedido(int idPedido);
     String determinarCanalPedido(Pedido p);
     String construirTextoBadgeCanal(Pedido p);

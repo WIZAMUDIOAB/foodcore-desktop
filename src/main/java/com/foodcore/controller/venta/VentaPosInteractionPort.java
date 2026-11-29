@@ -37,6 +37,10 @@ public interface VentaPosInteractionPort {
 
     boolean confirmarRegistroRapidoClienteNoEncontrado(String criterio);
 
+    default boolean confirmarAbrirMesaPrincipal(String mesaSecundaria, String mesaPrincipal) {
+        return false;
+    }
+
     Optional<String> seleccionarModalidadSplit(List<String> modalidades, String predeterminada);
 
     Optional<String> seleccionarDescuento();

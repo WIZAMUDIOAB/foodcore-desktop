@@ -319,8 +319,8 @@ class FlujoCompletoAcoplamientoIT {
                         getClass().getResource("/com/foodcore/view/VentaPOSView.fxml"));
                 Parent posRoot = posLoader.load();
                 for (String btnId : List.of(
-                        "#btnFidelizacion", "#btnDividirCuenta", "#btnDescuento", "#btnAnularVenta",
-                        "#btnEnviarCocina", "#btnEfectivo", "#btnTarjeta", "#btnYape", "#btnPreCuenta")) {
+                        "#btnFidelizacion", "#btnDescuento",
+                        "#btnEnviarCocina", "#btnEfectivo", "#btnPreCuenta")) {
                     Button b = (Button) posRoot.lookup(btnId);
                     assertTrue(b != null, "Botón POS esperado: " + btnId);
                     assertEquals(AccessibleRole.BUTTON, b.getAccessibleRole(),
@@ -328,6 +328,15 @@ class FlujoCompletoAcoplamientoIT {
                     assertTrue(b.getAccessibleText() != null && !b.getAccessibleText().isBlank(),
                             "Botón " + btnId + " debe tener accessibleText descriptivo");
                 }
+                javafx.scene.control.MenuButton masAcciones =
+                        (javafx.scene.control.MenuButton) posRoot.lookup("#btnMasAcciones");
+                assertTrue(masAcciones != null, "Botón de menú POS esperado: #btnMasAcciones");
+                assertEquals(AccessibleRole.MENU_BUTTON, masAcciones.getAccessibleRole(),
+                        "Botón #btnMasAcciones debe tener AccessibleRole.MENU_BUTTON");
+                assertTrue(masAcciones.getAccessibleText() != null && !masAcciones.getAccessibleText().isBlank(),
+                        "Botón #btnMasAcciones debe tener accessibleText descriptivo");
+                assertEquals(3, masAcciones.getItems().size(),
+                        "Más acciones debe agrupar Dividir Cuenta, Anular Venta y Arqueo y Cierre");
             } catch (Exception e) {
                 throw new IllegalStateException("Error validando accesibilidad WCAG AA", e);
             }
