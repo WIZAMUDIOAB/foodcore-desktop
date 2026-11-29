@@ -73,8 +73,11 @@
                         <StackPane VBox.vgrow="ALWAYS">
                             <children>
                                 <TableView fx:id="tblMermas" VBox.vgrow="ALWAYS">
+                                    <columnResizePolicy>
+                                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                                    </columnResizePolicy>
                                     <placeholder>
-                                        <VBox alignment="CENTER" spacing="12.0">
+                                        <VBox fx:id="emptyState" alignment="CENTER" mouseTransparent="true" spacing="12.0">
                                             <children>
                                                 <FontIcon iconLiteral="fth-inbox" iconSize="48" styleClass="text-muted" />
                                                 <Label styleClass="h3" text="No hay registros" />
@@ -83,20 +86,13 @@
                                         </VBox>
                                     </placeholder>
                                     <columns>
-                                        <TableColumn fx:id="colFecha" prefWidth="165.0" text="Fecha / Hora" />
-                                        <TableColumn fx:id="colInsumo" prefWidth="240.0" text="Insumo" />
-                                        <TableColumn fx:id="colCantidad" prefWidth="150.0" text="Cantidad Descontada" />
-                                        <TableColumn fx:id="colSaldo" prefWidth="150.0" text="Saldo Posterior" />
-                                        <TableColumn fx:id="colMotivo" prefWidth="330.0" text="Motivo Registrado" />
+                                        <TableColumn fx:id="colFecha" minWidth="145.0" prefWidth="160.0" text="Fecha / Hora" />
+                                        <TableColumn fx:id="colInsumo" minWidth="180.0" prefWidth="230.0" text="Insumo" />
+                                        <TableColumn fx:id="colCantidad" minWidth="175.0" prefWidth="185.0" text="Cantidad Descontada" />
+                                        <TableColumn fx:id="colSaldo" minWidth="135.0" prefWidth="145.0" text="Saldo Posterior" />
+                                        <TableColumn fx:id="colMotivo" minWidth="240.0" prefWidth="320.0" text="Motivo Registrado" />
                                     </columns>
                                 </TableView>
-                                <VBox fx:id="emptyState" alignment="CENTER" mouseTransparent="true" spacing="12.0" visible="false">
-                                    <children>
-                                        <FontIcon iconLiteral="fth-inbox" iconSize="48" styleClass="text-muted" />
-                                        <Label styleClass="h3" text="No hay registros" />
-                                        <Label styleClass="text-secondary" text="No se encontraron datos para el período seleccionado." />
-                                    </children>
-                                </VBox>
                             </children>
                         </StackPane>
                     </children>

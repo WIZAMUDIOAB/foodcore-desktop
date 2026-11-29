@@ -342,7 +342,7 @@ public class MainDashboardController implements LifecycleAwareController {
     public void handleToggleSidebar(ActionEvent event) {
         sidebarColapsado = !sidebarColapsado;
         if (sidebarBox != null) {
-            sidebarBox.setPrefWidth(sidebarColapsado ? 84.0 : 260.0);
+            sidebarBox.setPrefWidth(sidebarColapsado ? 84.0 : 272.0);
         }
         if (boxBrandHeader != null) {
             boxBrandHeader.setVisible(!sidebarColapsado);

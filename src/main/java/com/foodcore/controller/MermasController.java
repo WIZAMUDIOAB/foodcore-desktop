@@ -4,7 +4,6 @@ import com.foodcore.model.Insumo;
 import com.foodcore.model.KardexMovimiento;
 import com.foodcore.service.AnalisisMermasService;
 import com.foodcore.util.AnimationUtils;
-import com.foodcore.util.EmptyStateHelper;
 import com.foodcore.util.UiAsyncExecutor;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -65,8 +64,6 @@ public class MermasController {
 
         cmbInsumoMerma.setItems(listaInsumos);
         tblMermas.setItems(listaMermas);
-        EmptyStateHelper.aplicarPlaceholder(tblMermas);
-        EmptyStateHelper.vincularATabla(tblMermas, emptyState);
 
         cargarDatosMermas();
     }
