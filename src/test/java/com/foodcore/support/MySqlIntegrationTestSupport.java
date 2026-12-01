@@ -50,14 +50,13 @@ public final class MySqlIntegrationTestSupport {
             }
 
             if (dockerDisponible) {
-                String rootPass = "R_" + UUID.randomUUID().toString().replace("-", "");
                 String migratorPass = "M_" + UUID.randomUUID().toString().replace("-", "");
                 String appPass = "A_" + UUID.randomUUID().toString().replace("-", "");
                 container = new MySQLContainer<>("mysql:8.0.36")
                     .withDatabaseName("foodcore_test")
                     .withUsername("foodcore_migrator")
                     .withPassword(migratorPass)
-                    .withEnv("MYSQL_ROOT_PASSWORD", rootPass);
+                    .withEnv("TZ", "America/Lima");
                 container.start();
 
                 activeJdbcUrl = container.getJdbcUrl()
@@ -68,7 +67,7 @@ public final class MySqlIntegrationTestSupport {
                 activeAppUser = "foodcore_app";
                 activeAppPass = appPass;
 
-                configurarUsuarioAplicacionEnContenedor(activeJdbcUrl, rootPass, activeAppUser, activeAppPass);
+                configurarUsuarioAplicacionEnContenedor(activeJdbcUrl, migratorPass, activeAppUser, activeAppPass);
             } else {
                 String host = ConexionBD.resolverValor("127.0.0.1", "FOODCORE_DB_HOST", "127.0.0.1");
                 String port = ConexionBD.resolverValor("3306", "FOODCORE_DB_PORT", "3306");

@@ -46,7 +46,10 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +71,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SpecFoodcoreV20Subfase4CTest {
 
     private static final Path SCREENSHOT_DIR = Path.of("target", "screenshots-v2.0-4c");
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
+    private static final DateTimeFormatter SQL_DATETIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final MesaDAO mesaDAO = new MesaDAOImpl();
     private final ReservaDAO reservaDAO = new ReservaDAOImpl();
@@ -192,13 +197,19 @@ class SpecFoodcoreV20Subfase4CTest {
     @Test
     @DisplayName("4C-4: Libro de Reservas, Bloqueo Preventivo y Enlace WhatsApp")
     void testReservasYBloqueoSalon() throws Exception {
+        LocalDateTime ahoraLima = LocalDateTime.now(ZONA_LIMA).withSecond(0).withNano(0);
+        LocalDateTime objetivo = ahoraLima.plusMinutes(25);
+        if (!objetivo.toLocalDate().equals(ahoraLima.toLocalDate())) {
+            objetivo = LocalDateTime.of(ahoraLima.toLocalDate(), LocalTime.of(23, 59));
+        }
+
         ReservaMesa r = new ReservaMesa();
         r.setIdMesa(4);
         r.setNumeroMesa("04");
         r.setClienteNombre("Lorena Benavides");
         r.setClienteTelefono("991234567");
-        r.setFecha(LocalDate.now());
-        r.setHora(LocalTime.now().plusMinutes(25)); // Reserva dentro de 25 minutos
+        r.setFecha(objetivo.toLocalDate());
+        r.setHora(objetivo.toLocalTime()); // Reserva dentro del mismo día en zona America/Lima
         r.setPersonas(4);
         r.setNotas("Celebración de cumpleaños");
 
@@ -224,12 +235,17 @@ class SpecFoodcoreV20Subfase4CTest {
     @Test
     @DisplayName("4C-5: Control de Mermas, Top 5 Insumos y Alertas de Reincidencia")
     void testAnalisisMermasYAlertas() throws Exception {
-        int anio = LocalDate.now().getYear();
-        int mes = LocalDate.now().getMonthValue();
+        LocalDate hoyLima = LocalDate.now(ZONA_LIMA);
+        int anio = hoyLima.getYear();
+        int mes = hoyLima.getMonthValue();
 
-        // Registrar merma de insumo 1 (Carne lomo)
-        int idMerma = mermasService.registrarMerma(1, 1, new BigDecimal("2.5000"), "Quemado", "Exceso de sellado");
-        assertTrue(idMerma > 0);
+        // Registrar 3 mermas pequeñas de insumo 1 en el mes actual (America/Lima) sin agotar stock
+        int idMerma1 = mermasService.registrarMerma(1, 1, new BigDecimal("0.2500"), "Quemado", "Exceso de sellado");
+        int idMerma2 = mermasService.registrarMerma(1, 1, new BigDecimal("0.2000"), "Error de cocina", "Comanda repetida");
+        int idMerma3 = mermasService.registrarMerma(1, 1, new BigDecimal("0.1500"), "Sobrante", "Recortes de porción");
+        assertTrue(idMerma1 > 0);
+        assertTrue(idMerma2 > 0);
+        assertTrue(idMerma3 > 0);
 
         List<Merma> todas = mermasService.listarTodas();
         assertFalse(todas.isEmpty());
@@ -293,20 +309,31 @@ class SpecFoodcoreV20Subfase4CTest {
                     + "(3, 'INS-003', 'Cerveza Cusqueña 330ml', 'UNIDAD', 48.0000, 12.0000, 8.50), "
                     + "(4, 'INS-004', 'Queso Mozzarella', 'KG', 9.5000, 3.0000, 15.00), "
                     + "(5, 'INS-005', 'Papa Amarilla Seleccionada', 'KG', 45.0000, 10.0000, 3.20)");
+            st.execute("UPDATE insumo SET stock_actual_disponible = GREATEST(stock_actual_disponible, 18.5000) WHERE id_insumo = 1");
 
-            // Mermas previas
-            st.execute("INSERT IGNORE INTO merma (id_merma, id_insumo, id_usuario, cantidad, motivo, costo_unitario, costo_total, observacion, fecha_hora) VALUES "
-                    + "(101, 1, 1, 3.5000, 'Quemado', 28.50, 99.75, 'Sellado pasado en parrilla', NOW() - INTERVAL 1 DAY), "
-                    + "(102, 1, 1, 2.0000, 'Error de cocina', 28.50, 57.00, 'Comanda duplicada', NOW() - INTERVAL 2 DAY), "
-                    + "(103, 1, 1, 1.8000, 'Sobrante', 28.50, 51.30, 'Recortes no aprovechables', NOW() - INTERVAL 4 DAY), "
-                    + "(104, 2, 1, 5.0000, 'Vencido', 12.00, 60.00, 'Caducidad de frío', NOW() - INTERVAL 3 DAY), "
-                    + "(105, 3, 1, 12.0000, 'Roto', 8.50, 102.00, 'Botellas rotas en almacén', NOW() - INTERVAL 5 DAY)");
+            LocalDate hoyLima = LocalDate.now(ZONA_LIMA);
+            LocalDate primerDiaMes = hoyLima.withDayOfMonth(1);
+            String fh1 = SQL_DATETIME_FMT.format(primerDiaMes.atTime(8, 0));
+            String fh2 = SQL_DATETIME_FMT.format(primerDiaMes.atTime(9, 0));
+            String fh3 = SQL_DATETIME_FMT.format(primerDiaMes.atTime(10, 0));
+            String fh4 = SQL_DATETIME_FMT.format(primerDiaMes.atTime(11, 0));
+            String fh5 = SQL_DATETIME_FMT.format(primerDiaMes.atTime(12, 0));
+
+            // Mermas previas siempre dentro del mes actual en America/Lima (determinista incluso día 1)
+            st.execute("INSERT INTO merma (id_merma, id_insumo, id_usuario, cantidad, motivo, costo_unitario, costo_total, observacion, fecha_hora) VALUES "
+                    + "(101, 1, 1, 3.5000, 'Quemado', 28.50, 99.75, 'Sellado pasado en parrilla', '" + fh1 + "'), "
+                    + "(102, 1, 1, 2.0000, 'Error de cocina', 28.50, 57.00, 'Comanda duplicada', '" + fh2 + "'), "
+                    + "(103, 1, 1, 1.8000, 'Sobrante', 28.50, 51.30, 'Recortes no aprovechables', '" + fh3 + "'), "
+                    + "(104, 2, 1, 5.0000, 'Vencido', 12.00, 60.00, 'Caducidad de frío', '" + fh4 + "'), "
+                    + "(105, 3, 1, 12.0000, 'Roto', 8.50, 102.00, 'Botellas rotas en almacén', '" + fh5 + "') "
+                    + "ON DUPLICATE KEY UPDATE fecha_hora = VALUES(fecha_hora)");
 
             // Reservas
+            String fechaHoyLima = hoyLima.toString();
             st.execute("DELETE FROM reserva_mesa WHERE id_reserva >= 100 OR cliente_nombre LIKE '%Zambrano%'");
             st.execute("INSERT INTO reserva_mesa (id_reserva, id_mesa, cliente_nombre, cliente_telefono, fecha, hora, personas, estado, notas, id_usuario_registro) VALUES "
-                    + "(101, 3, 'Mariana Valdivia', '987654321', CURRENT_DATE, '20:00:00', 4, 'CONFIRMADA', 'Mesa ventana aniversario', 1), "
-                    + "(102, 5, 'Carlos Zambrano', '998877665', CURRENT_DATE, '13:30:00', 6, 'CONFIRMADA', 'Almuerzo corporativo', 1)");
+                    + "(101, 3, 'Mariana Valdivia', '987654321', '" + fechaHoyLima + "', '20:00:00', 4, 'CONFIRMADA', 'Mesa ventana aniversario', 1), "
+                    + "(102, 5, 'Carlos Zambrano', '998877665', '" + fechaHoyLima + "', '13:30:00', 6, 'CONFIRMADA', 'Almuerzo corporativo', 1)");
         }
     }
 

@@ -13,12 +13,15 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class MermaDAOImpl implements MermaDAO {
+
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
 
     @Override
     public int registrarMerma(Connection conn, Merma m) throws SQLException {
@@ -34,7 +37,9 @@ public class MermaDAOImpl implements MermaDAO {
                     ? m.getCostoTotal() : m.getCantidad().multiply(m.getCostoUnitario());
             ps.setBigDecimal(6, total);
             ps.setString(7, m.getObservacion());
-            ps.setTimestamp(8, m.getFechaHora() != null ? Timestamp.valueOf(m.getFechaHora()) : Timestamp.valueOf(LocalDateTime.now()));
+            ps.setTimestamp(8, m.getFechaHora() != null
+                    ? Timestamp.valueOf(m.getFechaHora())
+                    : Timestamp.valueOf(LocalDateTime.now(ZONA_LIMA)));
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 if (rs.next()) {

@@ -9,8 +9,8 @@ Esta guía explica paso a paso cómo cada integrante debe clonar el proyecto, tr
 Abre una terminal (PowerShell o Git Bash) y ejecuta:
 
 ```bash
-git clone <URL_DEL_REPOSITORIO_GITHUB>
-cd foodcore-erp-desktop
+git clone https://github.com/WIZAMUDIOAB/foodcore-desktop.git
+cd foodcore-desktop
 ```
 
 ---
