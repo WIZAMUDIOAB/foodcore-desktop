@@ -1,4 +1,4 @@
-# FoodCore ERP Desktop v5.8.0 - Fast Food S.A.C.
+# FoodCore  Desktop v5.8.0 - Fast Food S.A.C.
 Sistema ERP de escritorio, POS LAN/PWA, KDS, Finanzas BI, RRHH y CRM Minorista bajo arquitectura de **Costo Cero ($0.00) en Red Local (LAN)**.
 
 ---
