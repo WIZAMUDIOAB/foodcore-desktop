@@ -1,4 +1,9 @@
-# FoodCore  Desktop v5.8.0 - Fast Food S.A.C.
+# FoodCore Desktop v5.9.0 - Fast Food S.A.C.
+
+[![Playwright E2E & Java Tests](https://github.com/WIZAMUDIOAB/foodcore-desktop/actions/workflows/e2e.yml/badge.svg)](https://github.com/WIZAMUDIOAB/foodcore-desktop/actions/workflows/e2e.yml)
+
+Repositorio oficial: [https://github.com/WIZAMUDIOAB/foodcore-desktop](https://github.com/WIZAMUDIOAB/foodcore-desktop)
+
 Sistema ERP de escritorio, POS LAN/PWA, KDS, Finanzas BI, RRHH y CRM Minorista bajo arquitectura de **Costo Cero ($0.00) en Red Local (LAN)**.
 
 ---

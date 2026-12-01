@@ -46,6 +46,7 @@ import javafx.scene.shape.StrokeLineJoin;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,7 @@ import java.util.logging.Logger;
 public class AnalisisMermasController {
 
     private static final Logger LOGGER = Logger.getLogger(AnalisisMermasController.class.getName());
+    private static final ZoneId ZONA_LIMA = ZoneId.of("America/Lima");
     private static final String[] PALETA_SAAS = {
         "#EA580C", "#D97706", "#DC2626", "#A39D94"
     };
@@ -208,8 +210,9 @@ public class AnalisisMermasController {
     }
 
     public void cargarDatosAsync() {
-        int anio = LocalDate.now().getYear();
-        int mes = LocalDate.now().getMonthValue();
+        LocalDate hoyLima = LocalDate.now(ZONA_LIMA);
+        int anio = hoyLima.getYear();
+        int mes = hoyLima.getMonthValue();
         UiAsyncExecutor.ejecutarAsync(
             () -> consultarDatosMermas(anio, mes),
             this::aplicarDatosMermas,
@@ -218,8 +221,9 @@ public class AnalisisMermasController {
     }
 
     public void cargarDatos() {
-        int anio = LocalDate.now().getYear();
-        int mes = LocalDate.now().getMonthValue();
+        LocalDate hoyLima = LocalDate.now(ZONA_LIMA);
+        int anio = hoyLima.getYear();
+        int mes = hoyLima.getMonthValue();
         try {
             aplicarDatosMermas(consultarDatosMermas(anio, mes));
         } catch (RuntimeException ex) {
